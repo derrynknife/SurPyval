@@ -1,0 +1,373 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>What the Direct Solutions Cost &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Moments and Spacings Without a Search" href="direct_moments_and_spacings.html" />
+    <link rel="prev" title="Likelihood-Ratio Bounds Without a Search" href="direct_lr_bounds.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">What the Direct Solutions Cost</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#nobody-entered-late">Nobody entered late</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#late-entry">Late entry</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-code-beside-the-theorems">The code beside the theorems</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#open">Open</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">What the Direct Solutions Cost</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/direct_method_its_cost.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="what-the-direct-solutions-cost">
+<h1>What the Direct Solutions Cost<a class="headerlink" href="#what-the-direct-solutions-cost" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em> The best Weibull shape for failures at known ages and units still running is the root of one equation (<code class="docutils literal notranslate"><span class="pre">weibull_direct_looks</span></code> and <code class="docutils literal notranslate"><span class="pre">weibull_direct_late</span></code>). Its cost is counted in <em>looks</em>: one look works out a few sums over all the rows.</p>
+<ul class="simple">
+<li><p><em>Nobody entered late.</em> The number of looks grows as the logarithm of the logarithm of the number of units, and as the logarithm of the share of units per failure (Theorem 1). For a million failures it is at most 12 looks to a place that is near enough, and four more for 16 digits.</p></li>
+<li><p><em>No method can do with less than one look</em>, as each age matters (Theorem 2).</p></li>
+<li><p><em>Late entry.</em> The number is again known beforehand, but it depends on the ages too, and the ends of the search have to (Theorems 3 and 4).</p></li>
+<li><p><em>By moments</em> it is one pass over the data and a fixed number of steps that do not touch them (Theorem 5).</p></li>
+</ul>
+<p>What is not known is under “Open”.</p>
+<p><strong>The model.</strong> All numbers are real numbers, held without error. <span class="math notranslate nohighlight">\(+, -, \times, /\)</span>, comparisons, roots, <span class="math notranslate nohighlight">\(\exp\)</span> and <span class="math notranslate nohighlight">\(\log\)</span> cost one operation each, and for the moments the gamma function and its logarithmic slope too. The data are <span class="math notranslate nohighlight">\(n \ge 2\)</span> rows, each with an age, a count or weight and whether it is a failure. Nothing is said about rounding. (Nor do the pages named: their errors are “but for rounding” each time.) So these are counts of steps, and
+no statement on seconds. In doubles the sums are at the rounding after the number of looks for <span class="math notranslate nohighlight">\(\varepsilon = 10^{-16}\)</span>.</p>
+<p><em>Nothing here is claimed as new.</em> Counting the steps of Newton’s method to a relative error <span class="math notranslate nohighlight">\(\varepsilon\)</span> as <span class="math notranslate nohighlight">\(\log \log (1 / \varepsilon)\)</span>, halving, and the argument that every number has to be read are all common.</p>
+<p>Letters are those of the first page: the log ages less the mean one of the failures are <span class="math notranslate nohighlight">\(u_i\)</span>, <span class="math notranslate nohighlight">\(M &gt; 0\)</span> is the largest, reached by <span class="math notranslate nohighlight">\(n_M\)</span> units; <span class="math notranslate nohighlight">\(N\)</span> is the number of units (the sum of the counts), <span class="math notranslate nohighlight">\(r\)</span> that of failures, <span class="math notranslate nohighlight">\(\nu = N / r\)</span>, <span class="math notranslate nohighlight">\(\bar\nu = N / n_M\)</span>.</p>
+<section id="nobody-entered-late">
+<h2>Nobody entered late<a class="headerlink" href="#nobody-entered-late" title="Link to this heading"></a></h2>
+<p>Put <span class="math notranslate nohighlight">\(B' = 1 + \log \left( 1 + (N - n_M) / (e \, n_M) \right)\)</span>. As <span class="math notranslate nohighlight">\(x = W e^W\)</span> gives <span class="math notranslate nohighlight">\(1 + x \ge e^W\)</span> for <span class="math notranslate nohighlight">\(x \ge 0\)</span>, <span class="math notranslate nohighlight">\(W(x) \le \log (1 + x)\)</span>. So <span class="math notranslate nohighlight">\(B' \ge B\)</span> of Lemma 1 (c) there, and <span class="math notranslate nohighlight">\(b^* M \le B'\)</span>. With counts of at least 1, <span class="math notranslate nohighlight">\(B' \le 1 + \log N\)</span>.</p>
+<p><strong>Theorem 1.</strong> <em>Let there be failures and units still running, all watched from the start, with</em> <span class="math notranslate nohighlight">\(M &gt; 0\)</span>. <em>A place from which Newton’s factors converge as in Theorem 6 of</em> <code class="docutils literal notranslate"><span class="pre">weibull_direct_looks</span></code> <em>is found in at most</em></p>
+<div class="math notranslate nohighlight">
+\[9 + \log_2 \nu + \log_2 B' \le 9 + \log_2 \nu + \log_2 (1 + \log \bar\nu)\]</div>
+<p><em>looks (the last for</em> <span class="math notranslate nohighlight">\(\bar\nu \ge 1.6\)</span> <em>). From there</em></p>
+<div class="math notranslate nohighlight">
+\[\left\lceil \log_2 \max \left( 1 , \; \frac{\log (1 / \varepsilon)}{2.43} \right) \right\rceil\]</div>
+<p><em>further looks give</em> <span class="math notranslate nohighlight">\(b\)</span> <em>with</em> <span class="math notranslate nohighlight">\(| \log (b / b^*) | \le \varepsilon\)</span>. <em>Each look costs a number of operations in proportion to</em> <span class="math notranslate nohighlight">\(n\)</span>, <em>and what comes before the first one does too. So the work is at most a constant times</em></p>
+<div class="math notranslate nohighlight">
+\[n \left( 1 + \log \nu + \log \log N + \log \log \tfrac{1}{\varepsilon} \right)\]</div>
+<p><em>for counts of at least 1 (with</em> <span class="math notranslate nohighlight">\(N \ge 3\)</span>, <span class="math notranslate nohighlight">\(\varepsilon \le \frac1{16}`*), and* :math:`n \, ( \log \log N + \log \log \frac1\varepsilon )\)</span> <em>for a complete sample. The ages need not be sorted, nor equal ones put together.</em></p>
+<p><em>Proof.</em> <em>Before the first look:</em> the logs, the mean, the largest <span class="math notranslate nohighlight">\(u_i\)</span> and how many units have it. These are sums and one comparison for each row.</p>
+<p><em>The place.</em> Let <span class="math notranslate nohighlight">\(Q = \lceil 128 \nu \rceil \le 129 \nu\)</span> and <span class="math notranslate nohighlight">\(b_j = j / (Q M)\)</span> for <span class="math notranslate nohighlight">\(j = Q, \dots, J = \lceil Q B' \rceil\)</span>. By Lemma 1 (c) <span class="math notranslate nohighlight">\(b_Q = 1 / M &lt; b^* \le b_J\)</span>. Keep two of the numbers <span class="math notranslate nohighlight">\(j\)</span> with <span class="math notranslate nohighlight">\(b^*\)</span> between their places, and look at the one in the middle, whose sign of <span class="math notranslate nohighlight">\(G\)</span> says which of the two it replaces. They are neighbours after <span class="math notranslate nohighlight">\(\lceil \log_2 (J - Q) \rceil\)</span> looks, and
+<span class="math notranslate nohighlight">\(J - Q \le Q (B' - 1) + 1 \le 129 \nu B'\)</span>, so after at most <span class="math notranslate nohighlight">\(1 + \log_2 129 + \log_2 \nu + \log_2 B'\)</span> of them, <span class="math notranslate nohighlight">\(\log_2 129 &lt; 7.02\)</span>. (If <span class="math notranslate nohighlight">\(J = Q + 1\)</span> there is no look.) The lower of the two is the place <span class="math notranslate nohighlight">\(b_j\)</span> of Theorem 6. The second form: <span class="math notranslate nohighlight">\(B' \le 1 + \log (1 + \bar\nu / e)\)</span>, and <span class="math notranslate nohighlight">\(1 + \bar\nu / e \le \bar\nu\)</span> for <span class="math notranslate nohighlight">\(\bar\nu \ge 1.6\)</span>.</p>
+<p><em>From there.</em> By steps iii and v of the proof of Theorem 6, <span class="math notranslate nohighlight">\(| \log (b / b^*) | \le \theta / 6\)</span> with a <span class="math notranslate nohighlight">\(\theta\)</span> that is at most 0.0473 at the place, and that a factor of Newton’s takes to at most <span class="math notranslate nohighlight">\(1.86 \, \theta^2\)</span>. So <span class="math notranslate nohighlight">\(1.86 \, \theta \le 0.088^{2^k}\)</span> after <span class="math notranslate nohighlight">\(k\)</span> factors, and <span class="math notranslate nohighlight">\(\theta / 6 \le 0.088^{2^k}\)</span>. That is at most <span class="math notranslate nohighlight">\(\varepsilon\)</span> if <span class="math notranslate nohighlight">\(2^k \ge \log (1 / \varepsilon) / 2.43\)</span>, as <span class="math notranslate nohighlight">\(\log (1 / 0.088) &gt; 2.43\)</span>. Each factor
+takes one look at <span class="math notranslate nohighlight">\(\sum n_i e^{b u_i} u_i^p\)</span>, <span class="math notranslate nohighlight">\(p = 0, 1, 2\)</span>, which is one exponential for each row and a few multiplications and additions. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For a million complete failures at different ages, <span class="math notranslate nohighlight">\(B' = 13.8\)</span>, that is at most 12 looks and, for <span class="math notranslate nohighlight">\(\varepsilon = 10^{-16}\)</span>, four more. The guarded steps of Theorem 7 there have a limit of the same form, <span class="math notranslate nohighlight">\(3 + \log_2 (128 \nu B^2) + \log_2 \max (1, 384 \nu^2 B^3 \log B)\)</span>: it grows as <span class="math notranslate nohighlight">\(3 \log_2 \nu + 5 \log_2 B\)</span>, a larger multiple of the same logarithms. On data they need three to six looks. The theorem is about the worst of all data, and is not a reason to
+work by halving.</p>
+<p><strong>Theorem 2.</strong> (Every age has to be read.) <em>Let a method be given the rows one by one, as it asks for them, on data as in Theorem 1 with</em> <span class="math notranslate nohighlight">\(n \ge 2\)</span> <em>rows. Let</em> <span class="math notranslate nohighlight">\(0 &lt; \varepsilon &lt; 1\)</span>.</p>
+<p><em>(a) If its answer</em> <span class="math notranslate nohighlight">\(b\)</span> <em>is always within</em> <span class="math notranslate nohighlight">\((1 - \varepsilon) b^* \le b \le (1 + \varepsilon) b^*\)</span>, <em>it reads all</em> <span class="math notranslate nohighlight">\(n\)</span> <em>rows, on all data. (b) If it draws random numbers, and is within that on each data set with a chance of at least</em> <span class="math notranslate nohighlight">\(1 - \delta\)</span>, <em>it reads each row with a chance of at least</em> <span class="math notranslate nohighlight">\(1 - 2 \delta\)</span>, <em>and at least</em> <span class="math notranslate nohighlight">\((1 - 2 \delta) n\)</span> <em>rows in the mean.</em></p>
+<p><em>Proof.</em> Take any data and one row <span class="math notranslate nohighlight">\(m\)</span>. Leave the other rows, its count and its kind as they are, and move its log age to <span class="math notranslate nohighlight">\(t\)</span>. We show that <span class="math notranslate nohighlight">\(b^*\)</span> can be brought as near to 0 as we like. Let <span class="math notranslate nohighlight">\(r_m\)</span> be the failures of the row, 0 if it is still running.</p>
+<p><em>If</em> <span class="math notranslate nohighlight">\(r_m &lt; r\)</span>, let <span class="math notranslate nohighlight">\(t \to \infty\)</span>. The mean of the failures moves by <span class="math notranslate nohighlight">\(r_m / r\)</span> of that, so <span class="math notranslate nohighlight">\(M\)</span>, which is reached at the row <span class="math notranslate nohighlight">\(m\)</span> in the end, goes to infinity. The count there is <span class="math notranslate nohighlight">\(n_m\)</span>, so <span class="math notranslate nohighlight">\(B\)</span> of Lemma 1 (c) stays the same in the end, and <span class="math notranslate nohighlight">\(b^* \le B / M \to 0\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(r_m = r\)</span>, all failures are in this row, and the others are still running. Let <span class="math notranslate nohighlight">\(t \to - \infty\)</span>. The mean of the failures is <span class="math notranslate nohighlight">\(t\)</span>, <span class="math notranslate nohighlight">\(M\)</span> is the
+greatest log age of the others less <span class="math notranslate nohighlight">\(t\)</span>, and again <span class="math notranslate nohighlight">\(b^* \le B / M \to 0\)</span> with a fixed <span class="math notranslate nohighlight">\(B\)</span>.</p>
+<p>(a) A method that does not read the row <span class="math notranslate nohighlight">\(m\)</span> does the same and gives the same <span class="math notranslate nohighlight">\(b &gt; 0\)</span> on both data sets, for every <span class="math notranslate nohighlight">\(t\)</span>. For a <span class="math notranslate nohighlight">\(t\)</span> with <span class="math notranslate nohighlight">\((1 + \varepsilon) b^*(t) &lt; b\)</span> it is wrong. (b) Let the same random numbers be drawn for both. Where the row is not read the answer is the same <span class="math notranslate nohighlight">\(b\)</span>, and for a <span class="math notranslate nohighlight">\(t\)</span> with <span class="math notranslate nohighlight">\((1 + \varepsilon) b^*(t) &lt; (1 - \varepsilon) b^*\)</span> it is wrong for one of the two at least. So the chance that the row is not
+read is at most <span class="math notranslate nohighlight">\(\delta + \delta\)</span>. Add up over the rows. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So for complete samples of <span class="math notranslate nohighlight">\(N\)</span> different ages, at a fixed <span class="math notranslate nohighlight">\(\varepsilon\)</span>, the work of Theorem 1 is within a constant times <span class="math notranslate nohighlight">\(\log \log N\)</span> of the least there can be. Whether that factor is needed is open.</p>
+</section>
+<section id="late-entry">
+<h2>Late entry<a class="headerlink" href="#late-entry" title="Link to this heading"></a></h2>
+<p>Units may come under watch at any age, as in <code class="docutils literal notranslate"><span class="pre">weibull_direct_late</span></code>. There <span class="math notranslate nohighlight">\(\alpha \le 0\)</span> is the least of the finite entries and ends, <span class="math notranslate nohighlight">\(R = M - \alpha \ge M\)</span>, <span class="math notranslate nohighlight">\(n_0\)</span> the number of units watched from the start, and <span class="math notranslate nohighlight">\(a \ge 0\)</span> the largest entry of the <span class="math notranslate nohighlight">\(n_M\)</span> units that end at <span class="math notranslate nohighlight">\(M\)</span>, or 0. Let <span class="math notranslate nohighlight">\(d = M - a\)</span>, <span class="math notranslate nohighlight">\(0 &lt; d \le M\)</span>: the shortest time, of those above the failures’ mean, over which one of the oldest units was watched. Put</p>
+<div class="math notranslate nohighlight">
+\[S = 2 + \log \frac{\bar\nu M}{d} .\]</div>
+<p><strong>Theorem 3.</strong> <em>Let there be a best shape. With the ends of Lemma 2 of</em> <code class="docutils literal notranslate"><span class="pre">weibull_direct_late</span></code> <span class="math notranslate nohighlight">\(c M \le S\)</span>, <em>and the search of Theorem 4 there is near enough, that is</em> <span class="math notranslate nohighlight">\(q \le \frac14\)</span>, <em>after at most</em></p>
+<div class="math notranslate nohighlight">
+\[13 + 2 \log_2 \frac{R}{M} + 2 \log_2 S + 2 \log_2 \log \left( 1.17 \, S \, \frac{R}{M} \sqrt{\frac{N}{n_0}} \right) \; \text{ looks if } n_0 &gt; 0 , \qquad 9 + 2 \log_2 \frac{R}{M} + 2 \log_2 S \; \text{ if all entered late.}\]</div>
+<p><em>Then</em> <span class="math notranslate nohighlight">\(\lceil \log_2 \max (1, \log (1.37 / \varepsilon) / 1.7) \rceil\)</span> <em>steps of Newton’s bring</em> <span class="math notranslate nohighlight">\(q\)</span> <em>to</em> <span class="math notranslate nohighlight">\(\varepsilon\)</span> <em>or below, and with units watched from the start</em> <span class="math notranslate nohighlight">\(b\)</span> <em>is then within a share</em> <span class="math notranslate nohighlight">\(0.24 \, \varepsilon\)</span> <em>of the best. Each look costs a number of operations in proportion to</em> <span class="math notranslate nohighlight">\(n\)</span>.</p>
+<p><em>Proof.</em> <em>The upper end.</em> <span class="math notranslate nohighlight">\(c\)</span> is the root of <span class="math notranslate nohighlight">\(\int_{c a}^{c M} s e^s ds = \bar\nu\)</span>. If <span class="math notranslate nohighlight">\(c M \le 2\)</span> nothing is to be shown, as <span class="math notranslate nohighlight">\(\bar\nu M / d \ge 1\)</span>. Else let <span class="math notranslate nohighlight">\(w = \min (1, c d) \ge d / M\)</span>, as <span class="math notranslate nohighlight">\(c d = c M \cdot d / M\)</span>. Over the last stretch of the length <span class="math notranslate nohighlight">\(w\)</span> <span class="math notranslate nohighlight">\(s \ge c M - 1 \ge c M / 2 \ge 1\)</span> and <span class="math notranslate nohighlight">\(e^s \ge e^{c M - 1}\)</span>. So <span class="math notranslate nohighlight">\(\bar\nu \ge (d / M) \, e^{c M - 1}\)</span>, and <span class="math notranslate nohighlight">\(c M \le 1 + \log (\bar\nu M / d) &lt; S\)</span>.</p>
+<p><em>From the start.</em> Let <span class="math notranslate nohighlight">\(\rho = R / M \ge 1\)</span>. In Theorem 4 there the number is <span class="math notranslate nohighlight">\(2 h + 2\)</span> with <span class="math notranslate nohighlight">\(h\)</span> the next whole number to <span class="math notranslate nohighlight">\(\log_2 \max (1, (R c + 6) \log (c / l) / 0.214)\)</span>. As <span class="math notranslate nohighlight">\(\rho S \ge 2\)</span>, <span class="math notranslate nohighlight">\(R c + 6 \le \rho S + 6 \le 4 \rho S\)</span>. <span class="math notranslate nohighlight">\(c / l\)</span> is <span class="math notranslate nohighlight">\(c M\)</span> times the larger of <span class="math notranslate nohighlight">\(\rho\)</span> and <span class="math notranslate nohighlight">\(\sqrt{e N / (2 n_0)}\)</span>, so at most <span class="math notranslate nohighlight">\(S \rho \cdot 1.17 \sqrt{N / n_0}\)</span>; let <span class="math notranslate nohighlight">\(\Lambda \ge \log 2.34\)</span> be its logarithm. So
+<span class="math notranslate nohighlight">\(h \le 1 + \log_2 (18.7 \, \rho S \Lambda)\)</span>, what the logarithm is taken of being above 1, and <span class="math notranslate nohighlight">\(2 h + 2 \le 4 + 2 \cdot 4.23 + 2 \log_2 (\rho S \Lambda)\)</span>.</p>
+<p><em>All late.</em> <span class="math notranslate nohighlight">\(h \le 1 + \log_2 (4.5 \, R c) \le 1 + 2.17 + \log_2 (\rho S)\)</span>.</p>
+<p><em>The steps.</em> By Theorem 3 there <span class="math notranslate nohighlight">\(0.73 \, q\)</span> is at most squared by each, from <span class="math notranslate nohighlight">\(0.73 / 4 = 0.1825\)</span> on. So <span class="math notranslate nohighlight">\(q \le 0.1825^{2^k} / 0.73\)</span> after <span class="math notranslate nohighlight">\(k\)</span> of them, which is at most <span class="math notranslate nohighlight">\(\varepsilon\)</span> if <span class="math notranslate nohighlight">\(2^k \log (1 / 0.1825) \ge \log (1 / (0.73 \, \varepsilon))\)</span>, and <span class="math notranslate nohighlight">\(\log (1 / 0.1825) &gt; 1.7\)</span>, <span class="math notranslate nohighlight">\(1 / 0.73 &lt; 1.37\)</span>. The error of <span class="math notranslate nohighlight">\(b\)</span> is Theorem 2 there. <em>A look</em> has for each row at most the two exponentials of its ends and a fixed number of other operations.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So beside <span class="math notranslate nohighlight">\(\log \log\)</span> of the numbers of units there is the logarithm of <span class="math notranslate nohighlight">\(R / M\)</span>, and the logarithm of the logarithm of <span class="math notranslate nohighlight">\(M / d\)</span>. <strong>Neither is bounded by the number of units.</strong> For <span class="math notranslate nohighlight">\(d\)</span> that is no weakness of the ends chosen:</p>
+<p><strong>Theorem 4.</strong> <em>For data with late entry</em> <span class="math notranslate nohighlight">\(b^* M\)</span> <em>is not bounded by any function of the number of units, not even for two units. So no two ends</em> <span class="math notranslate nohighlight">\(l M\)</span> <em>and</em> <span class="math notranslate nohighlight">\(c M\)</span> <em>that are worked out from the numbers of units alone hold it for all data.</em></p>
+<p><em>Proof.</em> Let one unit be watched from the start and fail at the log age 0, and another be watched from <span class="math notranslate nohighlight">\(M - d\)</span> to <span class="math notranslate nohighlight">\(M\)</span> and be running then. The mean of the failures is 0. By (1) there, with <span class="math notranslate nohighlight">\(\int_{-\infty}^0 t e^{b t} dt = - 1 / b^2\)</span>, the best shape is the one at which <span class="math notranslate nohighlight">\(\int_{b (M - d)}^{b M} s e^s ds = 1\)</span>; there is one, as <span class="math notranslate nohighlight">\(M &gt; 0\)</span> and one unit was watched from the start. Let <span class="math notranslate nohighlight">\(V = b^* M\)</span>. The integral is at most <span class="math notranslate nohighlight">\(V \frac{d}{M} \cdot V e^V\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[V + 2 \log V \ge \log \frac{M}{d} ,\]</div>
+<p>and <span class="math notranslate nohighlight">\(V \to \infty\)</span> as <span class="math notranslate nohighlight">\(d / M \to 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><span class="math notranslate nohighlight">\(V\)</span> is 2.7, 13.3 and 60.9 for <span class="math notranslate nohighlight">\(d / M = 10^{-2}, 10^{-8}\)</span> and <span class="math notranslate nohighlight">\(10^{-30}\)</span>. It grows as <span class="math notranslate nohighlight">\(\log (M / d)\)</span>, and the looks as the logarithm of that. <em>What is not shown:</em> that a search needs more looks because of it. The ends of Lemma 2 are worked out from <span class="math notranslate nohighlight">\(d\)</span>, and they follow. And <span class="math notranslate nohighlight">\(R / M\)</span> is in Theorem 3 through <span class="math notranslate nohighlight">\(q\)</span>, which one early entry or end makes large, though such a unit hardly matters for the best shape. A better
+measure might not have it.</p>
+<p><strong>Theorem 5.</strong> (Moments.) <em>The Weibull and the LogLogistic with the mean and the variance of the ages cost a number of operations in proportion to</em> <span class="math notranslate nohighlight">\(n\)</span>, <em>and a fixed number more that depends on</em> <span class="math notranslate nohighlight">\(\varepsilon\)</span> <em>alone: five steps for a Weibull and four for a LogLogistic for</em> <span class="math notranslate nohighlight">\(\varepsilon = 10^{-16}\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(O(\log \log (1 / \varepsilon))\)</span> <em>in general.</em></p>
+<p><em>Proof.</em> The mean and then the variance, from the ages less their mean, are two sums over the rows. The steps of Theorems 1 and 3 of <code class="docutils literal notranslate"><span class="pre">direct_moments_and_spacings</span></code> use these two numbers and no age. At their start, and then after each step, they are off by at most <span class="math notranslate nohighlight">\(\frac12 , \frac16 , \frac1{66} , \dots\)</span> with <span class="math notranslate nohighlight">\(e_{k+1} \le e_k^2 / (2 - e_k) \le e_k^2\)</span>, and <span class="math notranslate nohighlight">\(0.216, \dots\)</span> with <span class="math notranslate nohighlight">\(\delta_{k+1} \le \delta_k^2 / 3\)</span>, whatever the ages are. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(The Weibull’s need the log of the gamma function and its slope, the LogLogistic’s a sum that is cut after a number of terms in proportion to the digits. If its terms are counted that is <span class="math notranslate nohighlight">\(O(\log (1 / \varepsilon))\)</span> for each step, or one cotangent.)</p>
+</section>
+<section id="the-code-beside-the-theorems">
+<h2>The code beside the theorems<a class="headerlink" href="#the-code-beside-the-theorems" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><em>Sorting.</em> The package sorts the ages and puts equal ones together before any fit, which costs a constant times <span class="math notranslate nohighlight">\(n \log n\)</span> comparisons for ages that come in no order. So the whole of a fit is not within the limit of Theorem 1, though the solution is. It does not need it: it uses sums, a mean and the greatest age.</p></li>
+<li><p><em>The rule</em> is that of Theorem 5 of <code class="docutils literal notranslate"><span class="pre">weibull_direct_late</span></code> with <span class="math notranslate nohighlight">\(J = 10\)</span>, for all data: Halley’s steps, held between two ends, and the middle where they do not get on. So it has the limit <span class="math notranslate nohighlight">\(2 h + 2 + J\)</span>, ten more than that of Theorem 3 here (without late entry <span class="math notranslate nohighlight">\(d = M\)</span>), and not the one of Theorem 1: one unit that failed or ended very early makes <span class="math notranslate nohighlight">\(R / M\)</span> large. On ordinary data it takes three to five looks.</p></li>
+<li><p><em>A stop at 300 looks</em> is in the code as well. It is a guard against a mistake, and no part of the proof. The limit for <span class="math notranslate nohighlight">\(q \le \frac14\)</span> is below it for all data that doubles can hold, but for rounding: a log age is between -745 and 710, so <span class="math notranslate nohighlight">\(R \le 1455\)</span>. Two different doubles differ by a share of at least <span class="math notranslate nohighlight">\(1.1 \cdot 10^{-16}\)</span>, so for at most <span class="math notranslate nohighlight">\(10^9\)</span> units <span class="math notranslate nohighlight">\(M\)</span> and <span class="math notranslate nohighlight">\(d\)</span> are at least <span class="math notranslate nohighlight">\(10^{-26}\)</span>. Then <span class="math notranslate nohighlight">\(R / M &lt; 2^{97}\)</span>, <span class="math notranslate nohighlight">\(S &lt; 90\)</span> and the last logarithm in Theorem 3 is
+below 100, and the limit is at most <span class="math notranslate nohighlight">\(13 + 194 + 13 + 14 + 10 &lt; 250\)</span>. After that Newton’s steps would need five more at most. The code goes on with Halley’s, which are quicker on all data tried; with units watched from the start their speed there is not proven.</p></li>
+</ul>
+</section>
+<section id="open">
+<h2>Open<a class="headerlink" href="#open" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><em>Whether</em> <span class="math notranslate nohighlight">\(\log \log N\)</span> <em>is needed</em> for a complete sample, or a constant number of looks does for all data.</p></li>
+<li><p><em>Whether</em> <span class="math notranslate nohighlight">\(\log \nu\)</span> <em>is needed</em> with units still running, and <span class="math notranslate nohighlight">\(\log (R / M)\)</span> with late entry.</p></li>
+<li><p><em>Maximum product of spacings.</em> Newton’s steps with halving arrive from any start, and the last ones are quick (Theorem 5 of <code class="docutils literal notranslate"><span class="pre">direct_moments_and_spacings</span></code>). How many there are is not known.</p></li>
+<li><p><em>Weibull regressions.</em> The same (Theorem 2 of <code class="docutils literal notranslate"><span class="pre">weibull_direct_regressions</span></code>). With <span class="math notranslate nohighlight">\(p\)</span> covariates a step costs a constant times <span class="math notranslate nohighlight">\(n p^2 + p^3\)</span>, and each halving a constant times <span class="math notranslate nohighlight">\(n p\)</span>. How many there are is not known; it was four to seven on the samples tried. The usual counts for Newton’s method (Boyd and Vandenberghe 2004, 9.5 and 9.6) have in them how far the start is below the peak, or constants of the data.</p></li>
+<li><p><em>Any mix of rows in any windows.</em> The search that ends (Theorem 4 of <code class="docutils literal notranslate"><span class="pre">weibull_direct_any</span></code>) has no limit here for the number of its pieces.</p></li>
+<li><p><em>Rounding,</em> for all of them.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="direct_lr_bounds.html" class="btn btn-neutral float-left" title="Likelihood-Ratio Bounds Without a Search" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="direct_moments_and_spacings.html" class="btn btn-neutral float-right" title="Moments and Spacings Without a Search" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

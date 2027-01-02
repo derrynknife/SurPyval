@@ -1,0 +1,705 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Variance of Aalen’s Additive Model With Weights &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line" href="additive_distributional.html" />
+    <link rel="prev" title="When a Fit Has a Solution: the Mathematics" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Variance of Aalen’s Additive Model With Weights</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-setting">The setting</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-the-squares-of-the-residuals-see">What the squares of the residuals see</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-stands-in-its-place">What stands in its place</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-proven">What is not proven</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#survival-curves-with-weights">Survival curves with weights</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Variance of Aalen’s Additive Model With Weights</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/aalen_weights.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-variance-of-aalen-s-additive-model-with-weights">
+<h1>The Variance of Aalen’s Additive Model With Weights<a class="headerlink" href="#the-variance-of-aalen-s-additive-model-with-weights" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>This page is about the bounds of <code class="docutils literal notranslate"><span class="pre">AalenAdditive.fit(...,</span> <span class="pre">w=w)</span></code>. Their variance is built
+from the squares of residuals. At late ages, where few units are at risk, a residual can
+be 0 or next to it whatever the data are, and the bounds then had no width, or far too
+little. It is shown when that happens, how much is lost, and what stands in its place. The last
+section is about the survival curves (<code class="docutils literal notranslate"><span class="pre">KaplanMeier.fit(...,</span> <span class="pre">w=w)</span></code> and its like) and the
+incidences of competing risks, which have the same fault and the same mend.</p>
+<section id="the-setting">
+<h2>The setting<a class="headerlink" href="#the-setting" title="Link to this heading"></a></h2>
+<p>At an event time <span class="math notranslate nohighlight">\(s\)</span> let <span class="math notranslate nohighlight">\(X_i\)</span> be the covariates of unit <span class="math notranslate nohighlight">\(i\)</span> with a
+leading 1, for the units at risk; <span class="math notranslate nohighlight">\(w_i &gt; 0\)</span> its weight; <span class="math notranslate nohighlight">\(P\)</span> the ridge penalty,
+which is 0 by default; and <span class="math notranslate nohighlight">\(dN_i\)</span> 1 if the unit fails at <span class="math notranslate nohighlight">\(s\)</span>, else 0. With</p>
+<div class="math notranslate nohighlight">
+\[A = \sum_i w_i X_i X_i' + P, \qquad g_i = w_i A^{-1} X_i, \qquad
+dB = \sum_i g_i\, dN_i, \qquad e_i = dN_i - X_i'\, dB ,\]</div>
+<p>the estimate is <span class="math notranslate nohighlight">\(B(t) = \sum_{s \le t} dB(s)\)</span>. The model stops before the first event
+time at which <span class="math notranslate nohighlight">\(A\)</span> is singular, so it has an inverse here. The <em>leverage</em> of unit
+<span class="math notranslate nohighlight">\(i\)</span> at <span class="math notranslate nohighlight">\(s\)</span> is <span class="math notranslate nohighlight">\(h_i = X_i' g_i\)</span>, the part of the unit’s fitted hazard that
+its own failure would make. Each unit adds <span class="math notranslate nohighlight">\(d\psi_i = g_i e_i\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[V(t) = \sum_i \psi_i(t) \psi_i(t)', \qquad \psi_i(t) = \sum_{s \le t} d\psi_i(s)\]</div>
+<p>is the robust variance (that of R’s <code class="docutils literal notranslate"><span class="pre">timereg::aalen</span></code> with <code class="docutils literal notranslate"><span class="pre">robust</span> <span class="pre">=</span> <span class="pre">1</span></code>). A row that
+counts <span class="math notranslate nohighlight">\(n\)</span> units is <span class="math notranslate nohighlight">\(n\)</span> units, here and below.</p>
+<p><strong>In expectation</strong> the statements are about units whose failures are counting processes
+<span class="math notranslate nohighlight">\(N_i\)</span> with intensities <span class="math notranslate nohighlight">\(\lambda_i(s)\)</span> given the past, no two of which fail at
+one time. Who is at risk, the covariates and <em>the weights</em> are known just before
+<span class="math notranslate nohighlight">\(s\)</span>, so that <span class="math notranslate nohighlight">\(g_i(s)\)</span> and <span class="math notranslate nohighlight">\(h_i(s)\)</span> are as well. Weights that depend on
+what happens to the unit later are not covered. <em>The model holds for every unit</em> where
+<span class="math notranslate nohighlight">\(\lambda_i(s) = X_i' b(s)\)</span>, with one <span class="math notranslate nohighlight">\(b\)</span> for all.</p>
+</section>
+<section id="what-the-squares-of-the-residuals-see">
+<h2>What the squares of the residuals see<a class="headerlink" href="#what-the-squares-of-the-residuals-see" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> (Two parts.) <em>For any data</em></p>
+<div class="math notranslate nohighlight">
+\[V(t) = \underbrace{\sum_{s \le t} \sum_i g_i g_i' e_i^2}_{(1)} +
+\underbrace{\sum_{s \ne u} \sum_i d\psi_i(s)\, d\psi_i(u)'}_{(2)} ,\]</div>
+<p><em>with both sums over event times up to</em> <span class="math notranslate nohighlight">\(t\)</span>. <em>If the model holds for every unit and</em>
+<span class="math notranslate nohighlight">\(P = 0\)</span>, <em>part (2) has the mean 0, wherever the expectations exist.</em></p>
+<p><em>Proof.</em> The first is the product of the two sums in <span class="math notranslate nohighlight">\(\psi_i \psi_i'\)</span>, sorted by
+whether the two times are the same. For the second let <span class="math notranslate nohighlight">\(u &lt; s\)</span>. Given the past at
+<span class="math notranslate nohighlight">\(s\)</span>, <span class="math notranslate nohighlight">\(d\psi_i(u)\)</span> is known, and <span class="math notranslate nohighlight">\(e_i(s)\)</span> has the rate
+<span class="math notranslate nohighlight">\(\lambda_i - X_i' \sum_j g_j \lambda_j\)</span>. With <span class="math notranslate nohighlight">\(\lambda_j = X_j' b\)</span>,
+<span class="math notranslate nohighlight">\(\sum_j g_j X_j' b = A^{-1} (\sum_j w_j X_j X_j') b = b\)</span> as <span class="math notranslate nohighlight">\(P = 0\)</span>, and the
+rate is 0. So <span class="math notranslate nohighlight">\(d\psi_i(s)\)</span> has the mean 0 given the past, and so has its product with
+<span class="math notranslate nohighlight">\(d\psi_i(u)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>What part (1) stands for is <span class="math notranslate nohighlight">\(\sum g_i g_i' dN_i\)</span>, as Theorem 3 shows.</p>
+<p><strong>Theorem 2.</strong> <em>Let unit</em> <span class="math notranslate nohighlight">\(j\)</span> <em>alone fail at</em> <span class="math notranslate nohighlight">\(s\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(P = 0\)</span> <em>in (b)
+and (d).</em></p>
+<p><em>(a) Then</em> <span class="math notranslate nohighlight">\(e_j = 1 - h_j\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(e_i = -X_i' g_j\)</span> <em>for the others.</em></p>
+<p><em>(b)</em> <span class="math notranslate nohighlight">\(0 &lt; h_j \le 1\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(h_j = 1\)</span> <em>exactly if</em> <span class="math notranslate nohighlight">\(X_j\)</span> <em>is not a mix of
+the</em> <span class="math notranslate nohighlight">\(X_i\)</span> <em>of the others at risk. Then</em> <span class="math notranslate nohighlight">\(e_i = 0\)</span> <em>for every unit: the time adds
+nothing to</em> <span class="math notranslate nohighlight">\(V\)</span>, <em>neither to (1) nor to (2).</em></p>
+<p><em>(c) If several units fail at</em> <span class="math notranslate nohighlight">\(s\)</span> <em>and there is a</em> <span class="math notranslate nohighlight">\(v\)</span> <em>with</em> <span class="math notranslate nohighlight">\(X_i' v = 1\)</span>
+<em>for each of them and</em> <span class="math notranslate nohighlight">\(X_i' v = 0\)</span> <em>for each survivor, and</em> <span class="math notranslate nohighlight">\(P = 0\)</span>, <em>then also</em>
+<span class="math notranslate nohighlight">\(e_i = 0\)</span> <em>for every unit.</em></p>
+<p><em>(d) Let</em> <span class="math notranslate nohighlight">\(m\)</span> <em>units have the same covariates and the same weight, and let these
+covariates be no mix of those of the others at risk. Then</em> <span class="math notranslate nohighlight">\(h = 1 / m\)</span> <em>for each, and
+if one of them fails, what (1) has in the direction</em> <span class="math notranslate nohighlight">\(g_j\)</span> <em>is</em> <span class="math notranslate nohighlight">\(1 - 1/m\)</span> <em>times</em>
+<span class="math notranslate nohighlight">\(g_j g_j'\)</span>. <em>With two such units of the weights 1 and</em> <span class="math notranslate nohighlight">\(\omega\)</span>, <em>of which the
+second fails, it is</em> <span class="math notranslate nohighlight">\(2 / (1 + \omega)^2\)</span> <em>times</em> <span class="math notranslate nohighlight">\(g_j g_j'\)</span>.</p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(dB = g_j\)</span>. (b) Let <span class="math notranslate nohighlight">\(A_- = A - w_j X_j X_j'\)</span>, the sum over the others.
+If <span class="math notranslate nohighlight">\(X_j\)</span> is a mix of the others, these span the whole space, as all together do, and
+<span class="math notranslate nohighlight">\(A_-\)</span> has an inverse. Then <span class="math notranslate nohighlight">\(h_j = a / (1 + a)\)</span> with
+<span class="math notranslate nohighlight">\(a = w_j X_j' A_-^{-1} X_j &gt; 0\)</span> (Sherman and Morrison), which is between 0 and 1. If it is
+not, there is a <span class="math notranslate nohighlight">\(v\)</span> with <span class="math notranslate nohighlight">\(X_i' v = 0\)</span> for all others and <span class="math notranslate nohighlight">\(X_j' v = 1\)</span>. So
+<span class="math notranslate nohighlight">\(A v = w_j X_j\)</span>, which is <span class="math notranslate nohighlight">\(v = g_j\)</span>. Hence <span class="math notranslate nohighlight">\(h_j = X_j' v = 1\)</span> and
+<span class="math notranslate nohighlight">\(X_i' g_j = 0\)</span> for the others, and by (a) every residual is 0. (c) <span class="math notranslate nohighlight">\(A v\)</span> is the sum
+of <span class="math notranslate nohighlight">\(w_i X_i\)</span> over the units that fail, so <span class="math notranslate nohighlight">\(dB = v\)</span>, and the residuals are
+<span class="math notranslate nohighlight">\(1 - 1\)</span> and <span class="math notranslate nohighlight">\(0 - 0\)</span>. (d) Take <span class="math notranslate nohighlight">\(v\)</span> with <span class="math notranslate nohighlight">\(X' v = 1\)</span> at these covariates
+and 0 for the others at risk. If the units there have the weights <span class="math notranslate nohighlight">\(w_i\)</span> with the sum
+<span class="math notranslate nohighlight">\(S\)</span>, <span class="math notranslate nohighlight">\(A v = S X_j\)</span>, so that <span class="math notranslate nohighlight">\(g_i = (w_i / S) v\)</span> for each of them and
+<span class="math notranslate nohighlight">\(X_i' g_j = w_j / S\)</span>. For the units with other covariates the residual is
+<span class="math notranslate nohighlight">\(-X_i' g_j = 0\)</span>. So (1) is</p>
+<div class="math notranslate nohighlight">
+\[\frac{v v'}{S^2} \Bigl\{ w_j^2 \Bigl(1 - \frac{w_j}{S}\Bigr)^2 +
+\frac{w_j^2}{S^2} \sum_{i \ne j} w_i^2 \Bigr\} ,
+\quad \text{and} \quad g_j g_j' = \frac{w_j^2}{S^2}\, v v' .\]</div>
+<p>Their quotient is <span class="math notranslate nohighlight">\((1 - w_j / S)^2 + \sum_{i \ne j} w_i^2 / S^2\)</span>. With one weight it is
+<span class="math notranslate nohighlight">\((1 - 1/m)^2 + (m - 1) / m^2 = 1 - 1/m\)</span>; with 1 and <span class="math notranslate nohighlight">\(\omega\)</span>, both terms are
+<span class="math notranslate nohighlight">\(1 / (1 + \omega)^2\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So the loss is of the last units of a group and of a unit of great weight among few. It is in
+the direction <span class="math notranslate nohighlight">\(g_j\)</span> alone: with two groups, the failure of the last unit of one says
+nothing of the bounds of the other. But <span class="math notranslate nohighlight">\(B\)</span> adds up, so every later time lacks it too.</p>
+<p>With weights of 1 and 100 the time keeps <span class="math notranslate nohighlight">\(2 / 101^2\)</span>, two ten-thousandths, of its
+variance, though there are two units at risk in the group and no rank falls.</p>
+</section>
+<section id="what-stands-in-its-place">
+<h2>What stands in its place<a class="headerlink" href="#what-stands-in-its-place" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(D_i(s)\)</span> be 1 where <span class="math notranslate nohighlight">\(h_i(s) &gt; 1/2\)</span> and else 0. The failures with
+<span class="math notranslate nohighlight">\(D = 1\)</span> are <em>set aside</em>. The variance of SurPyval is</p>
+<div class="math notranslate nohighlight">
+\[\widehat V(t) = \sum_i \tilde\psi_i(t) \tilde\psi_i(t)' +
+\sum_{s \le t} \sum_i D_i(s)\, g_i g_i'\, dN_i(s) ,\]</div>
+<p>where <span class="math notranslate nohighlight">\(\tilde\psi\)</span> is <span class="math notranslate nohighlight">\(\psi\)</span> made of the failures that are not set aside: with
+<span class="math notranslate nohighlight">\((1 - D_i) dN_i\)</span> in place of <span class="math notranslate nohighlight">\(dN_i\)</span>, in <span class="math notranslate nohighlight">\(dB\)</span> as well.</p>
+<p><strong>Theorem 3.</strong> (Its mean.) <em>Let</em> <span class="math notranslate nohighlight">\(B^*(t) = \int_0^t \sum_i g_i \lambda_i\, ds\)</span>, <em>with</em>
+<span class="math notranslate nohighlight">\(g_i = 0\)</span> <em>for a unit that is not at risk, and let</em> <span class="math notranslate nohighlight">\(g\)</span> <em>be bounded up to</em>
+<span class="math notranslate nohighlight">\(t\)</span>. <em>(Where the model holds for every unit and</em> <span class="math notranslate nohighlight">\(P = 0\)</span>, <span class="math notranslate nohighlight">\(dB^* = b\, ds\)</span>.)
+<em>In both let</em> <span class="math notranslate nohighlight">\(g = 0\)</span> <em>from the first event time on at which</em> <span class="math notranslate nohighlight">\(A\)</span> <em>has no
+inverse, where the fit stops, so that</em> <span class="math notranslate nohighlight">\(dB^* = b\, ds\)</span> <em>up to there alone. Then</em></p>
+<div class="math notranslate nohighlight">
+\[E\bigl[(B - B^*)(B - B^*)'\bigr] = E \sum_{s \le t} \sum_i g_i g_i'\, dN_i .\]</div>
+<p><em>It is the sum of the same for the failures that are set aside and for the others, and the
+second sum in</em> <span class="math notranslate nohighlight">\(\widehat V\)</span> <em>has exactly the mean of the first of these.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(M_i = N_i - \int \lambda_i\, ds\)</span> (with <span class="math notranslate nohighlight">\(\lambda_i = 0\)</span> when not at risk)
+are martingales, two of which are uncorrelated given the past, as no two units fail at one
+time, and <span class="math notranslate nohighlight">\(B - B^* = \int \sum_i g_i\, dM_i\)</span>. As <span class="math notranslate nohighlight">\(g_i\)</span> is known just before each
+time and bounded, that is a martingale with the predictable variation
+<span class="math notranslate nohighlight">\(\int \sum_i g_i g_i' \lambda_i\, ds\)</span>, whose mean is that of the square, and
+<span class="math notranslate nohighlight">\(E \sum g_i g_i' dN_i = E \int \sum_i g_i g_i' \lambda_i\, ds\)</span> for the same reason. As
+<span class="math notranslate nohighlight">\(D_i\)</span> is known just before each time too, the same holds with <span class="math notranslate nohighlight">\(g_i D_i\)</span> and with
+<span class="math notranslate nohighlight">\(g_i (1 - D_i)\)</span> in place of <span class="math notranslate nohighlight">\(g_i\)</span>. The predictable covariation of those two parts
+of <span class="math notranslate nohighlight">\(B - B^*\)</span> is <span class="math notranslate nohighlight">\(\int \sum_i g_i g_i' D_i (1 - D_i) \lambda_i\, ds = 0\)</span>, so that
+their variances add. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 4.</strong> <em>(a)</em> <span class="math notranslate nohighlight">\(\widehat V(t)\)</span> <em>has no negative variance in any direction. (b) It is</em>
+<span class="math notranslate nohighlight">\(V(t)\)</span> <em>up to the first failure that is set aside. (c) It does not change when all
+weights are multiplied by one number (and</em> <span class="math notranslate nohighlight">\(P\)</span> <em>with them). (d) At a failure that is set
+aside it grows by</em> <span class="math notranslate nohighlight">\(g_j g_j'\)</span>, <em>which is what the variance of a fit without weights grows
+by if all weights are 1.</em></p>
+<p><em>Proof.</em> (a) Both sums are of products <span class="math notranslate nohighlight">\(y y'\)</span>. (b) Up to there <span class="math notranslate nohighlight">\(\tilde\psi = \psi\)</span> and
+the second sum is empty. (c) <span class="math notranslate nohighlight">\(A\)</span> is multiplied by the number, so that <span class="math notranslate nohighlight">\(g_i\)</span>, and
+with it <span class="math notranslate nohighlight">\(h_i\)</span>, stays. (d) With <span class="math notranslate nohighlight">\(j\)</span> alone at <span class="math notranslate nohighlight">\(s\)</span>, and set aside, the failures
+that are left at <span class="math notranslate nohighlight">\(s\)</span> are none, and their <span class="math notranslate nohighlight">\(dB\)</span> and residuals are 0. Without weights
+the variance is <span class="math notranslate nohighlight">\(\sum A^{-1} X_i X_i' A^{-1} dN_i\)</span>, the same with <span class="math notranslate nohighlight">\(w = 1\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="what-is-not-proven">
+<h2>What is not proven<a class="headerlink" href="#what-is-not-proven" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><em>The limit 1/2.</em> Theorem 3 holds with any limit. Above a half a unit has more of a say in its
+own fitted hazard than all others at risk have together (the sum of their shares is
+<span class="math notranslate nohighlight">\(1 - h\)</span>, in which some can be below 0), and two units alike keep the
+residuals. That the bounds are then about right was seen in simulations alone (below).</p></li>
+<li><p><em>Why not at every time.</em> With the limit 0 the variance would be that of Theorem 3 alone.
+That is right given the weights and the hazards of the units. But if units of a different
+weight have a different hazard at the same covariates, which is what weights are often for,
+part (2) of Theorem 1 does not have the mean 0. In simulations of that case the variance by
+counts alone came out 10 to 50% too large, at the middle and the late ages.</p></li>
+<li><p><em>Units that fail at one time.</em> The theorems on the mean are of units that fail one at a time.
+For ties SurPyval sets aside each unit above the limit, and units that fail together where no
+survivor tells of their covariates (more than Theorem 2 (c) covers, as their residuals need
+not all be 0: that errs to the wide side). It gives each the variance of its own count, as the
+fit without weights does.</p></li>
+<li><p><em>Ties of heavy units that a light one survives</em> still lose most of their variance. Of three
+units alike, two of the weight 100 that fail together and one of the weight 1 that survives,
+each has a leverage of 0.4975, and the residuals have <span class="math notranslate nohighlight">\(3.7 \cdot 10^{-5}\)</span> where the
+counts have 0.495. This is a known limit. A rule for the units that fail together would also
+take in grouped ages, at which half of a thousand units can rightly fail at one inspection and
+the residuals are right.</p></li>
+<li><p><em>Below the limit</em> the residuals keep leaving out the part <span class="math notranslate nohighlight">\(h\)</span>. In simulations with 50
+units, at a fixed time before the middle, the variance of the estimate was 0.28, the mean of
+the residuals’ variance 0.19, and that of this one 0.23.</p></li>
+<li><p><em>With a penalty</em> <span class="math notranslate nohighlight">\(B^*\)</span> is not the cumulative hazard but what the penalised fit is on
+average about, and the bounds are about that, as before.</p></li>
+<li><p><em>Theorem 3 is of the mean of the variance</em>, and the bounds take the estimate as normal. With a
+few units at risk neither is close.</p></li>
+</ul>
+<p><strong>Simulations.</strong> The share of 95% Wald bounds on a covariate’s cumulative effect (<code class="docutils literal notranslate"><span class="pre">plain</span></code>, on
+its own scale) that held the true value. Hazards of 1 and 2 at the two levels of a covariate
+(or <span class="math notranslate nohighlight">\(1 + z\)</span> with <span class="math notranslate nohighlight">\(z\)</span> even between 0 and 1), a part of the units withdrawn, weights
+log-normal and independent of the hazard; in the lines “telling” the weights are 3 and 1 and
+the hazards 1.6 and 0.4 times as large. There were 500 to 1,500 fits a line, 299 in the least.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 46.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Units, covariate, time</p></th>
+<th class="head"><p>Residuals alone</p></th>
+<th class="head"><p>Counts at <span class="math notranslate nohighlight">\(h = 1\)</span> alone</p></th>
+<th class="head"><p>Counts above <span class="math notranslate nohighlight">\(h = 1/2\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>50, two levels, median event time</p></td>
+<td><p>0.93</p></td>
+<td><p>0.93</p></td>
+<td><p>0.93</p></td>
+</tr>
+<tr class="row-odd"><td><p>50, two levels, first failure above 1/2</p></td>
+<td><p>0.76</p></td>
+<td><p>0.83</p></td>
+<td><p>0.95</p></td>
+</tr>
+<tr class="row-even"><td><p>50, two levels, last time</p></td>
+<td><p>0.70</p></td>
+<td><p>0.90</p></td>
+<td><p>0.95</p></td>
+</tr>
+<tr class="row-odd"><td><p>200, two levels, last time</p></td>
+<td><p>0.71</p></td>
+<td><p>0.89</p></td>
+<td><p>0.94</p></td>
+</tr>
+<tr class="row-even"><td><p>50, a number, last time</p></td>
+<td><p>0.51</p></td>
+<td><p>0.88</p></td>
+<td><p>0.98</p></td>
+</tr>
+<tr class="row-odd"><td><p>50, two levels, telling, last time</p></td>
+<td><p>0.75</p></td>
+<td><p>0.92</p></td>
+<td><p>0.95</p></td>
+</tr>
+<tr class="row-even"><td><p>200, two levels, telling, last time</p></td>
+<td><p>0.75</p></td>
+<td><p>0.94</p></td>
+<td><p>0.95</p></td>
+</tr>
+</tbody>
+</table>
+<p>A failure with <span class="math notranslate nohighlight">\(h = 1\)</span> was in 61 to 71% of the weighted fits of 20 to 200 units with one or
+two covariates, nearly always one of the last few. One above 1/2 was in 85 to 99%. The event
+times from it on were 19 to 41% of all with 20 units, 8 to 17% with 50 and 2 to 4% with 200.</p>
+</section>
+<section id="survival-curves-with-weights">
+<h2>Survival curves with weights<a class="headerlink" href="#survival-curves-with-weights" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">KaplanMeier</span></code>, <code class="docutils literal notranslate"><span class="pre">NelsonAalen</span></code> and <code class="docutils literal notranslate"><span class="pre">FlemingHarrington</span></code> with <code class="docutils literal notranslate"><span class="pre">w=</span></code> have the same fault, and
+the same step mends it. Without covariates <span class="math notranslate nohighlight">\(X_i = 1\)</span>, so that with <span class="math notranslate nohighlight">\(r\)</span> the weight at
+risk at a time and <span class="math notranslate nohighlight">\(d\)</span> that of the units that fail, the leverage is <span class="math notranslate nohighlight">\(h_i = w_i / r\)</span>:
+the failures <em>set aside</em> are those of a unit with more than half of the weight at risk, and those
+at a time that leaves nobody at risk. The model of Theorem 1 then says that all units have one
+hazard.</p>
+<p><strong>Nelson-Aalen</strong> is Aalen’s model without covariates. Theorems 1 to 4 hold as they stand, with
+<span class="math notranslate nohighlight">\(g_j = w_j / r\)</span>, and a failure set aside adds <span class="math notranslate nohighlight">\(w_j^2 / r^2\)</span> to the variance of
+<span class="math notranslate nohighlight">\(\log \hat S\)</span>. A single failure in the residuals has <span class="math notranslate nohighlight">\((1 - h_j)^2 (1 + \kappa)\)</span> of
+that, with <span class="math notranslate nohighlight">\(\kappa = \sum_{i \ne j} w_i^2 / (r - w_j)^2\)</span>, which is at most 1.</p>
+<p><strong>Kaplan-Meier.</strong> Let <span class="math notranslate nohighlight">\(\Lambda^*(t) = \int_0^t \sum_i w_i \lambda_i / r\, ds\)</span>, where
+<span class="math notranslate nohighlight">\(r &gt; 0\)</span>, with the hazards <span class="math notranslate nohighlight">\(\lambda_i\)</span> bounded, and <span class="math notranslate nohighlight">\(S^* = e^{-\Lambda^*}\)</span>. (It
+is the survival itself if all units have one hazard.)</p>
+<p><strong>Theorem 5.</strong> <em>(a) Up to a time with somebody at risk until then,</em></p>
+<div class="math notranslate nohighlight">
+\[E \Bigl( \frac{\hat S(t)}{S^*(t)} - 1 \Bigr)^2 =
+E \sum_{s \le t} \Bigl( \frac{\hat S(s-)}{S^*(s)} \Bigr)^2 h_j(s)^2 ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(j\)</span> <em>the unit that fails at</em> <span class="math notranslate nohighlight">\(s\)</span>. <em>(b) With</em> <span class="math notranslate nohighlight">\(\hat S(s-)\)</span> <em>for</em>
+<span class="math notranslate nohighlight">\(S^*(s)\)</span> <em>a term is</em> <span class="math notranslate nohighlight">\(h^2\)</span>; <em>with</em> <span class="math notranslate nohighlight">\(\hat S(s)\)</span> <em>it is</em> <span class="math notranslate nohighlight">\(h^2 / (1 - h)^2\)</span>.
+<em>Their geometric mean is Greenwood’s term with weights,</em></p>
+<div class="math notranslate nohighlight">
+\[\frac{h_j^2}{1 - h_j} = \frac{w_j^2}{r\, (r - w_j)} ,\]</div>
+<p><em>and that is no less than the square of the fall of</em> <span class="math notranslate nohighlight">\(\log \hat S\)</span> <em>at the failure. (c) In
+the squares of the influences a single failure has</em> <span class="math notranslate nohighlight">\((1 - h_j)(1 + \kappa)\)</span> <em>of this term:
+all of it if the weights are equal, and next to nothing as</em> <span class="math notranslate nohighlight">\(h_j\)</span> <em>nears 1.</em></p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\hat S\)</span> falls by <span class="math notranslate nohighlight">\(\hat S(s-)\, d\hat\Lambda\)</span> and <span class="math notranslate nohighlight">\(S^*\)</span> by
+<span class="math notranslate nohighlight">\(S^* d\Lambda^*\)</span>, continuously, so that <span class="math notranslate nohighlight">\(d(\hat S / S^*) = -(\hat S(s-) / S^*)\,
+(d\hat\Lambda - d\Lambda^*)\)</span>, and <span class="math notranslate nohighlight">\(d\hat\Lambda - d\Lambda^* = \sum_i (w_i / r)\, dM_i\)</span>. The
+factor in front is known just before <span class="math notranslate nohighlight">\(s\)</span> and bounded, as <span class="math notranslate nohighlight">\(\Lambda^*\)</span> is. So the left
+side is a martingale, and the mean of its square is found as in Theorem 3. (b) The two terms are
+<span class="math notranslate nohighlight">\(h^2\)</span> times 1 and times <span class="math notranslate nohighlight">\((\hat S(s-) / \hat S(s))^2 = 1 / (1 - h)^2\)</span>. For the last
+statement let <span class="math notranslate nohighlight">\(u = \sqrt{1 - h}\)</span>, and <span class="math notranslate nohighlight">\(f(u) = 1/u - u + 2 \log u\)</span>. Then
+<span class="math notranslate nohighlight">\(f(1) = 0\)</span> and <span class="math notranslate nohighlight">\(f'(u) = -(1 - 1/u)^2 \le 0\)</span>, so <span class="math notranslate nohighlight">\(f \ge 0\)</span> up to 1, which is
+<span class="math notranslate nohighlight">\(-\log(1 - h) \le h / \sqrt{1 - h}\)</span>. (c) A unit’s influence on <span class="math notranslate nohighlight">\(\log \hat S\)</span> at the
+time is <span class="math notranslate nohighlight">\(-(dN_i - h_j) / (r - w_j)\)</span>. The sum of the <span class="math notranslate nohighlight">\(w_i^2\)</span> times its squares is
+<span class="math notranslate nohighlight">\(h_j^2 + h_j^2 \kappa\)</span>, as <span class="math notranslate nohighlight">\(w_j (1 - h_j) / (r - w_j) = h_j\)</span>. With <span class="math notranslate nohighlight">\(m\)</span> equal
+weights <span class="math notranslate nohighlight">\(h = 1/m\)</span> and <span class="math notranslate nohighlight">\(\kappa = 1 / (m - 1)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A failure set aside thus adds <span class="math notranslate nohighlight">\(w_j^2 / (r (r - d))\)</span>. Where nobody is left,
+<span class="math notranslate nohighlight">\(\hat S = 0\)</span> and the variance of its logarithm is infinite, as without weights. The bounds
+of the survival there are 0 and the least of the upper bounds before.</p>
+<p><strong>Fleming-Harrington</strong> takes <span class="math notranslate nohighlight">\(m\)</span> units that fail together one after the other, each at
+their mean weight <span class="math notranslate nohighlight">\(a = d / m\)</span>. A unit set aside adds <span class="math notranslate nohighlight">\(w_j^2\)</span> times the mean over the
+<span class="math notranslate nohighlight">\(m\)</span> places, <span class="math notranslate nohighlight">\(\frac1m \sum_{l &lt; m} (r - l a)^{-2}\)</span>. With all weights 1 the units of a
+time that leaves nobody add the variance without weights, and with <span class="math notranslate nohighlight">\(m = 1\)</span> it is
+Nelson-Aalen’s.</p>
+<p><em>Others that fail at the same time</em> keep their residuals. In these <span class="math notranslate nohighlight">\(d\)</span> is that of the units
+not set aside, <span class="math notranslate nohighlight">\(d'\)</span>; the term of each unit at risk is linear in it, and the influences of
+the time still add up to 0 with the weights.</p>
+<p><strong>Theorem 6.</strong> (The incidences of competing risks.) <em>Let all units have the hazards</em>
+<span class="math notranslate nohighlight">\(\lambda_k(s)\)</span> <em>of the causes, with the incidences</em> <span class="math notranslate nohighlight">\(F^*_k\)</span> <em>and the survival</em>
+<span class="math notranslate nohighlight">\(S^*\)</span>. <em>Then for the weighted Aalen-Johansen estimate</em> <span class="math notranslate nohighlight">\(\hat F_k\)</span>, <em>at a</em> <span class="math notranslate nohighlight">\(t\)</span>
+<em>up to which there is always somebody at risk,</em></p>
+<div class="math notranslate nohighlight">
+\[E (\hat F_k(t) - F^*_k(t))^2 = E \sum_{s \le t} \hat S(s-)^2 \frac{w_j^2}{r^2}
+\bigl( 1\{e_j = k\} - Q_k(s) \bigr)^2 , \qquad
+Q_k(s) = \frac{F^*_k(t) - F^*_k(s)}{S^*(s)} ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(j\)</span> <em>the unit that fails at</em> <span class="math notranslate nohighlight">\(s\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(e_j\)</span> <em>its cause.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(G(s) = \hat F_k(s) + \hat S(s) Q_k(s)\)</span>. Then <span class="math notranslate nohighlight">\(G(0) = F^*_k(t)\)</span> and
+<span class="math notranslate nohighlight">\(G(t) = \hat F_k(t)\)</span>. With <span class="math notranslate nohighlight">\(\lambda = \sum_k \lambda_k\)</span>,
+<span class="math notranslate nohighlight">\(dQ_k = (\lambda Q_k - \lambda_k)\, ds\)</span>, so that</p>
+<div class="math notranslate nohighlight">
+\[dG = \hat S(s-) \bigl[ (d\hat\Lambda_k - \lambda_k ds) -
+Q_k (d\hat\Lambda - \lambda ds) \bigr]
+= \hat S(s-) \sum_i \frac{w_i}{r} \bigl( dM_{ik} - Q_k\, dM_i \bigr) .\]</div>
+<p><span class="math notranslate nohighlight">\(Q_k\)</span> is not random, and all factors are bounded. So <span class="math notranslate nohighlight">\(G\)</span> is a martingale, and the mean
+of its square is again that of the squares of its jumps. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A failure set aside adds its term of this sum with the estimates in <span class="math notranslate nohighlight">\(Q_k\)</span>, and with
+<span class="math notranslate nohighlight">\(Q_k = 0\)</span> where nobody is left. That is the term that a fit without weights has for a
+single failure. With one cause it is the term with <span class="math notranslate nohighlight">\(1 / (1 - h)^2\)</span> in Theorem 5 (b) and not
+Greenwood’s, as it is without weights, so that the bounds of <code class="docutils literal notranslate"><span class="pre">sf</span></code> and those of the incidence of
+all causes together differ a little.</p>
+<p><strong>What follows from the variance of the curve.</strong> The bounds of <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">ff</span></code> and <code class="docutils literal notranslate"><span class="pre">Hf</span></code>, those
+of the quantiles and <code class="docutils literal notranslate"><span class="pre">sf_diff</span></code> read it off. A failure set aside at <span class="math notranslate nohighlight">\(s\)</span> moves the area
+under the curve from <span class="math notranslate nohighlight">\(s\)</span> on, <span class="math notranslate nohighlight">\(A(s)\)</span>, by that part of it by which it moves the curve, so
+it adds its term times <span class="math notranslate nohighlight">\(A(s)^2\)</span> to the variance of the restricted mean, as in the formula
+without weights. For the survival given survival to an age, the failures after that age count.</p>
+<p><strong>Where there is no such step.</strong> The weighted log-rank test sums <span class="math notranslate nohighlight">\(w_j (Z_j - \bar Z)\)</span>, with
+<span class="math notranslate nohighlight">\(Z\)</span> the group and <span class="math notranslate nohighlight">\(\bar Z\)</span> its weighted mean at risk. A unit with most of the weight is
+itself nearly that mean, so that such a failure adds next to nothing to the statistic, and not
+only to its variance. The weighted Turnbull estimate has no variance formula (its bounds are the
+bootstrap’s), and simultaneous bands refuse weights.</p>
+<p><strong>What is not proven</strong> here is what is not proven above, and that Greenwood’s term is the right one
+of the three in Theorem 5 (b). It is what a fit without weights has, and in the simulations it was
+the one in the middle. With weights of 1 and 10 and 20 to 200 units, bounds of 95% held 0.73 to
+0.84 at the first failure set aside with <span class="math notranslate nohighlight">\(h^2\)</span>, 0.94 to 0.98 with Greenwood’s and 0.99 with
+<span class="math notranslate nohighlight">\(h^2 / (1 - h)^2\)</span>; at the last failure but one 0.76 to 0.80, 0.90 to 0.92 and 0.95 to 0.96.</p>
+<p><strong>Simulations.</strong> The share of 95% bounds on the survival (<code class="docutils literal notranslate"><span class="pre">log-log</span></code>) that held the true value, at
+the failures named. Units withdrawn at the rate 1/4 and failing at the rate 1; weights log-normal
+(the logarithm with the standard deviation 0.7), or 10 for a fifth of the units and 1 for the
+others, or “telling”: weights 3 and 1 with the hazards 1.6 and 0.4. There were 1,000 samples a
+line, and the first failure set aside was in 632 to 918 of them. In “before”, the estimate is
+exactly 0 where nobody is left, as it is now.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Units, weights, failure</p></th>
+<th class="head"><p>Kaplan-Meier, before</p></th>
+<th class="head"><p>Kaplan-Meier</p></th>
+<th class="head"><p>Nelson-Aalen, before</p></th>
+<th class="head"><p>Nelson-Aalen</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>50, log-normal, median failure</p></td>
+<td><p>0.93</p></td>
+<td><p>0.93</p></td>
+<td><p>0.93</p></td>
+<td><p>0.93</p></td>
+</tr>
+<tr class="row-odd"><td><p>50, log-normal, first set aside</p></td>
+<td><p>0.85</p></td>
+<td><p>0.97</p></td>
+<td><p>0.78</p></td>
+<td><p>0.97</p></td>
+</tr>
+<tr class="row-even"><td><p>50, log-normal, last but one</p></td>
+<td><p>0.84</p></td>
+<td><p>0.93</p></td>
+<td><p>0.86</p></td>
+<td><p>0.93</p></td>
+</tr>
+<tr class="row-odd"><td><p>50, log-normal, last</p></td>
+<td><p>0.91</p></td>
+<td><p>0.98</p></td>
+<td><p>0.69</p></td>
+<td><p>0.96</p></td>
+</tr>
+<tr class="row-even"><td><p>20, 1 and 10, first set aside</p></td>
+<td><p>0.63</p></td>
+<td><p>0.94</p></td>
+<td><p>0.62</p></td>
+<td><p>0.94</p></td>
+</tr>
+<tr class="row-odd"><td><p>20, 1 and 10, last</p></td>
+<td><p>0.84</p></td>
+<td><p>0.96</p></td>
+<td><p>0.64</p></td>
+<td><p>0.93</p></td>
+</tr>
+<tr class="row-even"><td><p>50, 1 and 10, first set aside</p></td>
+<td><p>0.64</p></td>
+<td><p>0.97</p></td>
+<td><p>0.69</p></td>
+<td><p>0.97</p></td>
+</tr>
+<tr class="row-odd"><td><p>50, 1 and 10, last but one</p></td>
+<td><p>0.71</p></td>
+<td><p>0.92</p></td>
+<td><p>0.81</p></td>
+<td><p>0.90</p></td>
+</tr>
+<tr class="row-even"><td><p>50, 1 and 10, last</p></td>
+<td><p>0.84</p></td>
+<td><p>0.97</p></td>
+<td><p>0.64</p></td>
+<td><p>0.94</p></td>
+</tr>
+<tr class="row-odd"><td><p>200, 1 and 10, first set aside</p></td>
+<td><p>0.61</p></td>
+<td><p>0.98</p></td>
+<td><p>0.74</p></td>
+<td><p>0.97</p></td>
+</tr>
+<tr class="row-even"><td><p>200, 1 and 10, last</p></td>
+<td><p>0.86</p></td>
+<td><p>0.98</p></td>
+<td><p>0.70</p></td>
+<td><p>0.95</p></td>
+</tr>
+<tr class="row-odd"><td><p>50, telling, first set aside</p></td>
+<td><p>0.97</p></td>
+<td><p>0.99</p></td>
+<td><p>0.75</p></td>
+<td><p>0.99</p></td>
+</tr>
+<tr class="row-even"><td><p>50, telling, last</p></td>
+<td><p>0.97</p></td>
+<td><p>0.98</p></td>
+<td><p>0.80</p></td>
+<td><p>0.97</p></td>
+</tr>
+<tr class="row-odd"><td><p>200, telling, last</p></td>
+<td><p>0.98</p></td>
+<td><p>0.98</p></td>
+<td><p>0.76</p></td>
+<td><p>0.96</p></td>
+</tr>
+</tbody>
+</table>
+<p>For the incidence of one of two causes (0.4 of the failures) with 50 units and these three kinds of
+weights the share at the last failure went from 0.91, 0.91 and 0.93 to 0.93, 0.94 and 0.94, and with
+200 units and weights of 1 and 10 from 0.94 to 0.95. For the restricted mean to the last time with
+20 units and weights of 1 and 10 it went from 0.84 to 0.89.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html" class="btn btn-neutral float-left" title="When a Fit Has a Solution: the Mathematics" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="additive_distributional.html" class="btn btn-neutral float-right" title="Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

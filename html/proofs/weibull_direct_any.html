@@ -1,0 +1,353 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Weibull Shape for Any Rows in Any Windows &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The Weibull Shape With Late Entry" href="weibull_direct_late.html" />
+    <link rel="prev" title="The Uniform for Any Data" href="uniform_any.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Weibull Shape for Any Rows in Any Windows</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#near-enough">Near enough</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-third-slopes-of-a-weibull">The third slopes of a Weibull</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-whole">The whole</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Weibull Shape for Any Rows in Any Windows</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/weibull_direct_any.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-weibull-shape-for-any-rows-in-any-windows">
+<h1>The Weibull Shape for Any Rows in Any Windows<a class="headerlink" href="#the-weibull-shape-for-any-rows-in-any-windows" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em> With units found failed, intervals, and windows that end, the likelihood of a Weibull can have any number of peaks (<code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>, Theorem 8). So no one sum or product can serve from a place that does not depend on where the peaks are. What can be said is <em>when a place is near enough to a peak</em>: from what is worked out at that one place it is shown that there is exactly
+one peak in a stated range about it, and that Newton’s steps go there, with the error after each (Theorems 1 and 2). Every peak at which the likelihood bends down in all directions has such places about it (Theorem 3). With the ceiling of the counting page a search that ends finds the highest ones, and proves it (Theorem 4).</p>
+<section id="near-enough">
+<h2>Near enough<a class="headerlink" href="#near-enough" title="Link to this heading"></a></h2>
+<p><span class="math notranslate nohighlight">\(\ell\)</span> is a function of <span class="math notranslate nohighlight">\(m\)</span> numbers with continuous third slopes on an open convex set <span class="math notranslate nohighlight">\(D\)</span>. At a point <span class="math notranslate nohighlight">\(p_0\)</span> let <span class="math notranslate nohighlight">\(g\)</span> be its slope and <span class="math notranslate nohighlight">\(J\)</span> minus the matrix of its second slopes, and let <span class="math notranslate nohighlight">\(J\)</span> be positive definite. Lengths are measured by <span class="math notranslate nohighlight">\(|v| = \sqrt{v' J v}\)</span>, always with the <span class="math notranslate nohighlight">\(J\)</span> of <span class="math notranslate nohighlight">\(p_0\)</span>; near a peak that is a distance in standard errors. Newton’s
+step is <span class="math notranslate nohighlight">\(s = J^{-1} g\)</span>, and <span class="math notranslate nohighlight">\(|s|^2 = g' J^{-1} g\)</span>. <span class="math notranslate nohighlight">\(D^3 \ell(p)[u, v, w]\)</span> is the third slope at <span class="math notranslate nohighlight">\(p\)</span> along three directions. One known fact is used: if <span class="math notranslate nohighlight">\(|D^3 \ell(p)[v, v, v]| \le \Lambda |v|^3\)</span> for all <span class="math notranslate nohighlight">\(v\)</span>, then <span class="math notranslate nohighlight">\(|D^3 \ell(p)[u, v, w]| \le \Lambda |u| |v| |w|\)</span> (Banach 1938, for a symmetric form and a length that comes from a product).</p>
+<p><strong>Theorem 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\rho \ge 2 |s|\)</span>, <em>let the ball</em> <span class="math notranslate nohighlight">\(|p - p_0| \le \rho\)</span> <em>be in</em> <span class="math notranslate nohighlight">\(D\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(|D^3 \ell(p)[v, v, v]| \le \Lambda |v|^3\)</span> <em>in it. If</em></p>
+<div class="math notranslate nohighlight">
+\[\Lambda \, \rho \le \tfrac12 , \qquad \text{so that } q := \Lambda |s| \le \tfrac14 ,\]</div>
+<p><em>then (a) there is exactly one point</em> <span class="math notranslate nohighlight">\(p^*\)</span> <em>in the ball at which the slope is 0. It is a peak, and</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is strictly concave in the ball. (b)</em> <span class="math notranslate nohighlight">\(|p^* - p_0| \le 1.18 \, |s|\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\ell(p^*) - \ell(p_0) \le |s|^2 / (2 (1 - 2 q)) \le |s|^2\)</span>. <em>(c) Newton’s steps from</em> <span class="math notranslate nohighlight">\(p_0\)</span> <em>stay in the ball and go to</em> <span class="math notranslate nohighlight">\(p^*\)</span>. <em>With</em>
+<span class="math notranslate nohighlight">\(e_i = \Lambda |p_i - p^*|\)</span>: <span class="math notranslate nohighlight">\(e_0 \le 0.295\)</span>, <span class="math notranslate nohighlight">\(e_1 \le \frac12 e_0^2\)</span> <em>and</em> <span class="math notranslate nohighlight">\(e_{i+1} \le 0.76 \, e_i^2\)</span>, <em>so</em> <span class="math notranslate nohighlight">\(e_1, \dots, e_5\)</span> <em>are at most</em> 0.044, 0.0015, <span class="math notranslate nohighlight">\(1.8 \cdot 10^{-6}\)</span>, <span class="math notranslate nohighlight">\(2.5 \cdot 10^{-12}\)</span> <em>and</em> <span class="math notranslate nohighlight">\(5 \cdot 10^{-24}\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(J(p)\)</span> be minus the matrix of second slopes at <span class="math notranslate nohighlight">\(p\)</span>. By the bound <span class="math notranslate nohighlight">\(|v' (J(p) - J) w| \le \Lambda |p - p_0| |v| |w|\)</span>, at most <span class="math notranslate nohighlight">\(\frac12 |v| |w|\)</span> in the ball. So <span class="math notranslate nohighlight">\(v' J(p) v \ge \frac12 |v|^2 &gt; 0\)</span> there for <span class="math notranslate nohighlight">\(v \ne 0\)</span>, and <span class="math notranslate nohighlight">\(\ell\)</span> is strictly concave in the ball. There can be one zero of the slope at most, and it is a peak.</p>
+<p>(a) Let <span class="math notranslate nohighlight">\(T(p) = p + J^{-1} \nabla \ell(p)\)</span>. Its matrix of slopes is <span class="math notranslate nohighlight">\(J^{-1} (J - J(p))\)</span>, which makes no vector longer than <span class="math notranslate nohighlight">\(\Lambda |p - p_0|\)</span> times itself. So in the ball <span class="math notranslate nohighlight">\(T\)</span> brings two points to at most half their distance, and <span class="math notranslate nohighlight">\(|T(p) - p_0| \le |s| + \int_0^{|p - p_0|} \Lambda t \, dt \le \frac12 \rho + \frac12 \Lambda \rho^2 \le \frac34 \rho\)</span>. A map of a closed ball into itself that brings points
+nearer by a fixed share has a fixed point. There the slope is 0.</p>
+<p>(b) Let <span class="math notranslate nohighlight">\(d = |p^* - p_0| \le \rho\)</span>. As <span class="math notranslate nohighlight">\(p^* = T(p^*)\)</span>, <span class="math notranslate nohighlight">\(d \le |s| + \frac12 \Lambda d^2\)</span>. So <span class="math notranslate nohighlight">\(d\)</span> is not between the roots of <span class="math notranslate nohighlight">\(\frac12 \Lambda d^2 - d + |s|\)</span>, which are <span class="math notranslate nohighlight">\((1 \mp \sqrt{1 - 2 q}) / \Lambda\)</span>. The larger one is more than <span class="math notranslate nohighlight">\(1.7 / \Lambda \ge 3.4 \rho\)</span>. The smaller one is <span class="math notranslate nohighlight">\(2 |s| / (1 + \sqrt{1 - 2 q}) \le 1.18 |s|\)</span>. On the way
+from <span class="math notranslate nohighlight">\(p_0\)</span> to <span class="math notranslate nohighlight">\(p^*\)</span> the second slope is at most <span class="math notranslate nohighlight">\(- (1 - 1.18 q) \le - (1 - 2 q)\)</span>, and the first is at most <span class="math notranslate nohighlight">\(|s|\)</span> at the start. So the gain is at most the highest value of <span class="math notranslate nohighlight">\(|s| t - (1 - 2 q) t^2 / 2\)</span>.</p>
+<p>(c) From a point <span class="math notranslate nohighlight">\(p\)</span> of the ball Newton’s step goes to <span class="math notranslate nohighlight">\(p + J(p)^{-1} \nabla \ell(p)\)</span>. With <span class="math notranslate nohighlight">\(\epsilon = p - p^*\)</span>, <span class="math notranslate nohighlight">\(\nabla \ell(p) = - \int_0^1 J(p^* + \tau \epsilon) \epsilon \, d\tau\)</span>, so what is left is <span class="math notranslate nohighlight">\(J(p)^{-1} \int_0^1 (J(p) - J(p^* + \tau \epsilon)) \epsilon \, d\tau\)</span>. The integral is a slope of at most <span class="math notranslate nohighlight">\(\frac12 \Lambda |\epsilon|^2\)</span>, and <span class="math notranslate nohighlight">\(J(p)^{-1}\)</span> makes of it
+a step of at most <span class="math notranslate nohighlight">\(1 / (1 - \Lambda |p - p_0|)\)</span> times that length. So <span class="math notranslate nohighlight">\(e_{i+1} \le \frac12 e_i^2 / (1 - \Lambda |p_i - p_0|)\)</span>. At first <span class="math notranslate nohighlight">\(e_0 \le 1.18 q \le 0.295\)</span>, and <span class="math notranslate nohighlight">\(e_1 \le \frac12 e_0^2\)</span>. From then on <span class="math notranslate nohighlight">\(|p_i - p_0| \le |p^* - p_0| + |p_i - p^*|\)</span>, which is at most <span class="math notranslate nohighlight">\((1.18 + 0.18) |s|\)</span>, as <span class="math notranslate nohighlight">\(|p_1 - p^*| \le \frac12 \Lambda (1.18 |s|)^2 \le 0.18 |s|\)</span> and the later ones are less. So
+the points are in the ball, <span class="math notranslate nohighlight">\(\Lambda |p_i - p_0| \le 0.34\)</span>, and <span class="math notranslate nohighlight">\(\frac12 / 0.66 &lt; 0.76\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>This is a form of the theorem of Newton and Kantorovich. What is left to do is to find <span class="math notranslate nohighlight">\(\Lambda\)</span> for a Weibull from one look.</p>
+</section>
+<section id="the-third-slopes-of-a-weibull">
+<h2>The third slopes of a Weibull<a class="headerlink" href="#the-third-slopes-of-a-weibull" title="Link to this heading"></a></h2>
+<p>The place is <span class="math notranslate nohighlight">\(p = (b, \varphi)\)</span>, the hazard <span class="math notranslate nohighlight">\(e^{\varphi + b t}\)</span> on the log age <span class="math notranslate nohighlight">\(t\)</span>. A row knows a unit to have failed between <span class="math notranslate nohighlight">\(p\)</span> and <span class="math notranslate nohighlight">\(q\)</span> in the window from <span class="math notranslate nohighlight">\(l\)</span> to <span class="math notranslate nohighlight">\(c\)</span>, or at an age. For a stretch <span class="math notranslate nohighlight">\(S\)</span> of log age, of the length <span class="math notranslate nohighlight">\(\tau\)</span>, perhaps from minus infinity on, let</p>
+<div class="math notranslate nohighlight">
+\[\zeta_S = \varphi + \log \int_S e^{b t} dt , \qquad z_S = e^{\zeta_S} .\]</div>
+<p>The row adds <span class="math notranslate nohighlight">\(- z_{(l, p)} + G(z_{(p, q)}) - G(z_{(l, c)})\)</span> with <span class="math notranslate nohighlight">\(G(z) = \log (1 - e^{-z})\)</span>, the second <span class="math notranslate nohighlight">\(\varphi + b t\)</span> for a failure at an age and left out for <span class="math notranslate nohighlight">\(q = \infty\)</span>, the third left out for <span class="math notranslate nohighlight">\(c = \infty\)</span>.</p>
+<p><strong>Lemma 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(m_S\)</span>, <span class="math notranslate nohighlight">\(V_S\)</span> <em>and</em> <span class="math notranslate nohighlight">\(K_S\)</span> <em>be the mean, the variance and the third central moment of</em> <span class="math notranslate nohighlight">\(t\)</span> <em>in</em> <span class="math notranslate nohighlight">\(S\)</span> <em>under</em> <span class="math notranslate nohighlight">\(e^{b t}\)</span>. <span class="math notranslate nohighlight">\(V_S\)</span> <em>falls as</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span> <em>rises, and</em> <span class="math notranslate nohighlight">\(|K_S| \le \min(\tau, 2 / b) \, V_S\)</span>.</p>
+<p><em>Proof.</em> From minus infinity <span class="math notranslate nohighlight">\(V = 1 / b^2\)</span> and <span class="math notranslate nohighlight">\(K = - 2 / b^3\)</span>. Else let <span class="math notranslate nohighlight">\(x = b \tau / 2\)</span>. <span class="math notranslate nohighlight">\(V = \tau^2 f\)</span>, <span class="math notranslate nohighlight">\(f = \frac14 (1 / x^2 - 1 / \sinh^2 x)\)</span>, and <span class="math notranslate nohighlight">\(K\)</span> is the slope of <span class="math notranslate nohighlight">\(V\)</span> in <span class="math notranslate nohighlight">\(b\)</span>. The slope of <span class="math notranslate nohighlight">\(f\)</span> in <span class="math notranslate nohighlight">\(x\)</span> is <span class="math notranslate nohighlight">\(\frac12 (\cosh x / \sinh^3 x - 1 / x^3)\)</span>, below 0 as <span class="math notranslate nohighlight">\((\sinh x / x)^3 &gt; \cosh x\)</span>. (The log of the left side less that of the right is 0 at 0, and its slope is
+<span class="math notranslate nohighlight">\(3 \coth x - 3 / x - \tanh x\)</span>. That times <span class="math notranslate nohighlight">\(x \sinh x \cosh x\)</span> is <span class="math notranslate nohighlight">\(3 x \cosh^2 x - 3 \sinh x \cosh x - x \sinh^2 x = 2 x + x \cosh 2x - \frac32 \sinh 2 x\)</span>, a power series in <span class="math notranslate nohighlight">\(x\)</span> with the coefficients <span class="math notranslate nohighlight">\(2^{2 j} / (2j)! \, (1 - 3 / (2 j + 1)) \ge 0\)</span> of <span class="math notranslate nohighlight">\(x^{2j+1}\)</span> for <span class="math notranslate nohighlight">\(j \ge 1\)</span>, and 0 for <span class="math notranslate nohighlight">\(x\)</span>.) So <span class="math notranslate nohighlight">\(V\)</span> falls and <span class="math notranslate nohighlight">\(K \le 0\)</span>. And <span class="math notranslate nohighlight">\(x^2 f = \frac14 (1 - (x / \sinh x)^2)\)</span>
+rises, so <span class="math notranslate nohighlight">\(f' \ge - 2 f / x\)</span>, which is <span class="math notranslate nohighlight">\(K \ge - 2 V / b\)</span>. Last, <span class="math notranslate nohighlight">\(|t - m| \le \tau\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 2.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\eta = z / (e^z - 1)\)</span>. <em>In</em> <span class="math notranslate nohighlight">\(\zeta = \log z\)</span> <em>the slopes of</em> <span class="math notranslate nohighlight">\(G\)</span> <em>are</em> <span class="math notranslate nohighlight">\(G_1 = \eta\)</span>, <span class="math notranslate nohighlight">\(G_2 = - \eta (z + \eta - 1)\)</span>, <span class="math notranslate nohighlight">\(G_3 = \eta [ (z + \eta - 1)(z + 2 \eta - 1) - z ]\)</span>. <span class="math notranslate nohighlight">\(0 &lt; G_1 &lt; 1\)</span> <em>and it falls;</em> <span class="math notranslate nohighlight">\(|G_2| \le \min (z, \eta z, 0.42)\)</span>, <span class="math notranslate nohighlight">\(|G_3| \le \min(z, 0.43)\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(|G_3| \le \eta z^2\)</span> <em>for</em> <span class="math notranslate nohighlight">\(z \ge 1\)</span>.
+<span class="math notranslate nohighlight">\(\eta z\)</span> <em>falls from</em> <span class="math notranslate nohighlight">\(z = 1.6\)</span> <em>on, and</em> <span class="math notranslate nohighlight">\(\eta z^2\)</span> <em>from</em> 2.9 <em>on.</em></p>
+<p><em>Proof.</em> The slope of <span class="math notranslate nohighlight">\(\eta\)</span> in <span class="math notranslate nohighlight">\(\zeta\)</span> is <span class="math notranslate nohighlight">\(\eta (1 - z - \eta)\)</span>, which gives the formulas. <span class="math notranslate nohighlight">\(1 - z / 2 \le \eta \le 1\)</span>, so <span class="math notranslate nohighlight">\(0 \le z + \eta - 1 \le z\)</span> and <span class="math notranslate nohighlight">\(1 \le z + 2 \eta - 1 \le z + 1\)</span>. So <span class="math notranslate nohighlight">\(|G_2| \le \eta z \le z\)</span>, and <span class="math notranslate nohighlight">\(G_3\)</span> is between <span class="math notranslate nohighlight">\(- \eta z\)</span> and <span class="math notranslate nohighlight">\(\eta (z (z + 1) - z) = \eta z^2\)</span>. For <span class="math notranslate nohighlight">\(z \le 1\)</span> both are at most <span class="math notranslate nohighlight">\(\eta z \le z\)</span>, and <span class="math notranslate nohighlight">\(\eta z = z^2 / (e^z - 1) &lt; 1\)</span> always. The slope of the
+log of <span class="math notranslate nohighlight">\(z^a / (e^z - 1)\)</span> in <span class="math notranslate nohighlight">\(z\)</span> is <span class="math notranslate nohighlight">\(a / z - 1 / (1 - e^{-z})\)</span>, below 0 from 1.6 on for <span class="math notranslate nohighlight">\(a = 2\)</span> and from 2.9 on for <span class="math notranslate nohighlight">\(a = 3\)</span>.</p>
+<p><em>The numbers 0.42 and 0.43 rest on a computation in plain numbers.</em> On 400,001 places of <span class="math notranslate nohighlight">\(\zeta\)</span> from -12 to 4, <span class="math notranslate nohighlight">\(4 \cdot 10^{-5}\)</span> apart, <span class="math notranslate nohighlight">\(|G_2|\)</span> is at most 0.4126 and <span class="math notranslate nohighlight">\(|G_3|\)</span> at most 0.4261. Between two of them they change by at most <span class="math notranslate nohighlight">\(2 \cdot 10^{-5}\)</span> times the largest slope: <span class="math notranslate nohighlight">\(|G_3| \le 1.5\)</span> by the above, and
+<span class="math notranslate nohighlight">\(|G_4| \le \eta (z^3 + 3 z^2 + 2 z) &lt; 11\)</span>, from the same bounds. Beyond, both are at most <span class="math notranslate nohighlight">\(z &lt; 10^{-5}\)</span>, or <span class="math notranslate nohighlight">\(\eta z^2 &lt; 10^{-18}\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 2.</strong> <em>At</em> <span class="math notranslate nohighlight">\(p_0 = (b, \varphi)\)</span> <em>let</em> <span class="math notranslate nohighlight">\(J\)</span> <em>be positive definite,</em> <span class="math notranslate nohighlight">\(\rho &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\beta = \sqrt{(J^{-1})_{bb}}\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\underline b = b - \rho \beta &gt; 0\)</span>. <em>For each stretch let</em> <span class="math notranslate nohighlight">\(\overline V_S\)</span> <em>be</em> <span class="math notranslate nohighlight">\(V_S\)</span> <em>at</em> <span class="math notranslate nohighlight">\(\underline b\)</span>, <em>and</em></p>
+<div class="math notranslate nohighlight">
+\[A_S = \sqrt{w' J^{-1} w} + \rho \beta^2 \overline V_S , \; w = (m_S, 1) , \qquad C_S = \beta^2 \overline V_S , \qquad T_S = \beta^3 \min(\tau, 2 / \underline b) \overline V_S , \qquad z^\pm_S = z_S e^{\pm \rho A_S} .\]</div>
+<p><em>In the ball</em> <span class="math notranslate nohighlight">\(|p - p_0| \le \rho\)</span> <em>the third slope of the log-likelihood along any direction of the length 1 is at most</em></p>
+<div class="math notranslate nohighlight">
+\[\Lambda = \sum_{\text{before}} n \, z^+ (A^3 + 3 A C + T) + \sum_{\text{ranges, windows}} n \left( \gamma_3 A^3 + 3 \gamma_2 A C + \gamma_1 T \right)\]</div>
+<p><em>in size, where</em> <span class="math notranslate nohighlight">\(\gamma_1, \gamma_2, \gamma_3\)</span> <em>are what Lemma 2 allows for</em> <span class="math notranslate nohighlight">\(|G_1|, |G_2|, |G_3|\)</span> <em>between</em> <span class="math notranslate nohighlight">\(z^-\)</span> <em>and</em> <span class="math notranslate nohighlight">\(z^+\)</span>: <span class="math notranslate nohighlight">\(\gamma_1 = \eta(z^-)\)</span>; <span class="math notranslate nohighlight">\(\gamma_2\)</span> <em>the least of</em> 0.42, <span class="math notranslate nohighlight">\(z^+\)</span> <em>and, if</em> <span class="math notranslate nohighlight">\(z^- \ge 1.6\)</span>, <span class="math notranslate nohighlight">\(\eta z\)</span> <em>at</em> <span class="math notranslate nohighlight">\(z^-\)</span>; <span class="math notranslate nohighlight">\(\gamma_3\)</span> <em>the least of</em> 0.43, <span class="math notranslate nohighlight">\(z^+\)</span> <em>and, if</em> <span class="math notranslate nohighlight">\(z^- \ge 2.9\)</span>, <span class="math notranslate nohighlight">\(\eta z^2\)</span> <em>at</em> <span class="math notranslate nohighlight">\(z^-\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(v = (v_b, v_\varphi)\)</span> have the length 1. Then <span class="math notranslate nohighlight">\(|v_b| \le \beta\)</span>, so <span class="math notranslate nohighlight">\(b\)</span> stays above <span class="math notranslate nohighlight">\(\underline b\)</span> in the ball. Along <span class="math notranslate nohighlight">\(v\)</span> the slopes of <span class="math notranslate nohighlight">\(\zeta_S\)</span> are <span class="math notranslate nohighlight">\(v_\varphi + v_b m_S\)</span>, <span class="math notranslate nohighlight">\(v_b^2 V_S\)</span> and <span class="math notranslate nohighlight">\(v_b^3 K_S\)</span>. By Lemma 1 the last two are at most <span class="math notranslate nohighlight">\(C\)</span> and <span class="math notranslate nohighlight">\(T\)</span> in size anywhere in the ball. The first is <span class="math notranslate nohighlight">\(w' v\)</span>, at most <span class="math notranslate nohighlight">\(\sqrt{w' J^{-1} w}\)</span> at <span class="math notranslate nohighlight">\(p_0\)</span>, and
+in the ball <span class="math notranslate nohighlight">\(m_S\)</span> is off by at most <span class="math notranslate nohighlight">\(\rho \beta \overline V_S\)</span>, so it is at most <span class="math notranslate nohighlight">\(A\)</span>. So <span class="math notranslate nohighlight">\(\zeta_S\)</span> moves by at most <span class="math notranslate nohighlight">\(\rho A\)</span>, and <span class="math notranslate nohighlight">\(z_S\)</span> stays between <span class="math notranslate nohighlight">\(z^-\)</span> and <span class="math notranslate nohighlight">\(z^+\)</span>. The third slope of a function <span class="math notranslate nohighlight">\(h(\zeta)\)</span> along the line is <span class="math notranslate nohighlight">\(h''' \zeta'^3 + 3 h'' \zeta' \zeta'' + h' \zeta'''\)</span>. For <span class="math notranslate nohighlight">\(h = - e^\zeta\)</span> all three are <span class="math notranslate nohighlight">\(-z\)</span>. For <span class="math notranslate nohighlight">\(h = \pm G\)</span>
+they are those of Lemma 2. The term <span class="math notranslate nohighlight">\(\varphi + b t\)</span> of a failure at an age has none. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So one look gives <span class="math notranslate nohighlight">\(g\)</span> and <span class="math notranslate nohighlight">\(J\)</span>, then <span class="math notranslate nohighlight">\(s\)</span>, then <span class="math notranslate nohighlight">\(\Lambda\)</span> with <span class="math notranslate nohighlight">\(\rho = 2 |s|\)</span>, and the test is <span class="math notranslate nohighlight">\(\Lambda |s| \le \frac14\)</span>. <em>A place that does not pass has shown nothing:</em> not that there is no peak near, and not that Newton’s steps go wrong. It is to be left for a nearer one. That is so too where <span class="math notranslate nohighlight">\(J\)</span> is not positive definite or <span class="math notranslate nohighlight">\(\underline b \le 0\)</span>.</p>
+<p><em>For which data.</em> All rows and windows, late entry included, in which every stretch that is not from the start has a length; a row whose range is its window is left out. A Gumbel is the same on the age.</p>
+<p><strong>Theorem 3.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(p^*\)</span> <em>be a peak at which</em> <span class="math notranslate nohighlight">\(J\)</span> <em>is positive definite. Then there are a</em> <span class="math notranslate nohighlight">\(\rho_1 &gt; 0\)</span> <em>and a neighbourhood of</em> <span class="math notranslate nohighlight">\(p^*\)</span> <em>in which Theorem 1 holds with the</em> <span class="math notranslate nohighlight">\(\Lambda\)</span> <em>of Theorem 2 for every</em> <span class="math notranslate nohighlight">\(\rho\)</span> <em>from</em> <span class="math notranslate nohighlight">\(2 |s|\)</span> <em>to</em> <span class="math notranslate nohighlight">\(\rho_1\)</span>. <em>So every place in it passes the test.</em></p>
+<p><em>Proof.</em> Near <span class="math notranslate nohighlight">\(p^*\)</span> <span class="math notranslate nohighlight">\(J\)</span> is continuous, and all numbers of Theorem 2 are bounded, for <span class="math notranslate nohighlight">\(\rho\)</span> below a bound that keeps <span class="math notranslate nohighlight">\(\underline b &gt; 0\)</span> (the <span class="math notranslate nohighlight">\(\gamma\)</span> jump at 1.6 and 2.9, but are never above 1, 0.42 and 0.43). So <span class="math notranslate nohighlight">\(\Lambda\)</span> stays below a number <span class="math notranslate nohighlight">\(\Lambda_1\)</span>. Take <span class="math notranslate nohighlight">\(\rho_1\)</span> at most <span class="math notranslate nohighlight">\(1 / (2 \Lambda_1)\)</span>, and the neighbourhood so small that <span class="math notranslate nohighlight">\(2 |s| \le \rho_1\)</span>, as <span class="math notranslate nohighlight">\(|s| \to 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="the-whole">
+<h2>The whole<a class="headerlink" href="#the-whole" title="Link to this heading"></a></h2>
+<p><em>The curve.</em> At each <span class="math notranslate nohighlight">\(b\)</span> the log-likelihood has one best <span class="math notranslate nohighlight">\(\varphi\)</span> at most, and all peaks lie on that curve (<code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>, Theorems 1 and 2). Its Theorem 10 gives for a piece <span class="math notranslate nohighlight">\([u, v]\)</span> of <span class="math notranslate nohighlight">\(b\)</span>, a line <span class="math notranslate nohighlight">\(\varphi(b)\)</span> and a number <span class="math notranslate nohighlight">\(f\)</span> a ceiling <span class="math notranslate nohighlight">\(U\)</span>, above every member of the piece. If the slope in <span class="math notranslate nohighlight">\(\varphi\)</span> is shown to be below 0 at <span class="math notranslate nohighlight">\(f\)</span> above the line, <em>and</em> above 0 at <span class="math notranslate nohighlight">\(f\)</span> below it, all over the piece, then the best <span class="math notranslate nohighlight">\(\varphi\)</span> is within <span class="math notranslate nohighlight">\(f\)</span> of the line. The first alone is enough for <span class="math notranslate nohighlight">\(U\)</span>, but not for that: the best <span class="math notranslate nohighlight">\(\varphi\)</span> may then be far below, or there may be none. <span class="math notranslate nohighlight">\(U\)</span> is above the
+highest value of the piece by a constant times <span class="math notranslate nohighlight">\((v - u)^2\)</span> at most. Its Theorem 11 gives a ceiling for all shapes below a <span class="math notranslate nohighlight">\(b\)</span>, and one for all above a <span class="math notranslate nohighlight">\(b\)</span>.</p>
+<p><strong>Theorem 4.</strong> (A search that ends.) <em>Keep the highest value</em> <span class="math notranslate nohighlight">\(h\)</span> <em>found so far. Take two ends, and cut the shapes between them into pieces. An end is settled if the ceiling of Theorem 11 for all shapes beyond it is below</em> <span class="math notranslate nohighlight">\(h\)</span>. <em>If it is not it is moved outwards, the lower one to half and the upper one to twice its shape, and what comes in is a new piece. A piece is settled</em></p>
+<ul class="simple">
+<li><p><em>if its ceiling is below</em> <span class="math notranslate nohighlight">\(h\)</span>, <em>or</em></p></li>
+<li><p><em>if both signs are shown on it for some</em> <span class="math notranslate nohighlight">\(f\)</span>, <em>and for the place in its middle, on the curve, Theorem 1 holds with the least</em> <span class="math notranslate nohighlight">\(\rho \ge 2 |s|\)</span> <em>for which all</em> <span class="math notranslate nohighlight">\((b, \varphi)\)</span> <em>with</em> <span class="math notranslate nohighlight">\(b\)</span> <em>in the piece and</em> <span class="math notranslate nohighlight">\(\varphi\)</span> <em>within</em> <span class="math notranslate nohighlight">\(f\)</span> <em>of the line are in the ball. The peak of the ball is then found by its steps, and</em> <span class="math notranslate nohighlight">\(h\)</span> <em>raised to its value if that is higher.</em></p></li>
+</ul>
+<p><em>Other pieces are cut in two. Ends and pieces are taken in turn, until all are settled. If the highest value is reached, if the ceilings beyond the ends come below it when the ends are far enough out, if at every shape some</em> <span class="math notranslate nohighlight">\(\varphi\)</span> <em>is best, and if</em> <span class="math notranslate nohighlight">\(J\)</span> <em>is positive definite wherever the highest value is reached, then the search ends. Whenever it ends, the highest of the peaks found is the best Weibull; and every best one is among them, or is within the steps’ error of one that is.</em></p>
+<p><em>Proof.</em> <em>It is right when it ends.</em> Beyond the ends, and in a piece of the first kind, no member is as high as <span class="math notranslate nohighlight">\(h\)</span>, which has only risen since. In one of the second kind there is a best <span class="math notranslate nohighlight">\(\varphi\)</span> at every shape, within <span class="math notranslate nohighlight">\(f\)</span> of the line, by the two signs. So the curve lies in the ball, in which <span class="math notranslate nohighlight">\(\ell\)</span> is strictly concave with its one highest point at the peak that was found. So no member anywhere is above the highest of the peaks found, and one that is level with it is one of them.</p>
+<p><em>It ends.</em> Let <span class="math notranslate nohighlight">\(h^*\)</span> be the highest value. From some place outwards the ceilings beyond the ends are below it, so once <span class="math notranslate nohighlight">\(h\)</span> is near enough to <span class="math notranslate nohighlight">\(h^*\)</span> the ends move no more; and until then they move out until every place with this value is between them. The places <span class="math notranslate nohighlight">\(p^*\)</span> with this value on the curve between the ends are peaks at which <span class="math notranslate nohighlight">\(J\)</span> is positive definite, so each stands alone, and as the set is closed and bounded there are finitely many. About each take the neighbourhood and the <span class="math notranslate nohighlight">\(\rho_1\)</span> of Theorem 3. A piece that has its middle in it and is small enough lies with its box in the ball of the radius <span class="math notranslate nohighlight">\(\rho_1\)</span>, as <span class="math notranslate nohighlight">\(f\)</span> goes to 0 with its length; and both signs are shown there, as the slope in <span class="math notranslate nohighlight">\(\varphi\)</span> falls strictly through 0 at <span class="math notranslate nohighlight">\(p^*\)</span>. So it is settled, and once one that holds a <span class="math notranslate nohighlight">\(p^*\)</span> is, <span class="math notranslate nohighlight">\(h = h^*\)</span>. On the rest of the curve the value is at most <span class="math notranslate nohighlight">\(h^* - \epsilon\)</span> for some <span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span>, and the ceilings are below <span class="math notranslate nohighlight">\(h^*\)</span> once the pieces are small. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>What the assumption leaves out:</em> a highest point at which the likelihood is level to the second order in some direction. There no test of this kind passes, and the search does not end but says where it is.</p>
+<p><em>In numbers.</em> On the three-peak data of the counting page (200 units) the test passes up to 0.09, 0.013 and 0.06 standard errors from the three peaks, in the worst direction, and from there four steps give all digits. That is near: it is for places that a search has come to, and not for those of a coarse grid. <em>Where two peaks nearly meet</em> the place has to be nearer: with 23 units in the place of 12 in the fifth row of those data the lowest peak, at the shape 0.239, and the pass beside it, at 0.267, differ by 0.007 in the log-likelihood, and the test passes up to 0.0018 standard errors. With 23.5 the two have met. There is no peak then, and along the curve the test
+nowhere comes below <span class="math notranslate nohighlight">\(q = 15\)</span> there. The bounds of Theorem 2 take each row at its worst and use nothing of how a range and its window cancel.</p>
+<p><strong>Not proven:</strong> the effect of rounding on <span class="math notranslate nohighlight">\(q\)</span>; how many pieces are needed.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="uniform_any.html" class="btn btn-neutral float-left" title="The Uniform for Any Data" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="weibull_direct_late.html" class="btn btn-neutral float-right" title="The Weibull Shape With Late Entry" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

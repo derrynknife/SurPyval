@@ -1,0 +1,404 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Logistic and the LogLogistic Without a Search &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The Highest Peak of a Mixture of Weibulls" href="mixture_highest_peak.html" />
+    <link rel="prev" title="The Peaks of a Logistic and a LogLogistic on Truncated Data" href="logistic_peaks.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Logistic and the LogLogistic Without a Search</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-unknowns">The unknowns</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#one-best-answer">One best answer</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#when-there-is-one">When there is one</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#newton-s-steps">Newton’s steps</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-far-off-from-one-look">How far off, from one look</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#notes">Notes</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Logistic and the LogLogistic Without a Search</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/logistic_solved.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-logistic-and-the-loglogistic-without-a-search">
+<h1>The Logistic and the LogLogistic Without a Search<a class="headerlink" href="#the-logistic-and-the-loglogistic-without-a-search" title="Link to this heading"></a></h1>
+<p><strong>Checked by Lean in part.</strong> In Lean: Lemma 2; Theorems 2 and 4. In Lean with limits:
+Lemma 1 (left out: the bounds on a third slope); Theorem 1 (for <code class="docutils literal notranslate"><span class="pre">Logistic</span></code>; for
+<code class="docutils literal notranslate"><span class="pre">LogLogistic</span></code>, <code class="docutils literal notranslate"><span class="pre">AFT(LogLogistic)</span></code>, left out: that there is no lower peak; left out:
+convexity is not said again: it is of the numbers of the line, <cite>lineLogLik_concave</cite> and
+<cite>lineLogLik_strictConcave</cite>); Theorem 3 (left out: how fast the last steps are; left out:
+the last sentence: that whole steps are taken from some step on, and how fast the
+distances then fall). Everything else is worked out here, and Lean has not checked it,
+also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the difference
+is.</p>
+<p><em>In plain words.</em> The log odds of having failed by an age are a straight line in the age (a Logistic) or in its log (a LogLogistic), and in covariates if there are any. For units found failed at a known age, by an age or between two, and for units still running, minus the log-likelihood is convex in the numbers of that line. So there is one best answer at most (Theorem 1), and the data say when there is one (Theorem 2). Newton’s steps, halved while they do not go
+down enough, end at it from any start (Theorem 3). And one look at the data, from wherever the steps are, says how far off the best can be, and that there is one (Theorem 4). That is what the fit reports. No unit has a truncation here.</p>
+<p><em>What is known already.</em> That these likelihoods are concave: Pratt (1981) for grouped and censored data, Burridge (1981) for regressions. When a logistic regression has a best answer, and that separated data have none: Albert and Anderson (1984). Newton’s steps for a logistic regression are its usual fit, and those with halving are in Boyd and Vandenberghe (2004), 9.5. That the slope of a function with a third slope bounded by its second says how far off the lowest point
+is: Bach (2010), who has it for the logistic, and Sun and Tran-Dinh (2019). Which data without covariates have a best answer is Theorems 2 and 3 of <a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a>. This page puts these together for all four kinds of row. Nothing on it is claimed as new.</p>
+<p><strong>Checked by a machine.</strong> Lemma 2 and Theorems 1, 2 and 4, for both laws and any covariates, are also proven in Lean, a program that checks every step of a proof, in the files of <code class="docutils literal notranslate"><span class="pre">docs/proofs/lean</span></code> in the source repository. So is Theorem 3, but for its last sentence, that from some step on the whole step is taken and how fast the distances then fall; and Lemma 1, with the bounds on how the second slopes change as what they come to over a whole step. The <code class="docutils literal notranslate"><span class="pre">README.md</span></code> there says which statement is which. What Lean checks is the mathematics, and not that the package’s code does what the theorems speak of, nor its rounding.</p>
+<section id="the-unknowns">
+<h2>The unknowns<a class="headerlink" href="#the-unknowns" title="Link to this heading"></a></h2>
+<p><span class="math notranslate nohighlight">\(y\)</span> is the age, for a LogLogistic its log. With <span class="math notranslate nohighlight">\(b &gt; 0\)</span> and covariates <span class="math notranslate nohighlight">\(Z\)</span> (or none)</p>
+<div class="math notranslate nohighlight">
+\[z = b y + a + \gamma' Z = r' \theta , \qquad \theta = (b, a, \gamma) , \quad r = (y, 1, Z) , \qquad F(z) = \frac{1}{1 + e^{-z}} , \quad S = 1 - F ,\]</div>
+<p>and <span class="math notranslate nohighlight">\(F(z)\)</span> is the chance of a failure by <span class="math notranslate nohighlight">\(y\)</span>. A Logistic without covariates has <span class="math notranslate nohighlight">\(\sigma = 1 / b\)</span> and <span class="math notranslate nohighlight">\(\mu = - a / b\)</span>, a LogLogistic <span class="math notranslate nohighlight">\(\beta = b\)</span> and <span class="math notranslate nohighlight">\(\alpha = e^{- a / b}\)</span>: one-to-one, and smooth both ways. A unit that failed between two ages has the rows <span class="math notranslate nohighlight">\(r_1\)</span> and <span class="math notranslate nohighlight">\(r_2\)</span>, which differ in <span class="math notranslate nohighlight">\(y\)</span> alone: with <span class="math notranslate nohighlight">\(\tau = y_2 - y_1 &gt; 0\)</span></p>
+<div class="math notranslate nohighlight">
+\[D = z_2 - z_1 = b \tau &gt; 0 .\]</div>
+<p>Let <span class="math notranslate nohighlight">\(G(\theta)\)</span> be minus the log-likelihood, without what does not hang on <span class="math notranslate nohighlight">\(\theta\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[\psi(z) = - \log F(z) = \log(1 + e^{-z}) , \qquad q(D) = - \log(1 - e^{-D}) .\]</div>
+<p><strong>Lemma 1.</strong> <em>A unit with the count</em> <span class="math notranslate nohighlight">\(n &gt; 0\)</span> <em>adds</em> <span class="math notranslate nohighlight">\(n\)</span> <em>times</em></p>
+<ul class="simple">
+<li><p><em>failed at a known age:</em> <span class="math notranslate nohighlight">\(\psi(z) + \psi(-z) - \log b\)</span>;</p></li>
+<li><p><em>still running:</em> <span class="math notranslate nohighlight">\(\psi(-z)\)</span>; <em>failed by an age:</em> <span class="math notranslate nohighlight">\(\psi(z)\)</span>;</p></li>
+<li><p><em>failed between two ages:</em> <span class="math notranslate nohighlight">\(\psi(z_2) + \psi(-z_1) + q(D)\)</span>.</p></li>
+</ul>
+<p><em>And</em> <span class="math notranslate nohighlight">\(\psi'' = F S &gt; 0\)</span> <em>with</em> <span class="math notranslate nohighlight">\(|(\log \psi'')'| &lt; 1\)</span>; <span class="math notranslate nohighlight">\(q'' &gt; 0\)</span> <em>with</em> <span class="math notranslate nohighlight">\(- (1 + 2 / D) &lt; (\log q'')' &lt; 0\)</span>.</p>
+<p><em>Proof.</em> The density of <span class="math notranslate nohighlight">\(y\)</span> is <span class="math notranslate nohighlight">\(b F(z) S(z)\)</span>, and <span class="math notranslate nohighlight">\(S(z) = F(-z)\)</span>. For the last kind, as <span class="math notranslate nohighlight">\(F(z) = 1 / (1 + e^{-z})\)</span> and <span class="math notranslate nohighlight">\(S(z_1) = e^{- z_1} F(z_1)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[F(z_2) - F(z_1) = F(z_1) F(z_2) \left( e^{-z_1} - e^{-z_2} \right) = S(z_1) F(z_2) \left( 1 - e^{-D} \right) .\]</div>
+<p><span class="math notranslate nohighlight">\(\psi' = - S\)</span> and <span class="math notranslate nohighlight">\(S' = - F S\)</span>, so <span class="math notranslate nohighlight">\(\psi'' = F S\)</span>, the same at <span class="math notranslate nohighlight">\(z\)</span> and <span class="math notranslate nohighlight">\(-z\)</span>, and <span class="math notranslate nohighlight">\((\log F S)' = S - F\)</span>, between -1 and 1. <span class="math notranslate nohighlight">\(q' = - 1 / (e^D - 1)\)</span> and <span class="math notranslate nohighlight">\(q'' = e^D / (e^D - 1)^2 = 1 / (4 \sinh^2(D / 2))\)</span>, so <span class="math notranslate nohighlight">\((\log q'')' = - \coth(D / 2)\)</span>. This is below 0, and <span class="math notranslate nohighlight">\(\coth x &lt; 1 + 1 / x\)</span> for <span class="math notranslate nohighlight">\(x &gt; 0\)</span>, as <span class="math notranslate nohighlight">\(\coth x - 1 = 2 / (e^{2x} - 1) &lt; 1 / x\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So <span class="math notranslate nohighlight">\(G\)</span> is a sum of convex functions of numbers that are linear in <span class="math notranslate nohighlight">\(\theta\)</span>, each of one such number: the <span class="math notranslate nohighlight">\(z\)</span>, the <span class="math notranslate nohighlight">\(D\)</span>, and <span class="math notranslate nohighlight">\(b\)</span>.</p>
+</section>
+<section id="one-best-answer">
+<h2>One best answer<a class="headerlink" href="#one-best-answer" title="Link to this heading"></a></h2>
+<p>Say that the rows <em>determine the unknowns</em> if <span class="math notranslate nohighlight">\(h = 0\)</span> is the only direction <span class="math notranslate nohighlight">\(h = (h_b, h_a, h_\gamma)\)</span> with <span class="math notranslate nohighlight">\(r' h = 0\)</span> for every row, both of them for a unit that failed between two ages, and with <span class="math notranslate nohighlight">\(h_b = 0\)</span> as well if a unit failed at a known age. Without covariates they do if there are two different ages among them, or a failure at a known age.</p>
+<p><strong>Theorem 1.</strong> <span class="math notranslate nohighlight">\(G\)</span> <em>is convex on</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. <em>Where the rows determine the unknowns its second slopes are a positive definite matrix everywhere, it is strictly convex, and it has one lowest point at most and no other place where its slope is 0.</em></p>
+<p><em>Proof.</em> Along <span class="math notranslate nohighlight">\(h\)</span> the second slope of <span class="math notranslate nohighlight">\(G\)</span> is, by Lemma 1, a sum of terms <span class="math notranslate nohighlight">\(n F S (r' h)^2\)</span> over the rows, <span class="math notranslate nohighlight">\(n h_b^2 / b^2\)</span> over the failures at known ages, and <span class="math notranslate nohighlight">\(n q''(D) (\tau h_b)^2\)</span>. It is 0 only where each is, and then <span class="math notranslate nohighlight">\(h = 0\)</span>. A convex function is lowest wherever its slope is 0, and a strictly convex one at one place at most. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="when-there-is-one">
+<h2>When there is one<a class="headerlink" href="#when-there-is-one" title="Link to this heading"></a></h2>
+<p>Say that a direction <span class="math notranslate nohighlight">\(h \ne 0\)</span> <em>agrees with every row</em> if</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(r' h = 0\)</span> for a unit that failed at a known age;</p></li>
+<li><p><span class="math notranslate nohighlight">\(r' h \le 0\)</span> for one still running, and <span class="math notranslate nohighlight">\(r' h \ge 0\)</span> for one that failed by an age;</p></li>
+<li><p><span class="math notranslate nohighlight">\(r_1' h \le 0 \le r_2' h\)</span> for one that failed between two ages.</p></li>
+</ul>
+<p>With <span class="math notranslate nohighlight">\(h_b &gt; 0\)</span> it is an age <span class="math notranslate nohighlight">\(t(Z) = - (h_a + h_\gamma' Z) / h_b\)</span>, linear in the covariates, at which every unit can have failed. With <span class="math notranslate nohighlight">\(h_b = 0\)</span> the covariates alone separate the rows.</p>
+<p><strong>Theorem 2.</strong> <em>Let the rows determine the unknowns.</em></p>
+<ol class="loweralpha simple">
+<li><p><em>If a unit failed at a known age or between two,</em> <span class="math notranslate nohighlight">\(G\)</span> <em>has a lowest point on</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span> <em>if and only if no direction with</em> <span class="math notranslate nohighlight">\(h_b \ge 0\)</span> <em>agrees with every row.</em></p></li>
+<li><p><em>If all units are running or failed by an age,</em> <span class="math notranslate nohighlight">\(G\)</span> <em>is finite and convex for every</em> <span class="math notranslate nohighlight">\(\theta\)</span>, <span class="math notranslate nohighlight">\(b \le 0\)</span> <em>included. It has a lowest point on</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span> <em>if and only if no direction, of any</em> <span class="math notranslate nohighlight">\(h_b\)</span>, <em>agrees with every row and the one lowest point that it then has on the whole space has</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span>.</p></li>
+</ol>
+<p><em>Without covariates these are Theorems 2 and 3 of the page named above.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(h\)</span> agree with every row, <span class="math notranslate nohighlight">\(h_b \ge 0\)</span>. Along <span class="math notranslate nohighlight">\(\theta + s h\)</span>, <span class="math notranslate nohighlight">\(s \ge 0\)</span>, no term of Lemma 1 rises: <span class="math notranslate nohighlight">\(\psi\)</span> falls, <span class="math notranslate nohighlight">\(z\)</span> stays the same for a failure at a known age, and <span class="math notranslate nohighlight">\(- \log b\)</span> and <span class="math notranslate nohighlight">\(q(b \tau)\)</span> do not rise with <span class="math notranslate nohighlight">\(b\)</span>. So <span class="math notranslate nohighlight">\(G\)</span> does not rise for ever along <span class="math notranslate nohighlight">\(h\)</span> from any place with <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. From a lowest point it would be level, against strict convexity. So there is none. In (b) the same holds for any
+<span class="math notranslate nohighlight">\(h_b\)</span>, on the whole space; and a lowest point on <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, an open set, is lowest on the whole space, as <span class="math notranslate nohighlight">\(G\)</span> is convex there.</p>
+<p>Now let no such direction agree. Take places <span class="math notranslate nohighlight">\(\theta_k\)</span> with <span class="math notranslate nohighlight">\(|\theta_k| \to \infty\)</span> and <span class="math notranslate nohighlight">\(\theta_k / |\theta_k| \to h\)</span>, <span class="math notranslate nohighlight">\(|h| = 1\)</span>; in (a) <span class="math notranslate nohighlight">\(h_b \ge 0\)</span>. Some row does not agree with <span class="math notranslate nohighlight">\(h\)</span>. If it is a unit running, failed by an age or between two, a term <span class="math notranslate nohighlight">\(\psi(z)\)</span> or <span class="math notranslate nohighlight">\(\psi(-z)\)</span> of it is at least <span class="math notranslate nohighlight">\(c \, |\theta_k|\)</span> from some <span class="math notranslate nohighlight">\(k\)</span> on, with a <span class="math notranslate nohighlight">\(c &gt; 0\)</span>. If it is a failure at a known age, <span class="math notranslate nohighlight">\(\psi(z) + \psi(-z) \ge |z| \ge c \, |\theta_k|\)</span>. All other terms are at least 0 but
+for the <span class="math notranslate nohighlight">\(- \log b_k \ge - \log |\theta_k|\)</span>. So <span class="math notranslate nohighlight">\(G(\theta_k) \to \infty\)</span>, and the places at which <span class="math notranslate nohighlight">\(G\)</span> is at most its value at some start are bounded. In (b) they are closed as well, and there is a lowest point, by strict convexity one. In (a) <span class="math notranslate nohighlight">\(G \to \infty\)</span> also where <span class="math notranslate nohighlight">\(b \to 0\)</span> and <span class="math notranslate nohighlight">\(\theta\)</span> stays bounded, by <span class="math notranslate nohighlight">\(- \log b\)</span> or by <span class="math notranslate nohighlight">\(q(b \tau)\)</span>, while the other terms are at least 0. So these places are a closed and bounded part of <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, and there is a lowest point.</p>
+<p><em>Without covariates.</em> A direction with <span class="math notranslate nohighlight">\(h_b &gt; 0\)</span> that agrees is a time <span class="math notranslate nohighlight">\(t = - h_a / h_b\)</span> that explains every row. One with <span class="math notranslate nohighlight">\(h_b = 0\)</span> has <span class="math notranslate nohighlight">\(r' h = h_a \ne 0\)</span> for every row, and agrees only if all are running, or all failed by an age; then a late or an early enough <span class="math notranslate nohighlight">\(t\)</span> explains them too. So (a) is Theorem 2 there. In (b), if <span class="math notranslate nohighlight">\(h_b &lt; 0\)</span> agrees, no unit was found failed after one that was running: the mean <span class="math notranslate nohighlight">\(\bar u\)</span> of the first is then at most the mean <span class="math notranslate nohighlight">\(\bar v\)</span> of the second, and Theorem 3 there says
+that there is none as well. If no direction agrees, the lowest point has <span class="math notranslate nohighlight">\(b &gt; 0\)</span> exactly where <span class="math notranslate nohighlight">\(\bar u &gt; \bar v\)</span>: at the best place with <span class="math notranslate nohighlight">\(b = 0\)</span> the slope of <span class="math notranslate nohighlight">\(G\)</span> in <span class="math notranslate nohighlight">\(b\)</span> is a number above 0 times <span class="math notranslate nohighlight">\(\bar v - \bar u\)</span>, as is worked out there, and a strictly convex function has its lowest point on the side to which it falls, or there if it is level. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A fit asks the questions of that page before it begins, and refuses as before. The steps are not what tells that there is no best answer.</p>
+</section>
+<section id="newton-s-steps">
+<h2>Newton’s steps<a class="headerlink" href="#newton-s-steps" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(g\)</span> be the slope of <span class="math notranslate nohighlight">\(G\)</span> at <span class="math notranslate nohighlight">\(\theta\)</span>, <span class="math notranslate nohighlight">\(H\)</span> the matrix of its second slopes, <span class="math notranslate nohighlight">\(h = - H^{-1} g\)</span> and <span class="math notranslate nohighlight">\(\lambda = \sqrt{g' H^{-1} g}\)</span>. The step goes to <span class="math notranslate nohighlight">\(\theta + s h\)</span>. <span class="math notranslate nohighlight">\(s\)</span> is 1 at first. If a unit failed at a known age or between two, it is 0.9 of what would bring <span class="math notranslate nohighlight">\(b\)</span> to 0 where the whole step goes that far. If not, <span class="math notranslate nohighlight">\(b\)</span> can go below 0 on the way. <span class="math notranslate nohighlight">\(s\)</span> is halved until <span class="math notranslate nohighlight">\(G\)</span> falls by at least <span class="math notranslate nohighlight">\(s \lambda^2 / 10\)</span>.</p>
+<p><strong>Theorem 3.</strong> <em>Let the rows determine the unknowns and let</em> <span class="math notranslate nohighlight">\(G\)</span> <em>have a lowest point</em> <span class="math notranslate nohighlight">\(\theta^*\)</span> <em>on</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. <em>Then from any start with</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span> <em>the steps go to it. From some step on</em> <span class="math notranslate nohighlight">\(s = 1\)</span>, <em>and each distance to</em> <span class="math notranslate nohighlight">\(\theta^*\)</span> <em>is then at most a constant times the square of the one before.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(K\)</span> be the places at which <span class="math notranslate nohighlight">\(G\)</span> is at most its value at the start. By the proof of Theorem 2 it is closed and bounded, in (a) a part of <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, in (b) a part of the whole space. The steps stay in <span class="math notranslate nohighlight">\(K\)</span>. On it <span class="math notranslate nohighlight">\(H\)</span> is continuous and positive definite, so <span class="math notranslate nohighlight">\(|h| \le R\)</span> for some <span class="math notranslate nohighlight">\(R\)</span>. Let <span class="math notranslate nohighlight">\(d &gt; 0\)</span> be such that all places within <span class="math notranslate nohighlight">\(d\)</span> of <span class="math notranslate nohighlight">\(K\)</span> are still where <span class="math notranslate nohighlight">\(G\)</span> is finite, let <span class="math notranslate nohighlight">\(L\)</span> be the
+largest and <span class="math notranslate nohighlight">\(\ell &gt; 0\)</span> the least that <span class="math notranslate nohighlight">\(H\)</span> is there, over all directions of the length 1. For <span class="math notranslate nohighlight">\(s R \le d\)</span></p>
+<div class="math notranslate nohighlight">
+\[G(\theta + s h) \le G(\theta) - s \lambda^2 + \tfrac12 s^2 L |h|^2 \le G(\theta) - s \lambda^2 \left( 1 - \frac{s L}{2 \ell} \right) ,\]</div>
+<p>as <span class="math notranslate nohighlight">\(\lambda^2 = h' H h \ge \ell |h|^2\)</span>. So any <span class="math notranslate nohighlight">\(s \le \min(d / R, \ell / L)\)</span> is taken. In (a) the first <span class="math notranslate nohighlight">\(s\)</span> is not below <span class="math notranslate nohighlight">\(\min(1, 0.9 \, d / R)\)</span>, as <span class="math notranslate nohighlight">\(b\)</span> is more than <span class="math notranslate nohighlight">\(d\)</span> on <span class="math notranslate nohighlight">\(K\)</span>. So <span class="math notranslate nohighlight">\(s\)</span> has a lower bound <span class="math notranslate nohighlight">\(s_0 &gt; 0\)</span>, and every step brings <span class="math notranslate nohighlight">\(G\)</span> down by at least <span class="math notranslate nohighlight">\(s_0 \lambda^2 / 10\)</span>. As <span class="math notranslate nohighlight">\(G\)</span> is bounded from below on <span class="math notranslate nohighlight">\(K\)</span>, <span class="math notranslate nohighlight">\(\lambda \to 0\)</span>, so the slope goes to 0, and in the bounded <span class="math notranslate nohighlight">\(K\)</span> only <span class="math notranslate nohighlight">\(\theta^*\)</span> has the slope 0.
+Near <span class="math notranslate nohighlight">\(\theta^*\)</span> the whole step brings <span class="math notranslate nohighlight">\(G\)</span> down by <span class="math notranslate nohighlight">\(\lambda^2 / 2\)</span> but for a term in <span class="math notranslate nohighlight">\(|h|^3\)</span>, so <span class="math notranslate nohighlight">\(s = 1\)</span>, and Newton’s steps have the last property where <span class="math notranslate nohighlight">\(H\)</span> is smooth and positive definite. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Why <span class="math notranslate nohighlight">\(b\)</span> is let go below 0 for units that were only looked at: kept above it the steps could creep up to a place with <span class="math notranslate nohighlight">\(b = 0\)</span>, where nothing holds them off.</p>
+</section>
+<section id="how-far-off-from-one-look">
+<h2>How far off, from one look<a class="headerlink" href="#how-far-off-from-one-look" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(H\)</span> be positive definite at <span class="math notranslate nohighlight">\(\theta\)</span>, <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, and measure lengths by <span class="math notranslate nohighlight">\(|h| = \sqrt{h' H h}\)</span>. For a row let <span class="math notranslate nohighlight">\(\kappa(r) = \sqrt{r' H^{-1} r}\)</span>, the most that <span class="math notranslate nohighlight">\(r' h\)</span> is for <span class="math notranslate nohighlight">\(|h| = 1\)</span>, and let <span class="math notranslate nohighlight">\(\sigma_b = \sqrt{(H^{-1})_{bb}} / b\)</span>, the most that <span class="math notranslate nohighlight">\(h_b / b\)</span> is. Let <span class="math notranslate nohighlight">\(D_0\)</span> be the largest <span class="math notranslate nohighlight">\(D\)</span> of the units that failed between two ages, 0 without any, and</p>
+<div class="math notranslate nohighlight">
+\[M = \max \left\{ \max_r \kappa(r) , \; (2 + D_0) \, \sigma_b \right\} , \qquad u = \lambda M ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(r\)</span> over all rows, both of a unit that failed between two ages.</p>
+<p><strong>Lemma 2.</strong> <em>For</em> <span class="math notranslate nohighlight">\(|h| = 1\)</span> <em>and</em> <span class="math notranslate nohighlight">\(t \ge 0\)</span> <em>with</em> <span class="math notranslate nohighlight">\(t \sigma_b &lt; 1\)</span> <em>the second slope of</em> <span class="math notranslate nohighlight">\(G\)</span> <em>along</em> <span class="math notranslate nohighlight">\(h\)</span> <em>is at</em> <span class="math notranslate nohighlight">\(\theta + t h\)</span> <em>at least</em> <span class="math notranslate nohighlight">\(e^{-M t}\)</span>.</p>
+<p><em>Proof.</em> At <span class="math notranslate nohighlight">\(t = 0\)</span> it is <span class="math notranslate nohighlight">\(h' H h = 1\)</span>. It is a sum of the terms in the proof of Theorem 1, and it is enough that none falls faster. (i) <span class="math notranslate nohighlight">\(F S (r' h)^2\)</span>: the log of <span class="math notranslate nohighlight">\(F S\)</span> changes by at most <span class="math notranslate nohighlight">\(|r' h| \, t \le \kappa(r) \, t\)</span>, by Lemma 1. (ii) <span class="math notranslate nohighlight">\(h_b^2 / b^2\)</span>: with <span class="math notranslate nohighlight">\(\beta = h_b / b\)</span>, <span class="math notranslate nohighlight">\(|\beta| \le \sigma_b\)</span>, it is multiplied by <span class="math notranslate nohighlight">\((1 + \beta t)^{-2}\)</span>. This is at least 1 for <span class="math notranslate nohighlight">\(\beta \le 0\)</span>, and at least <span class="math notranslate nohighlight">\(e^{-2 \beta t}\)</span> for <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>, as <span class="math notranslate nohighlight">\(1 + x \le e^x\)</span>.
+(iii) <span class="math notranslate nohighlight">\(q''(D) (\tau h_b)^2\)</span>: <span class="math notranslate nohighlight">\(D\)</span> is multiplied by <span class="math notranslate nohighlight">\(1 + \beta t\)</span>. For <span class="math notranslate nohighlight">\(\beta \le 0\)</span> it falls and <span class="math notranslate nohighlight">\(q''\)</span> rises. For <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span> the log of <span class="math notranslate nohighlight">\(q''\)</span> falls, by Lemma 1, by at most</p>
+<div class="math notranslate nohighlight">
+\[\int_D^{D (1 + \beta t)} \left( 1 + \frac{2}{x} \right) dx = D \beta t + 2 \log(1 + \beta t) \le (D + 2) \, \sigma_b \, t . \qquad \blacksquare\]</div>
+<p><strong>Theorem 4.</strong> <em>If</em> <span class="math notranslate nohighlight">\(u \le 1/2\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(G\)</span> <em>has one lowest point</em> <span class="math notranslate nohighlight">\(\theta^*\)</span> <em>on</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, <em>and with</em> <span class="math notranslate nohighlight">\(t^* = - \log(1 - u) / M\)</span></p>
+<div class="math notranslate nohighlight">
+\[0 \le G(\theta) - G(\theta^*) \le \frac{u + (1 - u) \log(1 - u)}{u^2} \, \lambda^2 , \qquad |\theta^* - \theta| \le t^* .\]</div>
+<p><em>(For</em> <span class="math notranslate nohighlight">\(u = 0\)</span> <em>the slope is 0,</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>is the lowest point, and both are 0.)</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\sigma_b \le M / 2\)</span>, so <span class="math notranslate nohighlight">\(t^* \sigma_b \le \tfrac12 \log 2 &lt; 1\)</span>, and also a little beyond <span class="math notranslate nohighlight">\(t^*\)</span> the places <span class="math notranslate nohighlight">\(\theta + t h\)</span>, <span class="math notranslate nohighlight">\(|h| = 1\)</span>, have <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. The slope of <span class="math notranslate nohighlight">\(G\)</span> along <span class="math notranslate nohighlight">\(h\)</span> is at <span class="math notranslate nohighlight">\(\theta\)</span> at least <span class="math notranslate nohighlight">\(- \lambda\)</span>, so by Lemma 2 its slope at <span class="math notranslate nohighlight">\(t\)</span> is at least <span class="math notranslate nohighlight">\(- \lambda + (1 - e^{-M t}) / M\)</span>, which is 0 at <span class="math notranslate nohighlight">\(t^*\)</span> and above 0 beyond it. So <span class="math notranslate nohighlight">\(G\)</span> is higher at a <span class="math notranslate nohighlight">\(t\)</span> a little beyond <span class="math notranslate nohighlight">\(t^*\)</span> than at <span class="math notranslate nohighlight">\(t^*\)</span>,
+in every direction. The closed ball of that size about <span class="math notranslate nohighlight">\(\theta\)</span> is in <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(G\)</span> has a lowest place in it. That is not on its edge, so it is a lowest point on all of <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, as <span class="math notranslate nohighlight">\(G\)</span> is convex. It is the only one by Theorem 1: the rows determine the unknowns, as a direction <span class="math notranslate nohighlight">\(h \ne 0\)</span> along which every term there is 0 would have <span class="math notranslate nohighlight">\(h' H h = 0\)</span>, and <span class="math notranslate nohighlight">\(H\)</span> is positive definite. As this holds for each size beyond <span class="math notranslate nohighlight">\(t^*\)</span>, it is within <span class="math notranslate nohighlight">\(t^*\)</span>. And along the way to it, for <span class="math notranslate nohighlight">\(0 \le t \le t^*\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[G(\theta + t h) \ge G(\theta) - \lambda t + \frac{e^{-M t} - 1 + M t}{M^2} .\]</div>
+<p>The right side is lowest at <span class="math notranslate nohighlight">\(t^*\)</span>, where it is <span class="math notranslate nohighlight">\(G(\theta) - \left[ u + (1 - u) \log(1 - u) \right] / M^2\)</span>. With <span class="math notranslate nohighlight">\(M = u / \lambda\)</span> that is the bound. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The bound is <span class="math notranslate nohighlight">\(\lambda^2 / 2\)</span> times a factor between 1 and <span class="math notranslate nohighlight">\(1.23\)</span> for <span class="math notranslate nohighlight">\(u \le 1/2\)</span>. So a fit that ends with <span class="math notranslate nohighlight">\(\lambda = 10^{-7}\)</span> is off by <span class="math notranslate nohighlight">\(10^{-14}\)</span>, whatever <span class="math notranslate nohighlight">\(M\)</span> is up to <span class="math notranslate nohighlight">\(5 \cdot 10^6\)</span>.</p>
+</section>
+<section id="notes">
+<h2>Notes<a class="headerlink" href="#notes" title="Link to this heading"></a></h2>
+<p><em>Units.</em> A change of the unit of time, or of the columns to others that say the same, is a linear change of <span class="math notranslate nohighlight">\(\theta\)</span>. It changes none of <span class="math notranslate nohighlight">\(\lambda, \kappa, \sigma_b, D\)</span>, and so neither the steps nor the gap but for rounding. The steps are taken with each column on a scale with a middle of 0 and a spread of 1.</p>
+<p><em>Zeros.</em> For a LogLogistic with units that had failed at the age 0 the share of these splits off from the rest: Theorem 7 of <code class="docutils literal notranslate"><span class="pre">weibull_direct_late</span></code>.</p>
+<p><em>What rounding does.</em> The theorems are of exact sums. On data without a best answer the condition of Theorem 4 is met nowhere, as it proves that there is one. The gap is not reported below the rounding of the log-likelihood. With <span class="math notranslate nohighlight">\(D\)</span> worked out from <span class="math notranslate nohighlight">\(\tau\)</span>, and not from two values of <span class="math notranslate nohighlight">\(z\)</span>, a narrow range keeps its digits: <span class="math notranslate nohighlight">\(F(z_2) - F(z_1)\)</span> is a difference of two nearly equal numbers, and the three terms of Lemma 1 are not.</p>
+<p><em>What is not in here.</em> Rows with a truncation, for which <span class="math notranslate nohighlight">\(G\)</span> is a difference of convex functions and can have more than one low point.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Albert, A. and Anderson, J. A. (1984). On the existence of maximum likelihood estimates in logistic regression models. <em>Biometrika</em>, 71, 1-10.</p></li>
+<li><p>Bach, F. (2010). Self-concordant analysis for logistic regression. <em>Electronic Journal of Statistics</em>, 4, 384-414.</p></li>
+<li><p>Boyd, S. and Vandenberghe, L. (2004). <em>Convex Optimization</em>. Cambridge University Press.</p></li>
+<li><p>Burridge, J. (1981). A note on maximum likelihood estimation for regression models using grouped data. <em>Journal of the Royal Statistical Society B</em>, 43, 41-45.</p></li>
+<li><p>Pratt, J. W. (1981). Concavity of the log likelihood. <em>Journal of the American Statistical Association</em>, 76, 103-106.</p></li>
+<li><p>Sun, T. and Tran-Dinh, Q. (2019). Generalized self-concordant functions: a recipe for Newton-type methods. <em>Mathematical Programming</em>, 178, 145-213.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="logistic_peaks.html" class="btn btn-neutral float-left" title="The Peaks of a Logistic and a LogLogistic on Truncated Data" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="mixture_highest_peak.html" class="btn btn-neutral float-right" title="The Highest Peak of a Mixture of Weibulls" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

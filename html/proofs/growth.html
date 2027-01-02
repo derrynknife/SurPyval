@@ -1,0 +1,1497 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proofs for the Growth Models &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Growth Models With Covariates" href="growth_covariates.html" />
+    <link rel="prev" title="Proof by Boxes: a Ceiling for Any Likelihood" href="general_prover.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Proofs for the Growth Models</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-data-and-the-scale">The data and the scale</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#one-shape">One shape</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#two-shapes-inflections">Two shapes: InflectionS</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-change-at-a-time-changepoint">A change at a time: ChangePoint</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#littlewoodverrall">LittlewoodVerrall</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#failures-and-trials-by-stage">Failures and trials by stage</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#least-squares">Least squares</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-proven">What is not proven</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">Proofs for the Growth Models</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/growth.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="proofs-for-the-growth-models">
+<h1>Proofs for the Growth Models<a class="headerlink" href="#proofs-for-the-growth-models" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>This page proves, for the models of reliability growth, the four statements of
+<a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a>: when there is a best answer, how many peaks
+there can be, whether a climb reaches the best, and how the fit in hand is
+proven. A step that
+rests on a computation says so, and a step that is not proven says that.</p>
+<p>The answers in short, for data without right truncation:</p>
+<ul class="simple">
+<li><p><em>Failures at known times</em>, with one shape: there is a best curve exactly when
+the failures’ mean time (or mean log or mean square of it) is on the right side
+of one number, which the time watched gives. It is the only peak, and every
+climb reaches it (Theorem 2). <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> is not of this kind (Theorem 5).</p></li>
+<li><p><em>Counts, every system watched over the same time</em>: the same (Theorem 3).</p></li>
+<li><p><em>Counts, systems watched over different times</em>: two different curves can be
+equally good, for every one of these models (Theorem 4). A climb can then end
+at one or the other. There is a ceiling for the number of peaks (Theorem 4a), the
+list of the limits is complete (Theorem 5), and there is a ceiling over every curve
+(Theorem 6).</p></li>
+</ul>
+<section id="the-data-and-the-scale">
+<h2>The data and the scale<a class="headerlink" href="#the-data-and-the-scale" title="Link to this heading"></a></h2>
+<p>There are <span class="math notranslate nohighlight">\(N \ge 1\)</span> events. Some have known times <span class="math notranslate nohighlight">\(x_i\)</span>. The others
+were counted, <span class="math notranslate nohighlight">\(n_k \ge 1\)</span> of them in the interval <span class="math notranslate nohighlight">\(I_k\)</span> from
+<span class="math notranslate nohighlight">\(l_k\)</span> to <span class="math notranslate nohighlight">\(r_k &gt; l_k\)</span>. The systems were watched over the stretches
+<span class="math notranslate nohighlight">\(W_j\)</span> from <span class="math notranslate nohighlight">\(s_j \ge 0\)</span> to <span class="math notranslate nohighlight">\(e_j &gt; s_j\)</span>, finitely many. Two
+stretches of one system of which the second starts as the first ends are taken as
+one, and every event is in a stretch of its own system. An interval in which
+nothing was seen only adds to what was watched.</p>
+<p>A model has the rate <span class="math notranslate nohighlight">\(A \, g_s(t)\)</span>, with a scale <span class="math notranslate nohighlight">\(A &gt; 0\)</span> and a shape
+<span class="math notranslate nohighlight">\(s\)</span> (one number, or two). For a Poisson process the log-likelihood is, but
+for a constant,</p>
+<div class="math notranslate nohighlight">
+\[\ell(A, s) = \sum_i \log \left[ A g_s(x_i) \right]
++ \sum_k n_k \log \int_{I_k} A g_s - A \, G(s), \qquad
+G(s) = \sum_j \int_{W_j} g_s .\]</div>
+<p><strong>Theorem 1.</strong> <em>Let every term be finite at</em> <span class="math notranslate nohighlight">\(s\)</span>. <em>Over</em> <span class="math notranslate nohighlight">\(A\)</span>,
+<span class="math notranslate nohighlight">\(\ell\)</span> <em>is highest at</em> <span class="math notranslate nohighlight">\(A = N / G(s)\)</span> <em>and there only. With</em>
+<span class="math notranslate nohighlight">\(\rho = A G(s) / N\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell(A, s) = P(s) + N \log N - N - N (\rho - 1 - \log \rho) , \qquad
+P(s) = \sum_i \log g_s(x_i) + \sum_k n_k \log \int_{I_k} g_s - N \log G(s) .\]</div>
+<p><em>Proof.</em> Put <span class="math notranslate nohighlight">\(A = \rho N / G(s)\)</span> into <span class="math notranslate nohighlight">\(\ell\)</span>. And
+<span class="math notranslate nohighlight">\(\rho - 1 - \log \rho\)</span> is above 0 for every <span class="math notranslate nohighlight">\(\rho &gt; 0\)</span> but 1.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So there is a best fit exactly when <span class="math notranslate nohighlight">\(P\)</span> has a highest point, and only
+<span class="math notranslate nohighlight">\(P\)</span> is looked at from here on. Multiplying <span class="math notranslate nohighlight">\(g_s\)</span> by a number that
+depends on <span class="math notranslate nohighlight">\(s\)</span> does not change <span class="math notranslate nohighlight">\(P\)</span>.</p>
+<p>On an <code class="docutils literal notranslate"><span class="pre">EffortClock</span></code> the rate is that of the model at the effort spent, times the
+rate of spending. The second does not depend on the parameters. So everything here
+holds with the effort in the place of the time.</p>
+</section>
+<section id="one-shape">
+<h2>One shape<a class="headerlink" href="#one-shape" title="Link to this heading"></a></h2>
+<p>In these models <span class="math notranslate nohighlight">\(g_s(t) = h(t) \, e^{s z(t)}\)</span>. (Times are in any unit.)</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+<col style="width: 32.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(z(t)\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(h(t)\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(s\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>GoelOkumoto</p></td>
+<td><p><span class="math notranslate nohighlight">\(-t\)</span></p></td>
+<td><p>1</p></td>
+<td><p><span class="math notranslate nohighlight">\(b &gt; 0\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>YamadaDelayedS</p></td>
+<td><p><span class="math notranslate nohighlight">\(-t\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(t\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(b &gt; 0\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>RayleighDefects</p></td>
+<td><p><span class="math notranslate nohighlight">\(-t^2 / 2\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(t\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(1 / c^2 &gt; 0\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>CrowAMSAA, Duane</p></td>
+<td><p><span class="math notranslate nohighlight">\(\log t\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(1 / t\)</span></p></td>
+<td><p>the exponent, above 0</p></td>
+</tr>
+<tr class="row-even"><td><p>CoxLewis</p></td>
+<td><p><span class="math notranslate nohighlight">\(t\)</span></p></td>
+<td><p>1</p></td>
+<td><p><span class="math notranslate nohighlight">\(\beta\)</span>, any number</p></td>
+</tr>
+</tbody>
+</table>
+<p>and <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> has <span class="math notranslate nohighlight">\(g_s(t) = 1 / (1 + s t)\)</span>, with
+<span class="math notranslate nohighlight">\(s = \lambda_0 \theta &gt; 0\)</span>. For a fixed shape the other parameter is
+one-to-one with <span class="math notranslate nohighlight">\(A\)</span>.</p>
+<p>For the power law (<code class="docutils literal notranslate"><span class="pre">CrowAMSAA</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane</span></code>) no failure is at the time 0. For the
+others, not every event is an exact failure at the first instant that any system
+was watched. For <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> no failure is at 0, nor for <code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code> and
+<code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code>, whose rate is 0 there: every curve would have a likelihood of
+0. These are assumed below.</p>
+<section id="lemmas">
+<h3>Lemmas<a class="headerlink" href="#lemmas" title="Link to this heading"></a></h3>
+<p>Write <span class="math notranslate nohighlight">\(E_s^J\)</span> for the mean over a set <span class="math notranslate nohighlight">\(J\)</span> of times with the weights
+<span class="math notranslate nohighlight">\(g_s\)</span>, and <span class="math notranslate nohighlight">\(V_s^J\)</span> for the variance.</p>
+<p><strong>Lemma 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(g_s = h e^{s z}\)</span>. <em>Then</em>
+<span class="math notranslate nohighlight">\(\log \int_J g_s\)</span> <em>has the slope</em> <span class="math notranslate nohighlight">\(E_s^J z\)</span> <em>in</em> <span class="math notranslate nohighlight">\(s\)</span> <em>and the
+second derivative</em> <span class="math notranslate nohighlight">\(V_s^J z\)</span>. <em>It is convex, strictly if</em> <span class="math notranslate nohighlight">\(z\)</span> <em>is
+not constant on</em> <span class="math notranslate nohighlight">\(J\)</span>. <em>As</em> <span class="math notranslate nohighlight">\(s \to \infty\)</span> <em>the slope rises to the
+greatest value of</em> <span class="math notranslate nohighlight">\(z\)</span> <em>on</em> <span class="math notranslate nohighlight">\(J\)</span>, <em>its supremum.</em></p>
+<p><em>Proof.</em> Differentiate under the integral, which is allowed where it is finite in
+a neighbourhood. For the limit: let <span class="math notranslate nohighlight">\(z^*\)</span> be the supremum and
+<span class="math notranslate nohighlight">\(c &lt; c' &lt; z^*\)</span>. The weight where <span class="math notranslate nohighlight">\(z &lt; c\)</span> is at most
+<span class="math notranslate nohighlight">\(e^{s c} \int_J h\)</span> (or, where that is infinite, as for the power law
+from 0, <span class="math notranslate nohighlight">\(e^{(s - 1) c} \int_J h e^{z}\)</span> for <span class="math notranslate nohighlight">\(s &gt; 1\)</span>), and where
+<span class="math notranslate nohighlight">\(z &gt; c'\)</span> it is at least
+<span class="math notranslate nohighlight">\(e^{s c'} \int_{J, z &gt; c'} h\)</span>, which is more by a factor that grows without
+bound. So the mean comes above every <span class="math notranslate nohighlight">\(c\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 2.</strong> <em>For each</em> <span class="math notranslate nohighlight">\(t \ge 0\)</span>, <span class="math notranslate nohighlight">\(- \log(1 + s t)\)</span> <em>is convex in</em>
+<span class="math notranslate nohighlight">\(s \ge 0\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(- \log(s + t)\)</span> <em>in</em> <span class="math notranslate nohighlight">\(s &gt; 0\)</span>. <em>If</em>
+<span class="math notranslate nohighlight">\(g_s(t)\)</span> <em>is log-convex in</em> <span class="math notranslate nohighlight">\(s\)</span> <em>for every</em> <span class="math notranslate nohighlight">\(t\)</span>, <em>so is every
+integral and every sum of integrals of it over</em> <span class="math notranslate nohighlight">\(t\)</span>.</p>
+<p><em>Proof.</em> The second derivatives are <span class="math notranslate nohighlight">\(t^2 / (1 + s t)^2\)</span> and
+<span class="math notranslate nohighlight">\(1 / (s + t)^2\)</span>. If <span class="math notranslate nohighlight">\(g\)</span> at the point halfway between <span class="math notranslate nohighlight">\(s_0\)</span> and
+<span class="math notranslate nohighlight">\(s_1\)</span> is at most <span class="math notranslate nohighlight">\(\sqrt{g_{s_0} g_{s_1}}\)</span> at every time, then its
+integral is at most <span class="math notranslate nohighlight">\(\sqrt{\int g_{s_0} \int g_{s_1}}\)</span>, by the
+Cauchy-Schwarz inequality. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 3.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(f\)</span> <em>be a log-concave density on an interval</em> <span class="math notranslate nohighlight">\(J\)</span>
+<em>of times, and</em> <span class="math notranslate nohighlight">\(I\)</span> <em>an interval within</em> <span class="math notranslate nohighlight">\(J\)</span>. <em>The variance of the
+time given that it is in</em> <span class="math notranslate nohighlight">\(I\)</span> <em>is at most that over</em> <span class="math notranslate nohighlight">\(J\)</span>, <em>and less
+if</em> <span class="math notranslate nohighlight">\(J\)</span> <em>is bounded and</em> <span class="math notranslate nohighlight">\(I\)</span> <em>the shorter. If</em> <span class="math notranslate nohighlight">\(J\)</span> <em>has no start,
+it is less if</em> <span class="math notranslate nohighlight">\(I\)</span> <em>has one.</em></p>
+<p><em>Proof.</em> It is enough to cut off one end, the upper one say, and then the other.
+Let <span class="math notranslate nohighlight">\(F\)</span> be the distribution function of <span class="math notranslate nohighlight">\(f\)</span>,
+<span class="math notranslate nohighlight">\(G(c) = \int^c F\)</span> and <span class="math notranslate nohighlight">\(H(c) = \int^c G\)</span>. For the time <span class="math notranslate nohighlight">\(X\)</span> given
+<span class="math notranslate nohighlight">\(X \le c\)</span>, with the mean <span class="math notranslate nohighlight">\(m\)</span> and the variance <span class="math notranslate nohighlight">\(v\)</span>, integration
+by parts gives</p>
+<div class="math notranslate nohighlight">
+\[c - m = \frac{G(c)}{F(c)} , \qquad v + (c - m)^2 = \frac{2 H(c)}{F(c)} ,
+\qquad \frac{dv}{dc} = \frac{f(c)}{F(c)} \left[ (c - m)^2 - v \right] .\]</div>
+<p>The integral up to <span class="math notranslate nohighlight">\(c\)</span> of a log-concave function <span class="math notranslate nohighlight">\(f\)</span> is log-concave in
+<span class="math notranslate nohighlight">\(c\)</span>. For let <span class="math notranslate nohighlight">\(u'\)</span> be the slope of <span class="math notranslate nohighlight">\(\log f\)</span>, which does not rise.
+Then</p>
+<div class="math notranslate nohighlight">
+\[f(c) = f(\text{start}) + \int^c u' f \ge u'(c) F(c) ,\]</div>
+<p>so <span class="math notranslate nohighlight">\(F f' \le f^2\)</span>, which is what log-concave means for <span class="math notranslate nohighlight">\(F\)</span>. In the same
+way <span class="math notranslate nohighlight">\(G\)</span> and <span class="math notranslate nohighlight">\(H\)</span> are log-concave, and <span class="math notranslate nohighlight">\(H F \le G^2\)</span>. So
+<span class="math notranslate nohighlight">\(v = 2 H / F - (c - m)^2 \le 2 G^2 / F^2 - (c - m)^2 = (c - m)^2\)</span>, and
+<span class="math notranslate nohighlight">\(v\)</span> does not fall as <span class="math notranslate nohighlight">\(c\)</span> rises.</p>
+<p>If the start is finite, the first inequality is strict: either
+<span class="math notranslate nohighlight">\(f(\text{start}) &gt; 0\)</span>, or <span class="math notranslate nohighlight">\(\log f\)</span> comes from <span class="math notranslate nohighlight">\(-\infty\)</span> there and
+<span class="math notranslate nohighlight">\(u'\)</span> is not constant. So the slope of <span class="math notranslate nohighlight">\(\log F\)</span> falls strictly, and by
+the same step twice more <span class="math notranslate nohighlight">\(H F &lt; G^2\)</span>. Then <span class="math notranslate nohighlight">\(v\)</span> rises strictly. For
+<span class="math notranslate nohighlight">\(J\)</span> without a start, cut the lower end first: seen from the other side the
+start is then the upper end, which is finite, and the change is strict. What
+follows does not raise the variance. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="failures-at-known-times">
+<h3>Failures at known times<a class="headerlink" href="#failures-at-known-times" title="Link to this heading"></a></h3>
+<p>Let <span class="math notranslate nohighlight">\(\bar z\)</span> be the mean of <span class="math notranslate nohighlight">\(z(x_i)\)</span>, <span class="math notranslate nohighlight">\(W\)</span> all that was watched
+(each stretch as often as it was), and</p>
+<div class="math notranslate nohighlight">
+\[\mu = E_0^W z = \frac{\sum_j \int_{W_j} z h}{\sum_j \int_{W_j} h} ,\]</div>
+<p>the mean of <span class="math notranslate nohighlight">\(z\)</span> under the limiting rate <span class="math notranslate nohighlight">\(h\)</span>, a constant rate for
+<code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code>, one in proportion to time for <code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code> and
+<code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code> and <span class="math notranslate nohighlight">\(c / t\)</span> for the power law. For the power law with a
+system watched from 0, <span class="math notranslate nohighlight">\(\mu = -\infty\)</span>.</p>
+<p><strong>Theorem 2.</strong> <em>Let every event have a known time.</em></p>
+<ul class="simple">
+<li><p><em>GoelOkumoto, YamadaDelayedS, RayleighDefects: there is a best fit if and only
+if</em> <span class="math notranslate nohighlight">\(\bar z &gt; \mu\)</span>.</p></li>
+<li><p><em>CrowAMSAA, Duane: if and only if</em> <span class="math notranslate nohighlight">\(\bar z &gt; \mu\)</span> <em>and some failure is
+before the last instant that any system was watched.</em></p></li>
+<li><p><em>CoxLewis: if and only if some failure is after the first instant watched and
+some failure (the same one or another) before the last.</em></p></li>
+</ul>
+<p><em>It is the only one, and there is no other point with a slope of zero. A climb (as
+in the page Proofs That a Fit Has a Solution, in</em> <span class="math notranslate nohighlight">\(\log A\)</span> <em>and</em> <span class="math notranslate nohighlight">\(s\)</span>
+<em>) converges to it from every start that is better than every limiting process; for
+CoxLewis, and for the power law with a system watched from 0, from every start.</em></p>
+<p>(For one system watched from 0 to <span class="math notranslate nohighlight">\(T\)</span> the first condition is that the
+failures’ mean time is below <span class="math notranslate nohighlight">\(T / 2\)</span> (<code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code>) or
+<span class="math notranslate nohighlight">\(2 T / 3\)</span> (<code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code>), or the mean of its square below
+<span class="math notranslate nohighlight">\(T^2 / 2\)</span> (<code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code>).)</p>
+<p><em>Proof.</em> Here <span class="math notranslate nohighlight">\(P(s) = N s \bar z - N \log G(s)\)</span>. By Lemma 1 it is strictly
+concave, with the slope <span class="math notranslate nohighlight">\(N (\bar z - E_s^W z)\)</span>. That falls strictly, from
+<span class="math notranslate nohighlight">\(N (\bar z - \mu)\)</span> as <span class="math notranslate nohighlight">\(s \to 0\)</span> (for the power law from 0,
+<span class="math notranslate nohighlight">\(E_s z \to -\infty\)</span> as <span class="math notranslate nohighlight">\(s \to 0\)</span>) to <span class="math notranslate nohighlight">\(N (\bar z - z^*)\)</span>,
+<span class="math notranslate nohighlight">\(z^*\)</span> the supremum of <span class="math notranslate nohighlight">\(z\)</span> over <span class="math notranslate nohighlight">\(W\)</span>. For the first three models
+<span class="math notranslate nohighlight">\(z^*\)</span> is the value at the first instant watched, and <span class="math notranslate nohighlight">\(\bar z &lt; z^*\)</span>,
+as not every failure is there. For the power law <span class="math notranslate nohighlight">\(\bar z &lt; z^*\)</span> is the
+second condition. So if both conditions hold, the slope is 0 at one <span class="math notranslate nohighlight">\(s &gt; 0\)</span>,
+and there <span class="math notranslate nohighlight">\(P\)</span> is highest. If <span class="math notranslate nohighlight">\(\bar z \le \mu\)</span>, the slope is below 0 at
+every <span class="math notranslate nohighlight">\(s &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(P\)</span> rises as <span class="math notranslate nohighlight">\(s \to 0\)</span>, where the model is
+not. If <span class="math notranslate nohighlight">\(\bar z = z^*\)</span> it rises for ever. For CoxLewis <span class="math notranslate nohighlight">\(s\)</span> is any
+number, and the same holds at both ends.</p>
+<p><em>Convergence.</em> In <span class="math notranslate nohighlight">\((\log A, s)\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell = N \log A + N s \bar z - e^{\log A + \log G(s)} ,\]</div>
+<p>and <span class="math notranslate nohighlight">\(e\)</span> to a convex function is convex. So <span class="math notranslate nohighlight">\(\ell\)</span> is concave. It is
+strictly so: along a line on which <span class="math notranslate nohighlight">\(s\)</span> changes the exponent is strictly
+convex, and along one on which only <span class="math notranslate nohighlight">\(A\)</span> does it is linear and not
+constant. The points as good as the start have <span class="math notranslate nohighlight">\(P(s)\)</span>
+at least some number that is above the limit of <span class="math notranslate nohighlight">\(P\)</span> at each end that is
+finite (an end at which <span class="math notranslate nohighlight">\(P \to -\infty\)</span> needs nothing). So <span class="math notranslate nohighlight">\(s\)</span> is in a
+closed bounded part of its range, and by Theorem 1 so is <span class="math notranslate nohighlight">\(\log A\)</span>. Theorem 4
+of the page <a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a> needs only this and that one point has
+a slope of zero. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="counts-every-system-watched-over-the-same-time">
+<h3>Counts, every system watched over the same time<a class="headerlink" href="#counts-every-system-watched-over-the-same-time" title="Link to this heading"></a></h3>
+<p><strong>Theorem 3.</strong> <em>Let the model be one of the table, the events counted, or some
+counted and some with known times. Let every system be watched over one stretch,
+the same for all, and let not every event be counted over the whole of it. For the
+power law watched from 0, let some event not be counted from 0. Then</em>
+<span class="math notranslate nohighlight">\(P\)</span> <em>is strictly concave. There is a best fit if and only if</em></p>
+<ul class="simple">
+<li><p><em>(not for CoxLewis)</em>
+<span class="math notranslate nohighlight">\(\sum_i z(x_i) + \sum_k n_k E_0^{I_k} z &gt; N \mu\)</span>: <em>the condition of
+Theorem 2 with each counted event put at the mean that the limiting process
+gives it in its interval (for the power law from 0 it is met, as some event is not
+counted from 0); and</em></p></li>
+<li><p><em>some event has a time, or an interval, that does not reach the instant at which</em>
+<span class="math notranslate nohighlight">\(z\)</span> <em>is greatest (the first watched for GoelOkumoto, YamadaDelayedS and
+RayleighDefects, the last for the power law and CoxLewis); and for CoxLewis some
+event has one that does not reach the first either.</em></p></li>
+</ul>
+<p><em>It is the only peak, and a climb converges to it as in Theorem 2. If every event
+is counted over the whole stretch, every shape is as good as every other.</em></p>
+<p><em>Different stretches.</em> The same holds, but for the last sentence, for all but <code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code> where
+systems are watched over <em>different</em> stretches, if no counted interval is wider
+than the shortest stretch and something is narrower. The width is measured on the
+scale of <span class="math notranslate nohighlight">\(t\)</span> for <code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code> and <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code>, of <span class="math notranslate nohighlight">\(t^2\)</span> for
+<code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code> and of <span class="math notranslate nohighlight">\(\log t\)</span> for the power law. So for a power law it
+holds whenever every system was watched from 0 and some event is not counted from 0.</p>
+<p><em>A power law with every system watched from 0 and every event counted from 0</em> has
+<span class="math notranslate nohighlight">\(P(s) = s \sum_k n_k \log r_k - N \log \sum_j e_j^s\)</span>. It is concave, by Lemma
+1, strictly if the <span class="math notranslate nohighlight">\(e_j\)</span> are not all the same. There is a best fit if and only
+if the geometric mean of the <span class="math notranslate nohighlight">\(r_k\)</span> (by events) is above that of the
+<span class="math notranslate nohighlight">\(e_j\)</span> (by systems), and some <span class="math notranslate nohighlight">\(r_k\)</span> is below the greatest <span class="math notranslate nohighlight">\(e_j\)</span>:
+these are the slopes at the two ends. If the <span class="math notranslate nohighlight">\(e_j\)</span> are the same, there is none where some <span class="math notranslate nohighlight">\(r_k\)</span> is below them, and
+where none is every shape is as good as every other.</p>
+<p><em>Proof.</em> By Lemma 1</p>
+<div class="math notranslate nohighlight">
+\[P''(s) = \sum_k n_k V_s^{I_k} z - N \, V_s^{W} z .\]</div>
+<p>Take <span class="math notranslate nohighlight">\(\tau = t\)</span>, <span class="math notranslate nohighlight">\(t^2 / 2\)</span> or <span class="math notranslate nohighlight">\(\log t\)</span>, so that
+<span class="math notranslate nohighlight">\(z = \pm \tau\)</span>. On the scale of <span class="math notranslate nohighlight">\(\tau\)</span> the weight is
+<span class="math notranslate nohighlight">\(e^{s z}\)</span>, or for <code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code> <span class="math notranslate nohighlight">\(t e^{-s t}\)</span>. Both are
+log-concave. So by Lemma 3 every <span class="math notranslate nohighlight">\(V_s^{I_k} z \le V_s^W z\)</span>, and an exact
+failure has 0 in its place. One of them is less, so <span class="math notranslate nohighlight">\(P'' &lt; 0\)</span>.</p>
+<p>For the slope at the ends, Lemma 1 again: as <span class="math notranslate nohighlight">\(s \to 0\)</span> it tends to the
+difference of the two sides of the first condition. (For the power law from 0 it
+tends to <span class="math notranslate nohighlight">\(\infty\)</span>: from 0 to <span class="math notranslate nohighlight">\(r\)</span> <span class="math notranslate nohighlight">\(E_s \log t = \log r - 1 / s\)</span>,
+so <span class="math notranslate nohighlight">\(W\)</span> has <span class="math notranslate nohighlight">\(N / s\)</span> in <span class="math notranslate nohighlight">\(P'\)</span> and the events less than that, as one is
+not counted from 0.) As <span class="math notranslate nohighlight">\(s \to \infty\)</span> it tends to
+<span class="math notranslate nohighlight">\(\sum_i z(x_i) + \sum_k n_k \sup_{I_k} z - N z^*\)</span>, which is below 0 or, if
+every event reaches the instant of <span class="math notranslate nohighlight">\(z^*\)</span>, 0. In that case the slope, which
+falls, is above 0 throughout, and there is no highest point. In the other cases
+the argument of Theorem 2 holds.</p>
+<p>Convergence: a point with a slope of zero has <span class="math notranslate nohighlight">\(A = N / G(s)\)</span>, and then
+<span class="math notranslate nohighlight">\(P'(s) = 0\)</span>, so there is one only. The points as good as the start are
+closed and bounded, as in Theorem 2.</p>
+<p>For different stretches: the variance over <span class="math notranslate nohighlight">\(W\)</span> is at least the mean of the
+variances over its parts, so at least the least of them. Where the weight is
+<span class="math notranslate nohighlight">\(e^{s z}\)</span>, the variance over a stretch depends on its width alone, and rises
+with it, by Lemma 3. A power law’s stretch from 0 has an infinite width, and
+<span class="math notranslate nohighlight">\(V = 1 / s^2\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="two-best-answers">
+<h3>Two best answers<a class="headerlink" href="#two-best-answers" title="Link to this heading"></a></h3>
+<p><strong>Theorem 4.</strong> <em>Without the same stretch for all, each of the seven models can
+have two different curves that are equally likely and better than all others.</em>
+Let <span class="math notranslate nohighlight">\(n_1\)</span> events be counted from 1 to 3 in a system watched over just that
+time, and <span class="math notranslate nohighlight">\(n_2\)</span> by 5 in a system watched from 0 to 5:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(n_1\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(n_2\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(q(s)\)</span> first below, then above, then below</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>GoelOkumoto, CoxLewis</p></td>
+<td><p>21</p></td>
+<td><p>50</p></td>
+<td><p>0.400, 0.430, 0</p></td>
+</tr>
+<tr class="row-odd"><td><p>MusaOkumoto</p></td>
+<td><p>41</p></td>
+<td><p>100</p></td>
+<td><p>0.400, 0.415, 0</p></td>
+</tr>
+<tr class="row-even"><td><p>YamadaDelayedS</p></td>
+<td><p>4</p></td>
+<td><p>9</p></td>
+<td><p>0.320, 0.559, 0</p></td>
+</tr>
+<tr class="row-odd"><td><p>RayleighDefects</p></td>
+<td><p>4</p></td>
+<td><p>9</p></td>
+<td><p>0.320, 0.543, 0</p></td>
+</tr>
+<tr class="row-even"><td><p>CrowAMSAA, Duane</p></td>
+<td><p>3</p></td>
+<td><p>8</p></td>
+<td><p>0, 0.400, 0</p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(q(s)\)</span> be the rise of the curve from 1 to 3 over that from 0 to
+5. Then</p>
+<div class="math notranslate nohighlight">
+\[P(s) = n_1 \log q(s) - (n_1 + n_2) \log \left[ 1 + q(s) \right] ,\]</div>
+<p>which depends on <span class="math notranslate nohighlight">\(s\)</span> through <span class="math notranslate nohighlight">\(q\)</span> alone, and is highest where
+<span class="math notranslate nohighlight">\(q = n_1 / n_2\)</span> and only there. <span class="math notranslate nohighlight">\(q\)</span> is continuous. The table gives
+its limit at the lower end of the shapes (for CoxLewis, its value at
+<span class="math notranslate nohighlight">\(\beta = 0\)</span>), its value in between, and its limit at the upper end (the
+lower, for CoxLewis), each easily checked: at <span class="math notranslate nohighlight">\(b = 0.3\)</span> for <code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code>
+<span class="math notranslate nohighlight">\((e^{-0.3} - e^{-0.9}) / (1 - e^{-1.5}) = 0.430\)</span>; for <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> at
+<span class="math notranslate nohighlight">\(s = 0.2\)</span>, <span class="math notranslate nohighlight">\(\log(1.6 / 1.2) / \log 2 = 0.415\)</span>; at <span class="math notranslate nohighlight">\(b = 1\)</span> for
+<code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code>; at <span class="math notranslate nohighlight">\(1 / c^2 = 0.2\)</span> for <code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code>; and
+<span class="math notranslate nohighlight">\((3 - 1) / 5 = 0.4\)</span> for the power law with the exponent 1. Between them
+<span class="math notranslate nohighlight">\(q\)</span> takes the value <span class="math notranslate nohighlight">\(n_1 / n_2\)</span> at least twice. All the curves at which
+it does are equally likely, and all others are less so. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>What this means: no climb is sure to find the best, as there is no “the” best, and
+a climb can end at either.</p>
+</section>
+<section id="how-many-peaks">
+<h3>How many peaks<a class="headerlink" href="#how-many-peaks" title="Link to this heading"></a></h3>
+<p><strong>Lemma 6.</strong> <em>A sum of terms</em> <span class="math notranslate nohighlight">\(p_j(s) e^{\lambda_j s}\)</span>, <em>the</em> <span class="math notranslate nohighlight">\(\lambda_j\)</span>
+<em>all different and the</em> <span class="math notranslate nohighlight">\(p_j\)</span> <em>polynomials that are not 0, of the degrees</em>
+<span class="math notranslate nohighlight">\(d_j\)</span>, <em>has at most</em> <span class="math notranslate nohighlight">\(\sum_j (d_j + 1) - 1\)</span> <em>real zeros.</em></p>
+<p><em>Proof.</em> By induction over the number of terms. One term has the zeros of its
+polynomial, at most <span class="math notranslate nohighlight">\(d_1\)</span>. With more, divide by <span class="math notranslate nohighlight">\(e^{\lambda_1 s}\)</span>, which has
+no zero, and differentiate <span class="math notranslate nohighlight">\(d_1 + 1\)</span> times. The first term goes. Each other one
+keeps its exponent, <span class="math notranslate nohighlight">\(\lambda_j - \lambda_1 \ne 0\)</span>, and its degree: the highest
+coefficient is multiplied by that number each time. So the sum that is left is not 0
+everywhere, and the induction holds for it. By Rolle’s theorem a differentiation takes
+away at most one zero. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 4a.</strong> <em>Let there be</em> <span class="math notranslate nohighlight">\(K\)</span> <em>different counted intervals and</em> <span class="math notranslate nohighlight">\(J\)</span>
+<em>different stretches. For GoelOkumoto, CoxLewis, RayleighDefects, CrowAMSAA and Duane</em>
+<span class="math notranslate nohighlight">\(P\)</span> <em>is the same at every shape, or it has at most</em> <span class="math notranslate nohighlight">\(2^{K + 1} J\)</span> <em>peaks,
+and at most</em> <span class="math notranslate nohighlight">\(2^{K + 2} J - 1\)</span> <em>points with a slope of zero. For YamadaDelayedS
+these are at most</em> <span class="math notranslate nohighlight">\((K + 3) 2^{K + 1} J - 1\)</span> <em>points.</em></p>
+<p><em>Proof.</em> On the scale <span class="math notranslate nohighlight">\(z\)</span> the integral of the rate over an interval is
+<span class="math notranslate nohighlight">\(E / s\)</span> with <span class="math notranslate nohighlight">\(E = \pm (e^{s z(r)} - e^{s z(l)})\)</span>, and for the power law from
+0 with <span class="math notranslate nohighlight">\(E = e^{s \log r}\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[P'(s) = \sum_i z(x_i) + \sum_k n_k \left( \frac{E_k'}{E_k} - \frac1s \right)
+- N \left( \frac{D'}{D} - \frac1s \right) ,\]</div>
+<p><span class="math notranslate nohighlight">\(D\)</span> the sum of the <span class="math notranslate nohighlight">\(E\)</span> over the stretches, each times the systems watched
+over it. Multiply by <span class="math notranslate nohighlight">\(s D \prod_k E_k\)</span>, which is not 0 for <span class="math notranslate nohighlight">\(s \ne 0\)</span>. The
+result is a sum of terms <span class="math notranslate nohighlight">\((\alpha + \beta s) e^{\lambda s}\)</span>. <span class="math notranslate nohighlight">\(E_k\)</span> and
+<span class="math notranslate nohighlight">\(E_k'\)</span> have the same two exponents at most, <span class="math notranslate nohighlight">\(D\)</span> and <span class="math notranslate nohighlight">\(D'\)</span> the same
+<span class="math notranslate nohighlight">\(2 J\)</span>. So there are at most <span class="math notranslate nohighlight">\(M = 2^{K + 1} J\)</span> different <span class="math notranslate nohighlight">\(\lambda\)</span>, and
+by Lemma 6 at most <span class="math notranslate nohighlight">\(2 M - 1\)</span> zeros. (For CoxLewis the product is 0 at
+<span class="math notranslate nohighlight">\(s = 0\)</span> too, so a zero of <span class="math notranslate nohighlight">\(P'\)</span> there is among those counted.) Between two
+peaks there is a lowest point, with a slope of zero as well, and <span class="math notranslate nohighlight">\(P\)</span> is analytic,
+so its zeros of slope are apart: with <span class="math notranslate nohighlight">\(q\)</span> peaks <span class="math notranslate nohighlight">\(2 q - 1 \le 2 M - 1\)</span>.</p>
+<p>For <code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code> an integral is <span class="math notranslate nohighlight">\(E / s^2\)</span> with <span class="math notranslate nohighlight">\(E = (1 + s l) e^{-s l}
+- (1 + s r) e^{-s r}\)</span>. <span class="math notranslate nohighlight">\(E\)</span> and <span class="math notranslate nohighlight">\(E'\)</span> have the degree 1, so the product has at
+most the degree <span class="math notranslate nohighlight">\(K + 2\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It is a ceiling <em>for given data</em>, and a high one. Whether the number of peaks grows with
+the data is open. So is how many can be equally good. For <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> a ceiling
+that depends on <span class="math notranslate nohighlight">\(K\)</span>, <span class="math notranslate nohighlight">\(J\)</span> and the number of failures alone follows from
+Khovanskii’s theorem on Pfaffian functions (<em>Fewnomials</em>, 1991):
+<span class="math notranslate nohighlight">\(1 / (1 + s t)\)</span>, <span class="math notranslate nohighlight">\(\log(1 + s t)\)</span> and one over each integral are a chain of
+such functions, and <span class="math notranslate nohighlight">\(P'\)</span> is a polynomial in them. No number is worth printing.</p>
+</section>
+<section id="when-there-is-a-best-curve">
+<h3>When there is a best curve<a class="headerlink" href="#when-there-is-a-best-curve" title="Link to this heading"></a></h3>
+<p><strong>Theorem 5.</strong> <em>Let the data be any mix, over any stretches, and</em>
+<span class="math notranslate nohighlight">\((0, S)\)</span> <em>the shapes of the model (for CoxLewis, the whole line). As the
+shape goes to an end of its range</em> <span class="math notranslate nohighlight">\(P\)</span> <em>tends to a number or to</em>
+<span class="math notranslate nohighlight">\(\pm \infty\)</span>, <em>as in this list. There is a best fit if and only if some curve
+has a</em> <span class="math notranslate nohighlight">\(P\)</span> <em>that is at least as high as both limits.</em></p>
+<ul class="simple">
+<li><p><em>As</em> <span class="math notranslate nohighlight">\(s \to 0\)</span>: <em>the value of</em> <span class="math notranslate nohighlight">\(P\)</span> <em>at the limiting rate</em> <span class="math notranslate nohighlight">\(h\)</span>,
+<em>constant, in proportion to time or</em> <span class="math notranslate nohighlight">\(c / t\)</span>. <em>For</em> <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> <em>a
+constant rate. For the power law with</em> <span class="math notranslate nohighlight">\(J \ge 1\)</span> <em>systems watched from 0:</em>
+<span class="math notranslate nohighlight">\(-\infty\)</span>, <em>if some event is not counted from 0; if all are,</em>
+<span class="math notranslate nohighlight">\(- N \log J\)</span>.</p></li>
+<li><p><em>As</em> <span class="math notranslate nohighlight">\(s \to \infty\)</span> <em>(for CoxLewis, each way), for all but</em>
+<code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code>: <em>let</em>
+<span class="math notranslate nohighlight">\(d = \sum_i [z^* - z(x_i)] + \sum_k n_k [z^* - \sup_{I_k} z]\)</span>. <em>If</em>
+<span class="math notranslate nohighlight">\(d &gt; 0\)</span>:
+<span class="math notranslate nohighlight">\(-\infty\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(d = 0\)</span> <em>and every event was counted, each in an interval
+that begins (or ends) at the instant of</em> <span class="math notranslate nohighlight">\(z^*\)</span>: <span class="math notranslate nohighlight">\(- N \log J\)</span>, <em>with</em>
+<span class="math notranslate nohighlight">\(J\)</span> <em>the systems that were watched at that instant. The curve does it all at
+once. If</em> <span class="math notranslate nohighlight">\(d = 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(m \ge 1\)</span> <em>failures have that instant for their
+time:</em> <span class="math notranslate nohighlight">\(+\infty\)</span>, <em>as</em> <span class="math notranslate nohighlight">\(m \log s\)</span>. <em>There is no best fit then.</em></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> <em>as</em> <span class="math notranslate nohighlight">\(s \to \infty\)</span>: <em>with every system watched from
+after 0, the value at the rate</em> <span class="math notranslate nohighlight">\(c / t\)</span>. <em>With</em> <span class="math notranslate nohighlight">\(J \ge 1\)</span> <em>watched
+from 0:</em> <span class="math notranslate nohighlight">\(-\infty\)</span>, <em>if some event is not counted from 0; if all are,</em>
+<span class="math notranslate nohighlight">\(- N \log J\)</span>.</p></li>
+</ul>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(P\)</span> is continuous between the ends. If it is at some <span class="math notranslate nohighlight">\(s_0\)</span> at
+least as high as both limits, either some point is higher than both, and the points
+as high as that one are a closed bounded set, on which <span class="math notranslate nohighlight">\(P\)</span> has a highest
+value; or none is, and <span class="math notranslate nohighlight">\(s_0\)</span> is a highest point. If at no point it is, then
+no point is the highest, as <span class="math notranslate nohighlight">\(P\)</span> comes higher than it near one end.</p>
+<p><em>The limits at 0.</em> For all but the power law the integrals converge, as
+<span class="math notranslate nohighlight">\(g_s \to h\)</span> between fixed bounds. For the power law
+<span class="math notranslate nohighlight">\(\int_0^r t^{s - 1} dt = r^s / s\)</span>, and the other integrals tend to
+<span class="math notranslate nohighlight">\(\log(r / l)\)</span>. With <span class="math notranslate nohighlight">\(N_0\)</span> events counted from 0, <span class="math notranslate nohighlight">\(P = N \log s
+- N_0 \log s - N \log J + c + o(1)\)</span>, with <span class="math notranslate nohighlight">\(c = 0\)</span> if <span class="math notranslate nohighlight">\(N_0 = N\)</span>.</p>
+<p><em>The limits far out.</em> By Lemma 1 the slope of <span class="math notranslate nohighlight">\(P\)</span> tends to <span class="math notranslate nohighlight">\(-d\)</span>. If
+that is not 0, <span class="math notranslate nohighlight">\(P \to -\infty\)</span>. If it is,
+the share of a curve’s rise after the instant (before it, where <span class="math notranslate nohighlight">\(z\)</span> rises)
+that lies in any interval next to the instant tends to 1, and what the systems not
+watched at that instant see, to 0 of that. So <span class="math notranslate nohighlight">\(P \to - N \log J\)</span>. For a failure at the instant itself the rate
+over the integral after (before) it is <span class="math notranslate nohighlight">\(s\)</span> times a number, but for <span class="math notranslate nohighlight">\(1 +
+o(1)\)</span>, as the integral of <span class="math notranslate nohighlight">\(e^{-s |z - z^*|}\)</span> over <span class="math notranslate nohighlight">\(z\)</span> is <span class="math notranslate nohighlight">\(1 / s\)</span>.</p>
+<p><em>Musa-Okumoto far out.</em> <span class="math notranslate nohighlight">\(s \, g_s(t) \to 1 / t\)</span>, and integrals that do not
+begin at 0 converge. One that does is <span class="math notranslate nohighlight">\(\log(1 + s r)\)</span>, and
+<span class="math notranslate nohighlight">\(\log(1 + s r) / \log s \to 1\)</span>. So with <span class="math notranslate nohighlight">\(J \ge 1\)</span>
+<span class="math notranslate nohighlight">\(P = N_0 \log \log s - N \log(J \log s) + c + o(1)\)</span>, with <span class="math notranslate nohighlight">\(c = 0\)</span> if
+<span class="math notranslate nohighlight">\(N_0 = N\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The condition of the theorem is met, for all but the power law from 0 and CoxLewis,
+if the first condition of Theorem 3 holds, with <span class="math notranslate nohighlight">\(\mu\)</span> over all the
+stretches, and <span class="math notranslate nohighlight">\(d &gt; 0\)</span>: then <span class="math notranslate nohighlight">\(P\)</span> rises from its first limit, and falls
+to <span class="math notranslate nohighlight">\(-\infty\)</span> at the other end. (For <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code>: if
+<span class="math notranslate nohighlight">\(\sum_i x_i + \sum_k n_k (l_k + r_k) / 2 &lt; N \mu\)</span>, with <span class="math notranslate nohighlight">\(\mu\)</span> the mean
+time watched, and some system is watched from 0 and some event is not counted from
+0.) That is <em>enough</em> and not needed. For exact failures <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> has a best
+fit at some data whose mean time is a little later than <span class="math notranslate nohighlight">\(T / 2\)</span>: with one
+system watched from 0 to 1 and as many failures close to 0 as to 1,</p>
+<div class="math notranslate nohighlight">
+\[\frac{P'(s)}{N} \to - \frac{1}{2 (1 + s)} + \frac{1}{s}
+- \frac{1}{(1 + s) \log(1 + s)} = \frac{s}{12} + O(s^2) .\]</div>
+<p>So <span class="math notranslate nohighlight">\(P\)</span> rises from its limit though the mean time is the middle, and by
+continuity where it is just after the middle.</p>
+</section>
+<section id="the-ceiling">
+<h3>The ceiling<a class="headerlink" href="#the-ceiling" title="Link to this heading"></a></h3>
+<p><strong>Theorem 6.</strong> <em>For each model of this section</em> <span class="math notranslate nohighlight">\(P = C - D\)</span> <em>with</em> <span class="math notranslate nohighlight">\(C\)</span>
+<em>and</em> <span class="math notranslate nohighlight">\(D\)</span> <em>convex in the shape (for</em> <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> <em>in</em> <span class="math notranslate nohighlight">\(s\)</span> <em>from 0
+to 1 over the last time, and beyond in</em> <span class="math notranslate nohighlight">\(1 / s\)</span> <em>). On an interval of shapes
+from</em> <span class="math notranslate nohighlight">\(a\)</span> <em>to</em> <span class="math notranslate nohighlight">\(b\)</span>, <em>with the middle</em> <span class="math notranslate nohighlight">\(m\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[P(s) \le \max \left\{ C(a) + D'(m) \frac{b - a}{2} , \;
+C(b) - D'(m) \frac{b - a}{2} \right\} - D(m) .\]</div>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(C\)</span> is the sum of the logs at the failures and of the logs of the
+integrals, <span class="math notranslate nohighlight">\(D\)</span> is <span class="math notranslate nohighlight">\(N \log G\)</span>. Lemma 1, or Lemma 2 with
+<span class="math notranslate nohighlight">\(g_s = 1 / (1 + s t)\)</span>, and with <span class="math notranslate nohighlight">\(1 / (\sigma + t)\)</span> for
+<span class="math notranslate nohighlight">\(\sigma = 1 / s\)</span>, says that they are convex. So <span class="math notranslate nohighlight">\(C\)</span> is below its chord
+and <span class="math notranslate nohighlight">\(D\)</span> above its tangent at <span class="math notranslate nohighlight">\(m\)</span>. Their difference is below a line,
+which is highest at an end. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 7.</strong> <em>(The ends.)</em> <em>Let</em> <span class="math notranslate nohighlight">\(S &gt; 0\)</span>.</p>
+<ol class="arabic">
+<li><p><em>If</em> <span class="math notranslate nohighlight">\(\sum_i z(x_i) + \sum_k n_k \sup_{I_k} z \le N E_S^W z\)</span>, <em>then</em>
+<span class="math notranslate nohighlight">\(P(s) \le P(S)\)</span> <em>for</em> <span class="math notranslate nohighlight">\(s \ge S\)</span>.</p></li>
+<li><p><em>If every event was counted in an interval that begins (ends) at the instant of</em>
+<span class="math notranslate nohighlight">\(z^*\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(J\)</span> <em>systems watched there, the shortest of them over
+the stretch</em> <span class="math notranslate nohighlight">\(W_0\)</span>, <em>then for</em> <span class="math notranslate nohighlight">\(s \ge S\)</span>
+<span class="math notranslate nohighlight">\(P(s) \le - N \log [J \, q(S)]\)</span>, <span class="math notranslate nohighlight">\(q(s)\)</span> <em>the share of</em>
+<span class="math notranslate nohighlight">\(\int g_s\)</span> <em>over all times after (before) the instant that lies in</em>
+<span class="math notranslate nohighlight">\(W_0\)</span>.</p></li>
+<li><p><em>Power law, some system watched from 0, times over the last one. For</em> <span class="math notranslate nohighlight">\(s
+\le S \le 1\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(K\)</span> <em>the counted intervals that begin after 0 and</em>
+<span class="math notranslate nohighlight">\(M\)</span> <em>the events not counted from 0,</em></p>
+<div class="math notranslate nohighlight">
+\[P(s) \le - \sum_i \log x_i + \max \left\{ 0, S \left( \sum_i \log x_i + \sum_{k \notin K}
+n_k \log r_k \right) \right\} + M \log S
++ \max_{s \in \{0, S\}} \sum_{k \in K} n_k \log \int_{I_k} t^{s - 1} dt
+- N \log \sum_{s_j = 0} e_j^S .\]</div>
+</li>
+<li><p><em>MusaOkumoto,</em> <span class="math notranslate nohighlight">\(\sigma = 1 / s \le S\)</span>, <em>times over the last one, some</em>
+<span class="math notranslate nohighlight">\(J \ge 1\)</span> <em>systems watched from 0, the shortest up to</em> <span class="math notranslate nohighlight">\(e\)</span>. <em>Let</em></p>
+<div class="math notranslate nohighlight">
+\[u = \frac{N e / (S + e)}{\log(1 + 1 / S) + \frac1J \sum_{s_j &gt; 0}
+\log(e_j / s_j)} , \qquad
+v = S \sum_i \frac{1}{x_i} + S \sum_{k \in K} \frac{n_k}{l_k}
++ \frac{N_0}{\log(1 + r / S)} ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(N_0\)</span> <em>the events counted from 0 and</em> <span class="math notranslate nohighlight">\(r\)</span> <em>the least end of
+such an interval. If</em> <span class="math notranslate nohighlight">\(u &gt; v\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(P\)</span> <em>at</em> <span class="math notranslate nohighlight">\(\sigma\)</span> <em>is at
+most that at</em> <span class="math notranslate nohighlight">\(S\)</span>. <em>In any case it is at most</em></p>
+<div class="math notranslate nohighlight">
+\[- \sum_i \log x_i + \sum_{k \in K} n_k \log \log \frac{r_k}{l_k}
++ N_0 \log \frac{\log(1 + 1 / S)}{\log(1 + e / S)}
+- (N - N_0) \log \log(1 + e / S) - N \log J .\]</div>
+</li>
+</ol>
+<p><em>Proof.</em> (1) <span class="math notranslate nohighlight">\(E_s^{I_k} z \le \sup_{I_k} z\)</span> and <span class="math notranslate nohighlight">\(E_s^W z \ge E_S^W z\)</span>.
+So <span class="math notranslate nohighlight">\(P' \le 0\)</span> from <span class="math notranslate nohighlight">\(S\)</span> on.</p>
+<p>(2) Let <span class="math notranslate nohighlight">\(Q(s)\)</span> be the integral of <span class="math notranslate nohighlight">\(g_s\)</span> over all times after the
+instant. Each <span class="math notranslate nohighlight">\(\int_{I_k} g_s \le Q\)</span>, and <span class="math notranslate nohighlight">\(G \ge J q Q\)</span>. By Lemma 1
+<span class="math notranslate nohighlight">\(q\)</span> rises with <span class="math notranslate nohighlight">\(s\)</span>: the slope of its log is the mean of <span class="math notranslate nohighlight">\(z\)</span> over
+<span class="math notranslate nohighlight">\(W_0\)</span> less that over all, and <span class="math notranslate nohighlight">\(z\)</span> is greatest near the instant.</p>
+<p>(3) A failure has <span class="math notranslate nohighlight">\(\log g_s(x_i) = s \log x_i - \log x_i\)</span>, and the second part does
+not depend on <span class="math notranslate nohighlight">\(s\)</span>. <span class="math notranslate nohighlight">\(\int_0^r t^{s - 1} dt = r^s / s\)</span>, and <span class="math notranslate nohighlight">\(G \ge \sum_{s_j = 0}
+e_j^s / s\)</span> with <span class="math notranslate nohighlight">\(e_j^s \ge e_j^S\)</span>, as <span class="math notranslate nohighlight">\(e_j \le 1\)</span>. The powers of
+<span class="math notranslate nohighlight">\(s\)</span> come to <span class="math notranslate nohighlight">\(M \log s \le M \log S\)</span>. The terms linear in <span class="math notranslate nohighlight">\(s\)</span> are
+at most the first, and those of <span class="math notranslate nohighlight">\(K\)</span> are convex in <span class="math notranslate nohighlight">\(s\)</span>, so highest at an
+end.</p>
+<p>(4) The slopes in <span class="math notranslate nohighlight">\(\sigma\)</span>, times <span class="math notranslate nohighlight">\(\sigma\)</span>. For <span class="math notranslate nohighlight">\(-D\)</span> it is
+<span class="math notranslate nohighlight">\(N \sum_j [\sigma / (\sigma + s_j) - \sigma / (\sigma + e_j)] / \sum_j
+\log[(\sigma + e_j) / (\sigma + s_j)]\)</span>. A system from 0 adds
+<span class="math notranslate nohighlight">\(e_j / (\sigma + e_j) \ge e / (\sigma + e)\)</span> above, and at most
+<span class="math notranslate nohighlight">\(\log(1 + 1 / \sigma)\)</span> below, the others at most <span class="math notranslate nohighlight">\(\log(e_j / s_j)\)</span>
+below. So it is at least <span class="math notranslate nohighlight">\(u\)</span> with <span class="math notranslate nohighlight">\(\sigma\)</span> in the place of <span class="math notranslate nohighlight">\(S\)</span>.
+In the same way that of <span class="math notranslate nohighlight">\(C\)</span> is at least <span class="math notranslate nohighlight">\(-v\)</span> with <span class="math notranslate nohighlight">\(\sigma\)</span> in
+the place of <span class="math notranslate nohighlight">\(S\)</span>: for <span class="math notranslate nohighlight">\(k \in K\)</span> use <span class="math notranslate nohighlight">\(\log(1 + y) \ge y / (1 + y)\)</span>.
+That <span class="math notranslate nohighlight">\(u &gt; v\)</span> at <span class="math notranslate nohighlight">\(S\)</span> gives the same at every <span class="math notranslate nohighlight">\(\sigma \le S\)</span>:
+multiply both by the denominator <span class="math notranslate nohighlight">\(\Lambda\)</span> of <span class="math notranslate nohighlight">\(u\)</span>. The left side is
+then <span class="math notranslate nohighlight">\(N e / (\sigma + e)\)</span>, which falls with <span class="math notranslate nohighlight">\(\sigma\)</span>. On the right
+<span class="math notranslate nohighlight">\(\sigma \Lambda\)</span> rises with <span class="math notranslate nohighlight">\(\sigma\)</span>, and so does
+<span class="math notranslate nohighlight">\(\Lambda / \log(1 + r / \sigma)\)</span>, because
+<span class="math notranslate nohighlight">\(\log(1 + y) / \log(1 + r y)\)</span> falls with <span class="math notranslate nohighlight">\(y\)</span> for <span class="math notranslate nohighlight">\(r \le 1\)</span>: the
+slope of its log is <span class="math notranslate nohighlight">\([\phi(y) - \phi(r y)] / y\)</span>, with <span class="math notranslate nohighlight">\(\phi(y) =
+y / [(1 + y) \log(1 + y)]\)</span>, which falls. So <span class="math notranslate nohighlight">\(P\)</span> rises up to <span class="math notranslate nohighlight">\(S\)</span>.</p>
+<p>For the second bound take each part at its greatest: <span class="math notranslate nohighlight">\(x_i + \sigma \ge x_i\)</span>,
+<span class="math notranslate nohighlight">\((r_k + \sigma) / (l_k + \sigma) \le r_k / l_k\)</span>, and
+<span class="math notranslate nohighlight">\(G \ge J \log(1 + e / \sigma)\)</span>. Of the <span class="math notranslate nohighlight">\(N\)</span> logs of that, <span class="math notranslate nohighlight">\(N_0\)</span>
+go with the events counted from 0, whose ratio
+<span class="math notranslate nohighlight">\(\log(1 + 1 / \sigma) / \log(1 + e / \sigma)\)</span> rises with <span class="math notranslate nohighlight">\(\sigma\)</span>, by
+the same <span class="math notranslate nohighlight">\(\phi\)</span>; the others are at most their value at <span class="math notranslate nohighlight">\(S\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>What the code does.</em> It takes an <span class="math notranslate nohighlight">\(S\)</span> far enough out, and where the near end
+has no value one near enough, for Theorem 7 to give a ceiling below <span class="math notranslate nohighlight">\(P\)</span> at
+the fit. It covers what is between by intervals, closed ones, that begin at 0 where
+the limit there is a number. An interval is halved until its ceiling (Theorem 6) is
+at most <span class="math notranslate nohighlight">\(P\)</span> at the fit plus <span class="math notranslate nohighlight">\(10^{-6}\)</span>, and below <span class="math notranslate nohighlight">\(P\)</span> at the fit
+where it holds a limit. If this ends, no curve is better by more than the greatest
+ceiling says: that is <code class="docutils literal notranslate"><span class="pre">model.maximum_gap</span></code>. It is a proof of existence too, by
+Theorem 5. It need not end: where a limit is as good as the fit, for one, it
+cannot. Then nothing is said.</p>
+<p id="growth-rounding"><em>What is assumed, and not proven:</em> that each computed <span class="math notranslate nohighlight">\(C\)</span>, <span class="math notranslate nohighlight">\(D\)</span> and
+<span class="math notranslate nohighlight">\(D'\)</span> is off by less than 32 units in the last place of the sum of the sizes of
+the terms it is made of. The ceilings are raised by that much. It is the usual
+estimate for sums of logs and exponentials of this length, and no interval
+arithmetic was used. This is assumed for every cover on this page.</p>
+</section>
+<section id="that-there-is-none">
+<h3>That there is none<a class="headerlink" href="#that-there-is-none" title="Link to this heading"></a></h3>
+<p>Where the condition of Theorem 2 or 3 fails, the data are refused by it. Elsewhere
+a refusal rests on this:</p>
+<p><strong>Theorem 8.</strong> <em>Let the limit of</em> <span class="math notranslate nohighlight">\(P\)</span> <em>as</em> <span class="math notranslate nohighlight">\(s \to 0\)</span> <em>be a number</em>
+<span class="math notranslate nohighlight">\(L\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(H &gt; 0\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(C'(H) &lt; D'(0)\)</span>, <em>then</em>
+<span class="math notranslate nohighlight">\(P &lt; L\)</span> <em>on</em> <span class="math notranslate nohighlight">\((0, H]\)</span>. <em>If besides every interval of a cover of the
+shapes from</em> <span class="math notranslate nohighlight">\(H\)</span> <em>on, and the end beyond it, has a ceiling below</em> <span class="math notranslate nohighlight">\(L\)</span>,
+<em>there is no best fit.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(C'\)</span> and <span class="math notranslate nohighlight">\(D'\)</span> rise with <span class="math notranslate nohighlight">\(s\)</span>. So on <span class="math notranslate nohighlight">\((0, H]\)</span>
+<span class="math notranslate nohighlight">\(P' \le C'(H) - D'(0) &lt; 0\)</span>. The rest is Theorem 5. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> <span class="math notranslate nohighlight">\(P'(0) = 0\)</span> is possible: the events’ mean time is just
+that of a constant rate. That is decided in fractions, and then <span class="math notranslate nohighlight">\(P'' &lt; 0\)</span> is
+shown on <span class="math notranslate nohighlight">\((0, h]\)</span>. With <span class="math notranslate nohighlight">\(g = 1 / (1 + s t)\)</span> the second derivative of
+<span class="math notranslate nohighlight">\(\log \int g\)</span> is <span class="math notranslate nohighlight">\(2 E(t^2 g^2) - E(t g)^2\)</span>, <span class="math notranslate nohighlight">\(E\)</span> the mean with the
+weights <span class="math notranslate nohighlight">\(g\)</span>. For times up to 1 and <span class="math notranslate nohighlight">\(s \le h\)</span>, <span class="math notranslate nohighlight">\(g\)</span> is between
+<span class="math notranslate nohighlight">\(1 / (1 + h)\)</span> and 1, so each mean is within a factor of <span class="math notranslate nohighlight">\(1 + h\)</span> of that
+at a constant rate, and</p>
+<div class="math notranslate nohighlight">
+\[P'' \le \sum_i x_i^2
++ \sum_k n_k \left[ 2 (1 + h) M_2^{I_k} - \frac{(M_1^{I_k})^2}{(1 + h)^4}
+\right]
+- N \left[ \frac{2 M_2^{W}}{(1 + h)^3} - (1 + h)^2 (M_1^W)^2 \right] ,\]</div>
+<p><span class="math notranslate nohighlight">\(M_1\)</span> and <span class="math notranslate nohighlight">\(M_2\)</span> the means of <span class="math notranslate nohighlight">\(t\)</span> and <span class="math notranslate nohighlight">\(t^2\)</span> at a constant
+rate.</p>
+</section>
+</section>
+<section id="two-shapes-inflections">
+<h2>Two shapes: InflectionS<a class="headerlink" href="#two-shapes-inflections" title="Link to this heading"></a></h2>
+<p>The rate is <span class="math notranslate nohighlight">\(a b (1 + \psi) e^{-b t} / (1 + \psi e^{-b t})^2\)</span> with
+<span class="math notranslate nohighlight">\(b &gt; 0\)</span> and <span class="math notranslate nohighlight">\(\psi &gt; -1\)</span>. With
+<span class="math notranslate nohighlight">\(y(t) = e^{b t / 2} + \psi e^{-b t / 2}\)</span> it is a multiple of
+<span class="math notranslate nohighlight">\(1 / y^2\)</span>, and <span class="math notranslate nohighlight">\(y'' = \beta y\)</span> with <span class="math notranslate nohighlight">\(\beta = b^2 / 4\)</span>. Times are
+over the last one, and <span class="math notranslate nohighlight">\(s\)</span> is the first instant watched.</p>
+<p><strong>Lemma 4.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(y(u; \beta, \sigma)\)</span> <em>solve</em> <span class="math notranslate nohighlight">\(y'' = \beta y\)</span>,
+<span class="math notranslate nohighlight">\(y(0) = 1\)</span>, <span class="math notranslate nohighlight">\(y'(0) = \sigma\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(S(u; \beta)\)</span> <em>the same with</em>
+<span class="math notranslate nohighlight">\(S(0) = 0\)</span>, <span class="math notranslate nohighlight">\(S'(0) = 1\)</span>. <em>For every</em> <span class="math notranslate nohighlight">\(u &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\log y\)</span>
+<em>is concave in</em> <span class="math notranslate nohighlight">\((\beta, \sigma)\)</span> <em>together, and</em> <span class="math notranslate nohighlight">\(\log S\)</span> <em>in</em>
+<span class="math notranslate nohighlight">\(\beta\)</span>, <em>over</em> <span class="math notranslate nohighlight">\(\beta, \sigma \ge 0\)</span>. <em>And</em>
+<span class="math notranslate nohighlight">\(\int_l^r dt / y^2 = S(r - l) / [y(l) \, y(r)]\)</span>.</p>
+<p><em>Proof.</em> Take a line <span class="math notranslate nohighlight">\((\beta_0 + w \beta_1, \sigma_0 + w \sigma_1)\)</span> through a
+point with <span class="math notranslate nohighlight">\(\beta_0, \sigma_0 \ge 0\)</span>, and
+<span class="math notranslate nohighlight">\(Y(w) = y(u; \beta_0 + w \beta_1, \sigma_0 + w \sigma_1)\)</span>, for complex
+<span class="math notranslate nohighlight">\(w\)</span>. As
+<span class="math notranslate nohighlight">\(y = \cosh(\sqrt\beta u) + \sigma \sinh(\sqrt\beta u) / \sqrt\beta\)</span>,
+<span class="math notranslate nohighlight">\(Y\)</span> is an entire function of order at most <span class="math notranslate nohighlight">\(1/2\)</span>. Let
+<span class="math notranslate nohighlight">\(Y(w) = 0\)</span>. The solution <span class="math notranslate nohighlight">\(v\)</span> on <span class="math notranslate nohighlight">\([0, u]\)</span> then has
+<span class="math notranslate nohighlight">\(v(u) = 0\)</span>. Multiply <span class="math notranslate nohighlight">\(v'' = \beta v\)</span> by the conjugate of <span class="math notranslate nohighlight">\(v\)</span> and
+integrate by parts:</p>
+<div class="math notranslate nohighlight">
+\[\int |v'|^2 + \sigma_0 |v(0)|^2 + \beta_0 \int |v|^2
++ w \left( \sigma_1 |v(0)|^2 + \beta_1 \int |v|^2 \right) = 0 .\]</div>
+<p>The first three terms are real, with a sum above 0. So the bracket is not 0, and it
+is real: <span class="math notranslate nohighlight">\(w\)</span> is real. An entire function of order below 1 is, by Hadamard’s
+theorem, <span class="math notranslate nohighlight">\(Y(0) \prod_k (1 - w / w_k)\)</span>, over its zeros, here all real. Between
+two neighbouring zeros the log of each factor’s size is concave in <span class="math notranslate nohighlight">\(w\)</span>, and
+so is their sum. For <span class="math notranslate nohighlight">\(\beta, \sigma \ge 0\)</span> <span class="math notranslate nohighlight">\(y\)</span> is at least 1, so there
+is no zero on that part of the line. <span class="math notranslate nohighlight">\(S\)</span> is the case <span class="math notranslate nohighlight">\(v(0) = 0\)</span>.</p>
+<p><span class="math notranslate nohighlight">\((S(t - l) / y(t))' = y(l) / y(t)^2\)</span>, as
+<span class="math notranslate nohighlight">\(S'(t - l) y(t) - S(t - l) y'(t)\)</span> has the slope 0 and is <span class="math notranslate nohighlight">\(y(l)\)</span> at
+<span class="math notranslate nohighlight">\(t = l\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 5.</strong> <em>With</em> <span class="math notranslate nohighlight">\(m = \log \psi\)</span>, <span class="math notranslate nohighlight">\(L(t) = \log(e^{b t} + e^m)\)</span> <em>is
+convex in</em> <span class="math notranslate nohighlight">\((b, m)\)</span>, <em>and up to a factor that does not depend on</em> <span class="math notranslate nohighlight">\(t\)</span>
+<em>the rate is</em> <span class="math notranslate nohighlight">\(\exp(b t - 2 L(t))\)</span> <em>and its integral from</em> <span class="math notranslate nohighlight">\(l\)</span> <em>to</em>
+<span class="math notranslate nohighlight">\(r\)</span> <em>is</em>
+<span class="math notranslate nohighlight">\(\exp(b l - L(l) - L(r)) \, (e^{b (r - l)} - 1) / b\)</span>. <em>The log of the last
+factor is convex in</em> <span class="math notranslate nohighlight">\(b\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(L\)</span> is the log of a sum of exponentials of linear functions. The
+last factor is <span class="math notranslate nohighlight">\(\int_0^{r - l} e^{b y} dy\)</span>. The integral is seen by
+differentiating. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 9.</strong> <em>(The limits, a complete list.)</em> <em>Every curve of the model is in one of
+two charts: the early one,</em> <span class="math notranslate nohighlight">\((\beta, \sigma)\)</span> <em>with</em> <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>,
+<span class="math notranslate nohighlight">\(0 \le \sigma\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\sigma &lt; \sqrt\beta \coth(\sqrt\beta s)\)</span>,
+<em>which has all</em> <span class="math notranslate nohighlight">\(\psi \le 1\)</span>; <em>and the late one,</em> <span class="math notranslate nohighlight">\((b, m)\)</span> <em>with</em>
+<span class="math notranslate nohighlight">\(b &gt; 0, m \ge 0\)</span>. <em>A sequence of curves along which no subsequence tends to
+a curve of the model has one along which</em></p>
+<ol class="arabic simple">
+<li><p><span class="math notranslate nohighlight">\(\beta \to 0\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(\sigma\)</span> <em>bounded: the rate tends to</em>
+<span class="math notranslate nohighlight">\(1 / (1 + \sigma (t - s))^2\)</span>, <em>constant for</em> <span class="math notranslate nohighlight">\(\sigma = 0\)</span>;</p></li>
+<li><p><span class="math notranslate nohighlight">\(\sigma \to \sqrt\beta \coth(\sqrt\beta s)\)</span>, <span class="math notranslate nohighlight">\(s &gt; 0\)</span>:
+<span class="math notranslate nohighlight">\(\psi \to -1\)</span>, <em>the rate</em> <span class="math notranslate nohighlight">\(1 / \sinh^2(b t / 2)\)</span>; <em>or, with</em>
+<span class="math notranslate nohighlight">\(\beta \to 0\)</span> <em>too,</em> <span class="math notranslate nohighlight">\(1 / t^2\)</span>;</p></li>
+<li><p><span class="math notranslate nohighlight">\(\sigma \to \infty\)</span>, <span class="math notranslate nohighlight">\(s = 0\)</span>, <span class="math notranslate nohighlight">\(\beta\)</span> <em>bounded: everything at
+the time 0;</em></p></li>
+<li><p><span class="math notranslate nohighlight">\(m \to \infty\)</span>, <span class="math notranslate nohighlight">\(b\)</span> <em>bounded: an exponentially rising rate</em>
+<span class="math notranslate nohighlight">\(e^{b t}\)</span>;</p></li>
+<li><p><span class="math notranslate nohighlight">\(b \to \infty\)</span>.</p></li>
+</ol>
+<p><em>There is a best fit if some curve is more likely than the upper limit of</em> <span class="math notranslate nohighlight">\(P\)</span>
+<em>along each of these.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\psi \le 1\)</span> is <span class="math notranslate nohighlight">\(y'(0) \ge 0\)</span>, at the time 0, and then
+<span class="math notranslate nohighlight">\(y' \ge 0\)</span> at <span class="math notranslate nohighlight">\(s\)</span> too, as <span class="math notranslate nohighlight">\(y'' &gt; 0\)</span> where <span class="math notranslate nohighlight">\(y &gt; 0\)</span>. And
+<span class="math notranslate nohighlight">\(y(0) &gt; 0\)</span>, at the time 0, is
+<span class="math notranslate nohighlight">\(\cosh(\sqrt\beta s) &gt; \sigma \sinh(\sqrt\beta s) / \sqrt\beta\)</span>. With
+<span class="math notranslate nohighlight">\(\psi \ge 1\)</span>, <span class="math notranslate nohighlight">\(m \ge 0\)</span>. In a chart, a sequence with <span class="math notranslate nohighlight">\(b\)</span> bounded
+and the second number bounded has a limit in the closed chart, which is a curve of
+the model or on the edge: 1 or 2, or in the late chart <span class="math notranslate nohighlight">\(b = 0\)</span> with
+<span class="math notranslate nohighlight">\(m\)</span> bounded, a constant rate. The others are 3, 4 and 5. The second statement
+is the argument of Theorem 5. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A late chart with <span class="math notranslate nohighlight">\(b \to 0\)</span> and <span class="math notranslate nohighlight">\(m\)</span> bounded is among 1: a constant rate.</p>
+<p><em>Peaks:</em> the likelihood can have more than one, as for <code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code>; the most is
+not known. By Khovanskii’s theorem the set where both slopes are 0 has a number of
+separate pieces that is bounded in terms of the number of rows. <em>An exact condition on
+the data</em> in plain words is not known. Theorem 9 is one that a computation decides.
+This one is enough:</p>
+<p><strong>Theorem 9a.</strong> <em>Let every system be watched from 0, and the failures have known times,
+two of them different and none 0. Let</em> <span class="math notranslate nohighlight">\(L_1\)</span> <em>be the greatest</em> <span class="math notranslate nohighlight">\(P\)</span> <em>of the
+rates</em> <span class="math notranslate nohighlight">\(1 / (1 + \sigma t)^2\)</span>, <span class="math notranslate nohighlight">\(\sigma \ge 0\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(L_2\)</span> <em>that of
+the rates</em> <span class="math notranslate nohighlight">\(e^{b t}\)</span>, <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. <em>There is a best fit if one of these holds:</em></p>
+<ul>
+<li><p><span class="math notranslate nohighlight">\(L_1 \ge L_2\)</span>, <em>and at a</em> <span class="math notranslate nohighlight">\(\sigma\)</span> <em>that gives</em> <span class="math notranslate nohighlight">\(L_1\)</span>,
+<em>with</em> <span class="math notranslate nohighlight">\(G(t) = t^2 (3 + \sigma t) / [6 (1 + \sigma t)]\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[2 \sum_i G(x_i) &lt; N \, \frac{\sum_j F(e_j) \left[ G(e_j) - e_j^2 / 6 \right]}
+{\sum_j F(e_j)} , \qquad F(t) = \frac{t}{1 + \sigma t} ;\]</div>
+</li>
+<li><p><span class="math notranslate nohighlight">\(L_2 &gt; L_1\)</span>, <em>and at a</em> <span class="math notranslate nohighlight">\(b\)</span> <em>that gives</em> <span class="math notranslate nohighlight">\(L_2\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[2 \sum_i e^{b x_i} &lt; N \, \frac{\sum_j (e^{b e_j} - 1) (e^{b e_j} + 1)}
+{\sum_j (e^{b e_j} - 1)} .\]</div>
+</li>
+</ul>
+<p><em>In words: at the best of the limits, the failures’ mean of</em> <span class="math notranslate nohighlight">\(G(t)\)</span> <em>(of</em>
+<span class="math notranslate nohighlight">\(e^{b t}\)</span> <em>) is below the one that the limit itself expects.</em> (The right sides are
+that, times <span class="math notranslate nohighlight">\(2 N\)</span>.) For one system watched to <span class="math notranslate nohighlight">\(T\)</span> whose best
+limit is a constant rate the first says that the failures’ mean square time is below
+<span class="math notranslate nohighlight">\(T^2 / 3\)</span>: they are bunched about the middle.</p>
+<p><em>Proof.</em> Every failure is in the longest stretch, from 0 to some <span class="math notranslate nohighlight">\(e\)</span>. In the
+proof of Theorem 11, part 1, take that stretch for every one of them: <span class="math notranslate nohighlight">\(G\)</span> is at
+least the integral over it, so the bound holds with <span class="math notranslate nohighlight">\(w_i = e\)</span> and with
+<span class="math notranslate nohighlight">\(d_i(\nu)\)</span> the distance of <span class="math notranslate nohighlight">\(x_i\)</span> from the point <span class="math notranslate nohighlight">\(\nu'\)</span> of
+<span class="math notranslate nohighlight">\([0, e]\)</span> that is nearest to <span class="math notranslate nohighlight">\(\nu\)</span>. That is one point for all, so the sum of
+the <span class="math notranslate nohighlight">\(d_i\)</span> is at least the distance of two different failure times, and
+<span class="math notranslate nohighlight">\(P \to -\infty\)</span> for steep curves. As some event is not counted from 0, so it does
+for <span class="math notranslate nohighlight">\(\sigma \to \infty\)</span> (part 3).
+With <span class="math notranslate nohighlight">\(s = 0\)</span> there is no edge <span class="math notranslate nohighlight">\(\psi = -1\)</span> but at <span class="math notranslate nohighlight">\(\sigma \to
+\infty\)</span>. So the limits are the two kinds of rates named, and it is enough that some curve
+is above the greater of <span class="math notranslate nohighlight">\(L_1\)</span> and <span class="math notranslate nohighlight">\(L_2\)</span>. From the point <span class="math notranslate nohighlight">\(\beta = 0\)</span> with
+that <span class="math notranslate nohighlight">\(\sigma\)</span> go to <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>. There <span class="math notranslate nohighlight">\(\partial C / \partial \beta =
+t^2 / 2\)</span> and <span class="math notranslate nohighlight">\(\partial S / \partial \beta = t^3 / 6\)</span>, so <span class="math notranslate nohighlight">\(\partial \log y /
+\partial \beta = G(t)\)</span> and <span class="math notranslate nohighlight">\(\partial \log S / \partial \beta = t^2 / 6\)</span>. The
+integral up to <span class="math notranslate nohighlight">\(e_j\)</span> is <span class="math notranslate nohighlight">\(S / y = F(e_j)\)</span> at <span class="math notranslate nohighlight">\(\beta = 0\)</span>. So
+<span class="math notranslate nohighlight">\(\partial P / \partial \beta\)</span> is the right side less the left, and above 0. From
+the rate <span class="math notranslate nohighlight">\(e^{b t}\)</span> go to <span class="math notranslate nohighlight">\(q = 1 / \psi &gt; 0\)</span>: a failure has the slope
+<span class="math notranslate nohighlight">\(-2 e^{b x}\)</span>, and the integral up to <span class="math notranslate nohighlight">\(e_j\)</span>, in proportion to
+<span class="math notranslate nohighlight">\(e^{b e_j} - 1\)</span>, has <span class="math notranslate nohighlight">\(-(1 + e^{b e_j})\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 10.</strong> <em>(The ceiling.)</em> <em>On a triangle of either chart</em> <span class="math notranslate nohighlight">\(P\)</span> <em>is at most
+the highest of three numbers, made as follows. The log of the rate at a failure,
+and of its integral over an interval, is a convex function plus a concave one (Lemma
+5, or 4). Its upper plane is the plane through the corners of the first plus the
+tangent plane at the middle of the second; its lower plane, the tangent plane of the
+first plus the plane through the corners of the second. Add up the upper planes of
+the events. Take off</em> <span class="math notranslate nohighlight">\(N\)</span> <em>times the tangent plane at the middle of the log
+of the sum, over the stretches, of the exponentials of the lower planes. The
+numbers are the values of the result at the corners.</em></p>
+<p><em>Proof.</em> A convex function is below the plane through the corners and above its
+tangent plane, a concave one the other way. So the planes are above and below. The
+log of a sum of exponentials of planes is convex, and so above its tangent plane.
+A plane is highest at a corner. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 11.</strong> <em>(Beyond the charts’ covered parts.)</em></p>
+<ol class="arabic">
+<li><p><em>Steep curves.</em> <em>Let the event</em> <span class="math notranslate nohighlight">\(i\)</span> <em>be at</em> <span class="math notranslate nohighlight">\(x_i\)</span>, <em>or from</em>
+<span class="math notranslate nohighlight">\(l_i\)</span> <em>to</em> <span class="math notranslate nohighlight">\(r_i\)</span>, <em>in its own system’s stretch, of the width</em>
+<span class="math notranslate nohighlight">\(w_i\)</span>. <em>For a time</em> <span class="math notranslate nohighlight">\(\nu\)</span> <em>let</em> <span class="math notranslate nohighlight">\(d_i(\nu)\)</span> <em>be its distance
+from the point of that stretch that is nearest to</em> <span class="math notranslate nohighlight">\(\nu\)</span>. <em>With</em>
+<span class="math notranslate nohighlight">\(c_i(b) = \max\{4, 1 / (1 - e^{-b l_i})\} / (1 - e^{-b w_i / 2})\)</span>
+<em>(</em> <span class="math notranslate nohighlight">\(l_i = x_i\)</span> <em>for a failure), every curve with this</em> <span class="math notranslate nohighlight">\(b\)</span> <em>has</em></p>
+<div class="math notranslate nohighlight">
+\[P \le \sup_\nu \left[ \sum_{\text{timed}} \left( \log b + \log c_i
+- b d_i(\nu) \right) + \sum_{\text{counted}} n_i \min \left( 0,
+\log c_i - b d_i(\nu) \right) \right] ,\]</div>
+<p><em>and the right side does not rise with</em> <span class="math notranslate nohighlight">\(b\)</span> <em>from</em> <span class="math notranslate nohighlight">\(B\)</span> <em>on, if</em>
+<span class="math notranslate nohighlight">\(B \inf_\nu \sum_{\text{timed}} d_i(\nu)\)</span> <em>is at least the number of
+timed failures.</em></p>
+</li>
+<li><p><em>Late curves.</em> <em>If</em> <span class="math notranslate nohighlight">\(m \ge b + M\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(P\)</span> <em>is at most that of
+the rate</em> <span class="math notranslate nohighlight">\(e^{b t}\)</span> <em>plus</em> <span class="math notranslate nohighlight">\(2 N \log(1 + e^{-M})\)</span>.</p></li>
+<li><p><em>Early curves.</em> <em>Let</em> <span class="math notranslate nohighlight">\(J \ge 1\)</span> <em>systems be watched from</em> <span class="math notranslate nohighlight">\(s = 0\)</span>,
+<em>the shortest up to</em> <span class="math notranslate nohighlight">\(e\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(N'\)</span> <em>events not be counted from 0.
+For</em> <span class="math notranslate nohighlight">\(\sigma \ge \Sigma\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\beta \le \beta_1\)</span></p>
+<div class="math notranslate nohighlight">
+\[P \le - 2 \sum_i \log x_i + \sum_{l_k &gt; 0} n_k \log \left( \frac{1}{l_k}
+- \frac{1}{r_k} \right) + N \log \left( 1 + \frac{\sqrt{\beta_1}
+\coth(\sqrt{\beta_1} e)}{\Sigma} \right) - N \log J - N' \log \Sigma .\]</div>
+</li>
+</ol>
+<p><em>Proof.</em> (1) Let <span class="math notranslate nohighlight">\(\psi &gt; 0\)</span> and <span class="math notranslate nohighlight">\(\nu = \log(\psi) / b\)</span>. The rate is a
+multiple of <span class="math notranslate nohighlight">\(4 / (e^{z / 2} + e^{-z / 2})^2\)</span>, <span class="math notranslate nohighlight">\(z = b (t - \nu)\)</span>, which
+is between <span class="math notranslate nohighlight">\(e^{-|z|}\)</span> and <span class="math notranslate nohighlight">\(4 e^{-|z|}\)</span>. Let <span class="math notranslate nohighlight">\(\nu'\)</span> be the point of
+the event’s stretch nearest to <span class="math notranslate nohighlight">\(\nu\)</span>. For <span class="math notranslate nohighlight">\(t\)</span> in the stretch
+<span class="math notranslate nohighlight">\(|t - \nu| = |t - \nu'| + |\nu' - \nu|\)</span>. The stretch has at least
+<span class="math notranslate nohighlight">\(w_i / 2\)</span> on one side of <span class="math notranslate nohighlight">\(\nu'\)</span>, so the integral over it is at least
+<span class="math notranslate nohighlight">\(e^{-b |\nu' - \nu|} (1 - e^{-b w_i / 2}) / b\)</span>. Divide: a failure adds at most
+<span class="math notranslate nohighlight">\(\log b + \log c_i - b d_i\)</span>. A counted event has a share of at most 1, and,
+where <span class="math notranslate nohighlight">\(d_i &gt; 0\)</span>, of at most the integral of the same bound beyond
+<span class="math notranslate nohighlight">\(d_i\)</span>. As <span class="math notranslate nohighlight">\(G\)</span> is at least the integral over the event’s own stretch,
+the sum is a bound of <span class="math notranslate nohighlight">\(P\)</span>.</p>
+<p>Let <span class="math notranslate nohighlight">\(-1 &lt; \psi \le 0\)</span> and <span class="math notranslate nohighlight">\(q = -\psi\)</span>. With <span class="math notranslate nohighlight">\(y = e^{b t / 2} -
+q e^{-b t / 2}\)</span> and a stretch from <span class="math notranslate nohighlight">\(l\)</span> to <span class="math notranslate nohighlight">\(r = l + w\)</span>, the rate at
+<span class="math notranslate nohighlight">\(x\)</span> over the integral is
+<span class="math notranslate nohighlight">\(y(l) y(r) b / [2 y(x)^2 \sinh(b w / 2)]\)</span>. As
+<span class="math notranslate nohighlight">\(1 - q e^{-b t}\)</span> rises with <span class="math notranslate nohighlight">\(t\)</span>,
+<span class="math notranslate nohighlight">\(y(l) / y(x) \le e^{-b (x - l) / 2}\)</span> and
+<span class="math notranslate nohighlight">\(y(r) / y(x) \le e^{b (r - x) / 2} / (1 - e^{-b x})\)</span>. The product is at most
+<span class="math notranslate nohighlight">\(b e^{-b (x - l)} / [(1 - e^{-b w}) (1 - e^{-b x})]\)</span>, which is the bound with
+<span class="math notranslate nohighlight">\(\nu = l\)</span>; the nearest point of the stretch to <span class="math notranslate nohighlight">\(\nu = 0\)</span> is <span class="math notranslate nohighlight">\(l\)</span>.
+For a counted event, integrate from <span class="math notranslate nohighlight">\(l_i\)</span> on.</p>
+<p>The <span class="math notranslate nohighlight">\(c_i\)</span> fall as <span class="math notranslate nohighlight">\(b\)</span> grows. The rest has, for each <span class="math notranslate nohighlight">\(\nu\)</span>, the
+slope (number timed) <span class="math notranslate nohighlight">\(/ b - \sum d_i(\nu)\)</span> in <span class="math notranslate nohighlight">\(b\)</span>, or less.</p>
+<p>(2) The rate is <span class="math notranslate nohighlight">\(e^{b t - 2 m} (1 + e^{b t - m})^{-2}\)</span>, and
+<span class="math notranslate nohighlight">\(e^{b t - m} \le e^{-M}\)</span> for <span class="math notranslate nohighlight">\(t \le 1\)</span>. So it is between
+<span class="math notranslate nohighlight">\((1 + e^{-M})^{-2}\)</span> and 1 times <span class="math notranslate nohighlight">\(e^{b t - 2 m}\)</span>. The first is used in
+<span class="math notranslate nohighlight">\(G\)</span> and the second at the events.</p>
+<p>(3) With <span class="math notranslate nohighlight">\(y = C + \sigma S \ge \sigma S\)</span> and <span class="math notranslate nohighlight">\(S(t) \ge t\)</span>, a failure adds
+at most <span class="math notranslate nohighlight">\(- 2 \log(\sigma x_i)\)</span>. An interval from <span class="math notranslate nohighlight">\(l_k &gt; 0\)</span> has
+<span class="math notranslate nohighlight">\(\int y^{-2} \le \sigma^{-2} \int S^{-2} \le \sigma^{-2} (1 / l_k - 1 /
+r_k)\)</span>. One from 0 has <span class="math notranslate nohighlight">\(S / y \le 1 / \sigma\)</span>. And
+<span class="math notranslate nohighlight">\(G \ge J S(e) / y(e) = J / (\sigma + \sqrt\beta \coth(\sqrt\beta e))\)</span>, where
+the last term rises with <span class="math notranslate nohighlight">\(\beta\)</span>. The powers of <span class="math notranslate nohighlight">\(\sigma\)</span> are
+<span class="math notranslate nohighlight">\(-2\)</span> for <span class="math notranslate nohighlight">\(N'\)</span> events and <span class="math notranslate nohighlight">\(-1\)</span> for the rest, and <span class="math notranslate nohighlight">\(+N\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The rate <span class="math notranslate nohighlight">\(e^{b t}\)</span> is that of a <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code>, and is covered by Theorems 6 and
+7. So the two charts are left with bounded parts, which triangles cover as the
+intervals did above. An event that is a failure at the only time at which all can
+have happened, and others like it, make the bound in part 1 useless; then the code
+says nothing. With <span class="math notranslate nohighlight">\(s &gt; 0\)</span> the same cover includes the edge
+<span class="math notranslate nohighlight">\(\psi = -1\)</span>, which has no curve of the model: a ceiling there is below the
+fit, or nothing is said.</p>
+<p><strong>Theorem 12.</strong> <em>(No best fit.)</em> <em>Let</em> <span class="math notranslate nohighlight">\(L\)</span> <em>be the greatest value of</em> <span class="math notranslate nohighlight">\(P\)</span>
+<em>at</em> <span class="math notranslate nohighlight">\(\beta = 0\)</span> <em>and for the exponentially rising rates. Let every curve be in
+one of finitely many regions, and for each region one of these be shown:</em> <span class="math notranslate nohighlight">\(P &lt;
+L\)</span> <em>all over it; or</em> <span class="math notranslate nohighlight">\(\partial P / \partial \beta &lt; 0\)</span> <em>all over it; or, with</em>
+<span class="math notranslate nohighlight">\(q = 1 / \psi\)</span>, <span class="math notranslate nohighlight">\(\partial P / \partial q &lt; 0\)</span> <em>all over it, at a fixed</em>
+<span class="math notranslate nohighlight">\(b\)</span>. <em>Then there is no best fit.</em></p>
+<p><em>Proof.</em> A curve of the first kind is not the best, as <span class="math notranslate nohighlight">\(P\)</span> comes as near to
+<span class="math notranslate nohighlight">\(L\)</span> as one likes. The curves of the model are an open set in <span class="math notranslate nohighlight">\((\beta,
+\sigma)\)</span>, and in <span class="math notranslate nohighlight">\((b, q)\)</span>. So near one of the second or third kind there is a
+curve with a little less <span class="math notranslate nohighlight">\(\beta\)</span>, or <span class="math notranslate nohighlight">\(q\)</span>, and a higher <span class="math notranslate nohighlight">\(P\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The bounds are those of each part at two corners. For <span class="math notranslate nohighlight">\(\beta\)</span>:
+<span class="math notranslate nohighlight">\(\partial \log y / \partial \beta\)</span> falls with <span class="math notranslate nohighlight">\(\beta\)</span>, by Lemma 4. It
+falls with <span class="math notranslate nohighlight">\(\sigma\)</span> too: with <span class="math notranslate nohighlight">\(y = C + \sigma S\)</span>,
+<span class="math notranslate nohighlight">\(\partial_\beta \partial_\sigma \log y = \partial_\beta (S / y) = - (S / y)^2 \,
+\partial_\beta (C / S)\)</span>, and <span class="math notranslate nohighlight">\(C / S = \sqrt\beta \coth(\sqrt\beta u)\)</span>
+rises with <span class="math notranslate nohighlight">\(\beta\)</span>. The slope of
+<span class="math notranslate nohighlight">\(\log S\)</span> falls with <span class="math notranslate nohighlight">\(\beta\)</span>. For <span class="math notranslate nohighlight">\(q\)</span>: a failure has
+<span class="math notranslate nohighlight">\(-2 e^{b x} / (1 + q e^{b x})\)</span>, an integral
+<span class="math notranslate nohighlight">\(- \sum e^{b t} / (1 + q e^{b t})\)</span> over its two ends, and
+<span class="math notranslate nohighlight">\(e^{b t} / (1 + q e^{b t})\)</span> rises with <span class="math notranslate nohighlight">\(b\)</span> and falls with <span class="math notranslate nohighlight">\(q\)</span>.</p>
+</section>
+<section id="a-change-at-a-time-changepoint">
+<h2>A change at a time: ChangePoint<a class="headerlink" href="#a-change-at-a-time-changepoint" title="Link to this heading"></a></h2>
+<p>One system is watched from <span class="math notranslate nohighlight">\(s\)</span> to <span class="math notranslate nohighlight">\(T\)</span>, and its failures have known
+times. Up to <span class="math notranslate nohighlight">\(\tau\)</span> the model is <code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code> or <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code>, and after it
+the clock runs at another pace. The rate is a multiple of <span class="math notranslate nohighlight">\(e^{-b t}\)</span> before
+and falls by <span class="math notranslate nohighlight">\(c = b \cdot\)</span> ratio in every unit of time after. There are
+<span class="math notranslate nohighlight">\(n_1 \ge 1\)</span> failures up to <span class="math notranslate nohighlight">\(\tau\)</span> and <span class="math notranslate nohighlight">\(n_2 \ge 1\)</span> after it,
+<span class="math notranslate nohighlight">\(n\)</span> in all. With <span class="math notranslate nohighlight">\(v = b (\tau - s) + c (T - \tau)\)</span>,
+<span class="math notranslate nohighlight">\(A_1 = \sum (\min(x_i, \tau) - s)\)</span> and <span class="math notranslate nohighlight">\(A_2 = \sum_{x_i &gt; \tau} (x_i -
+\tau)\)</span>, the log-likelihood at the best scale is, but for <span class="math notranslate nohighlight">\(n \log n - n\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[P = n_1 \log b + n_2 \log c - b A_1 - c A_2 - n \log(1 - e^{-v}) .\]</div>
+<p><strong>Theorem 13.</strong> <em>For fixed</em> <span class="math notranslate nohighlight">\(b, c &gt; 0\)</span>, <em>P is convex in</em> <span class="math notranslate nohighlight">\(\tau\)</span> <em>between
+two failures. So over all changes in a stretch between two failures, it is no higher
+than at the greater of its two ends: just after the first failure (at it, as a
+failure at</em> <span class="math notranslate nohighlight">\(\tau\)</span> <em>counts before the change) and, as a limit, just before the
+second.</em></p>
+<p><em>Proof.</em> There <span class="math notranslate nohighlight">\(n_1\)</span> and <span class="math notranslate nohighlight">\(n_2\)</span> stay as they are, and <span class="math notranslate nohighlight">\(A_1\)</span>,
+<span class="math notranslate nohighlight">\(A_2\)</span> and <span class="math notranslate nohighlight">\(v\)</span> are linear in <span class="math notranslate nohighlight">\(\tau\)</span>. <span class="math notranslate nohighlight">\(-\log(1 - e^{-v})\)</span> has
+the second derivative <span class="math notranslate nohighlight">\(e^{-v} / (1 - e^{-v})^2 &gt; 0\)</span>. For a rate that rises
+<span class="math notranslate nohighlight">\(-\log(e^v - 1) = -v - \log(1 - e^{-v})\)</span> is in its place, and for a constant one
+<span class="math notranslate nohighlight">\(-\log v\)</span>: both are convex. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>SurPyval takes the last number below the failure for “just before”. In exact
+numbers the best is then approached and not reached, if it is at such an end.</p>
+<p><strong>Theorem 14.</strong> <em>Put</em> <span class="math notranslate nohighlight">\(b (\tau - s) = v p\)</span>, <span class="math notranslate nohighlight">\(c (T - \tau) = v (1 - p)\)</span>,
+<span class="math notranslate nohighlight">\(a_1 = A_1 / (\tau - s)\)</span>, <span class="math notranslate nohighlight">\(a_2 = A_2 / (T - \tau)\)</span>. <em>At a given</em>
+<span class="math notranslate nohighlight">\(\tau\)</span> <em>the highest</em> <span class="math notranslate nohighlight">\(P\)</span> <em>over</em> <span class="math notranslate nohighlight">\(p\)</span> <em>is, but for a constant,</em>
+<span class="math notranslate nohighlight">\(h(v) + n w(v)\)</span> <em>with</em></p>
+<div class="math notranslate nohighlight">
+\[h(v) = \max_{0 &lt; p &lt; 1} \left[ n_1 \log p + n_2 \log(1 - p)
+- v (p a_1 + (1 - p) a_2) \right] , \qquad
+w(v) = - \log \frac{1 - e^{-v}}{v} ,\]</div>
+<p><span class="math notranslate nohighlight">\(h\)</span> <em>convex and</em> <span class="math notranslate nohighlight">\(w\)</span> <em>concave in</em> <span class="math notranslate nohighlight">\(v \ge 0\)</span>. <em>From</em>
+<span class="math notranslate nohighlight">\(V = n / \min(a_1, a_2)\)</span> <em>on it falls.</em></p>
+<p><em>Proof.</em> The terms <span class="math notranslate nohighlight">\(n \log v\)</span> from the first two logs and from <span class="math notranslate nohighlight">\(w\)</span>
+cancel as written. <span class="math notranslate nohighlight">\(h\)</span> is the highest of functions that are linear in
+<span class="math notranslate nohighlight">\(v\)</span>; the maximum is reached, as both counts are at least 1, at one
+<span class="math notranslate nohighlight">\(p\)</span>, as the bracket is strictly concave. <span class="math notranslate nohighlight">\((1 - e^{-v}) / v = \int_0^1
+e^{-v y} dy\)</span> is log-convex, by Lemma 1. The slope of <span class="math notranslate nohighlight">\(h\)</span> is
+<span class="math notranslate nohighlight">\(-(p a_1 + (1 - p) a_2) \le - \min(a_1, a_2)\)</span>, and that of <span class="math notranslate nohighlight">\(w\)</span> is
+<span class="math notranslate nohighlight">\(1 / v - 1 / (e^v - 1) &lt; 1 / v\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 15.</strong> <em>At a given</em> <span class="math notranslate nohighlight">\(\tau\)</span>, <em>and over all</em> <span class="math notranslate nohighlight">\(\tau\)</span> <em>between the
+failures that are allowed (its limits just before a failure included):</em></p>
+<ul class="simple">
+<li><p><em>CoxLewis has a best fit at a given</em> <span class="math notranslate nohighlight">\(\tau\)</span> <em>if and only if some failure is
+before</em> <span class="math notranslate nohighlight">\(\tau\)</span> <em>itself. (One at</em> <span class="math notranslate nohighlight">\(\tau\)</span> <em>counts before the change, and
+if all early ones are there the likelihood has no upper bound.) Over many times it
+has one if this holds at each, and if at each limit just before a failure some
+failure is later than that one.</em></p></li>
+<li><p><em>GoelOkumoto, if at each limit just before a failure some failure is later than that
+one: if and only if some</em> <span class="math notranslate nohighlight">\(P\)</span> <em>with</em> <span class="math notranslate nohighlight">\(v &gt; 0\)</span> <em>is at least as high as the
+greatest</em> <span class="math notranslate nohighlight">\(P\)</span> <em>at</em> <span class="math notranslate nohighlight">\(v = 0\)</span>, <em>that of a constant rate that changes. (At a
+given</em> <span class="math notranslate nohighlight">\(\tau\)</span> <em>nothing is asked. Without it</em> <span class="math notranslate nohighlight">\(P\)</span> <em>has no upper bound at
+that limit: it rises as</em> <span class="math notranslate nohighlight">\(n_2 \log v\)</span>.*) It is enough that at the best such change*
+<span class="math notranslate nohighlight">\(n_1^2 u_1 + n_2^2 u_2 &lt; (n_1^2 + n_2^2) / 2\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(u_1\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(u_2\)</span> <em>how far on average the failures are through their part of the time
+watched, from 0 to 1.</em></p></li>
+</ul>
+<p><em>Proof.</em> By Theorems 13 and 14 there are finitely many continuous functions of
+<span class="math notranslate nohighlight">\(v\)</span> on <span class="math notranslate nohighlight">\([0, V]\)</span>, each with a highest point, if <span class="math notranslate nohighlight">\(a_1\)</span> and
+<span class="math notranslate nohighlight">\(a_2\)</span> are above 0. With <span class="math notranslate nohighlight">\(u_1\)</span> and <span class="math notranslate nohighlight">\(u_2\)</span> as in the statement,
+<span class="math notranslate nohighlight">\(a_1 = n_1 u_1 + n_2\)</span> and <span class="math notranslate nohighlight">\(a_2 = n_2 u_2\)</span>. The first is above 0, and the
+second is, as some failure is after <span class="math notranslate nohighlight">\(\tau\)</span>; at a limit just before a failure, by
+the hypothesis. (If <span class="math notranslate nohighlight">\(a_2 = 0\)</span>, take <span class="math notranslate nohighlight">\(p = n_1 / (v a_1)\)</span> in the bracket of
+<span class="math notranslate nohighlight">\(h\)</span>: <span class="math notranslate nohighlight">\(P\)</span> is <span class="math notranslate nohighlight">\(n_2 \log v\)</span> and a bounded part.) For CoxLewis with a rate that falls
+<span class="math notranslate nohighlight">\(v = 0\)</span> is <span class="math notranslate nohighlight">\(\beta = 0\)</span>, a constant rate with a change, which the model
+has. With one that rises, <span class="math notranslate nohighlight">\(P\)</span> has the same form with <span class="math notranslate nohighlight">\(n - a_1\)</span> and
+<span class="math notranslate nohighlight">\(n - a_2\)</span> in the place of <span class="math notranslate nohighlight">\(a_1\)</span> and <span class="math notranslate nohighlight">\(a_2\)</span>, because
+<span class="math notranslate nohighlight">\(\log(e^v - 1) = v + \log(1 - e^{-v})\)</span>. Now <span class="math notranslate nohighlight">\(n - a_2 = n_1 + n_2 (1 -
+u_2) &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(n - a_1 = n_1 (1 - u_1)\)</span> is above 0 if some early failure is
+before <span class="math notranslate nohighlight">\(\tau\)</span>. If none is, take <span class="math notranslate nohighlight">\(1 - p = n_2 / [v (n - a_2)]\)</span> in the
+bracket of <span class="math notranslate nohighlight">\(h\)</span>: it is <span class="math notranslate nohighlight">\(-n_2 \log v\)</span> and a bounded part, while
+<span class="math notranslate nohighlight">\(n w(v)\)</span> is <span class="math notranslate nohighlight">\(n \log v\)</span> and a part that tends to 0. So <span class="math notranslate nohighlight">\(P\)</span> is
+<span class="math notranslate nohighlight">\(n_1 \log v\)</span> and a bounded part, without an upper bound.</p>
+<p>For GoelOkumoto <span class="math notranslate nohighlight">\(v = 0\)</span> needs <span class="math notranslate nohighlight">\(a = \infty\)</span>, so it is a limit, and the
+argument of Theorem 5 holds. At <span class="math notranslate nohighlight">\(v = 0\)</span> the best <span class="math notranslate nohighlight">\(p\)</span> is <span class="math notranslate nohighlight">\(n_1 / n\)</span>
+and the slope is <span class="math notranslate nohighlight">\(n / 2 - (n_1 a_1 + n_2 a_2) / n\)</span>, which is above 0 exactly
+under the condition. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>An estimated <code class="docutils literal notranslate"><span class="pre">tau</span></code> asks for failures at three different times on each side of the
+change, so the conditions of both then hold.</p>
+<p><em>The ceiling</em> is Theorem 6 with <span class="math notranslate nohighlight">\(h\)</span> for <span class="math notranslate nohighlight">\(C\)</span> and <span class="math notranslate nohighlight">\(-n w\)</span> for
+<span class="math notranslate nohighlight">\(D\)</span>, on intervals of <span class="math notranslate nohighlight">\(v\)</span> from 0 to <span class="math notranslate nohighlight">\(V\)</span>, for each of the times.
+<em>That there is none</em> is Theorem 8. <em>Peaks:</em> a convex function plus a concave one can
+have several, and over <span class="math notranslate nohighlight">\(\tau\)</span> there is one or more for each stretch. The most
+at a given <span class="math notranslate nohighlight">\(\tau\)</span> is not known. <em>Convergence</em> over <span class="math notranslate nohighlight">\(\tau\)</span> is false, as
+<span class="math notranslate nohighlight">\(P\)</span> jumps at each failure; every stretch is searched.</p>
+<p><em>YamadaDelayedS and RayleighDefects.</em> Let <span class="math notranslate nohighlight">\(k\)</span> be 1 for the first and 2 for the
+second, and <span class="math notranslate nohighlight">\(w(v) = v e^{-v^k / k}\)</span>. The rate is a multiple of <span class="math notranslate nohighlight">\(b \, w(b x)\)</span>
+up to <span class="math notranslate nohighlight">\(\tau\)</span>, and of <span class="math notranslate nohighlight">\(c \, w(b \tau + c (x - \tau))\)</span> after it. No failure is at
+the time 0. Put</p>
+<div class="math notranslate nohighlight">
+\[b = \rho \, \frac{1 - p}{\tau} , \qquad c = \rho \, \frac{p}{T - \tau} , \qquad
+r = \frac{\rho^k}{k} , \qquad 0 &lt; p &lt; 1 , \; r &gt; 0 .\]</div>
+<p>The clock then ends at <span class="math notranslate nohighlight">\(\rho\)</span>, and a failure is at <span class="math notranslate nohighlight">\(\rho z_i\)</span>, with
+<span class="math notranslate nohighlight">\(z_i = (1 - p) x_i / \tau\)</span> before the change and <span class="math notranslate nohighlight">\(z_i = 1 - p + p (x_i -
+\tau) / (T - \tau)\)</span> after it. With <span class="math notranslate nohighlight">\(\sigma = (1 - p) s / \tau\)</span> the log-likelihood at
+the best scale is, but for what does not depend on <span class="math notranslate nohighlight">\(p\)</span> and <span class="math notranslate nohighlight">\(r\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[P(r, p) = 2 n_1 \log(1 - p) + n_2 \log p + \sum_{x_i &gt; \tau} \log z_i
+- r \sum_i z_i^k - n \log \int_\sigma^1 z e^{-r z^k} dz .\]</div>
+<p>(The powers of <span class="math notranslate nohighlight">\(\rho\)</span> are 2 for each failure, before the change from <span class="math notranslate nohighlight">\(b^2\)</span>
+and after it from <span class="math notranslate nohighlight">\(c\)</span> and <span class="math notranslate nohighlight">\(v\)</span>, and <span class="math notranslate nohighlight">\(-2 n\)</span> from the integral.) At
+<span class="math notranslate nohighlight">\(r = 0\)</span> it is that of a rate in proportion to time that changes its pace, which
+no parameters have, as the scale would be infinite.</p>
+<p><strong>Theorem 15a.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(n_1, n_2 \ge 1\)</span>, <em>and let some failure be later than every</em>
+<span class="math notranslate nohighlight">\(\tau\)</span> <em>considered. Let</em> <span class="math notranslate nohighlight">\(P\)</span> <em>stand for the whole log-likelihood at the best
+scale, with what depends on</em> <span class="math notranslate nohighlight">\(\tau\)</span> <em>alone:</em> <span class="math notranslate nohighlight">\(\sum_{x_i \le \tau} \log x_i -
+2 n_1 \log \tau - n_2 \log(T - \tau)\)</span>. <em>Over the changes from just after one failure to just before the
+next, both ends counted in, and all</em> <span class="math notranslate nohighlight">\(p\)</span> <em>and</em> <span class="math notranslate nohighlight">\(r \ge 0\)</span>, <span class="math notranslate nohighlight">\(P\)</span> <em>has a
+highest value, and it is reached at one of the two ends.</em></p>
+<p><em>Proof.</em> <em>It is reached.</em> The terms in <span class="math notranslate nohighlight">\(\tau\)</span> alone are finite and continuous over
+the closed stretch. Let <span class="math notranslate nohighlight">\(p\)</span>, <span class="math notranslate nohighlight">\(r\)</span> leave every closed bounded part of
+<span class="math notranslate nohighlight">\(0 &lt; p &lt; 1\)</span>, <span class="math notranslate nohighlight">\(r \ge 0\)</span>. The part <span class="math notranslate nohighlight">\(- r \sum z_i^k - n \log \int\)</span> is at
+most <span class="math notranslate nohighlight">\(C + 2 n \log(1 + r) - r (\sum_i z_i^k - n \sigma^k)\)</span>, as <span class="math notranslate nohighlight">\(1 - \sigma\)</span> is
+at least a number above 0. No <span class="math notranslate nohighlight">\(z_i\)</span> is below <span class="math notranslate nohighlight">\(\sigma\)</span>, and the latest
+failure’s is above it by an amount that is above 0 for all <span class="math notranslate nohighlight">\(p\)</span> from 0 to 1 and all
+<span class="math notranslate nohighlight">\(\tau\)</span> considered: it is linear in <span class="math notranslate nohighlight">\(p\)</span>, <span class="math notranslate nohighlight">\(1 - s / \tau\)</span> at <span class="math notranslate nohighlight">\(p = 0\)</span> and
+<span class="math notranslate nohighlight">\((x - \tau) / (T - \tau)\)</span> at <span class="math notranslate nohighlight">\(p = 1\)</span>. So the part is at most a constant, and tends to
+<span class="math notranslate nohighlight">\(-\infty\)</span> as <span class="math notranslate nohighlight">\(r \to \infty\)</span>. The other terms are at most 0, and tend to
+<span class="math notranslate nohighlight">\(-\infty\)</span> as <span class="math notranslate nohighlight">\(p\)</span> goes to 0 or 1. So <span class="math notranslate nohighlight">\(P \to -\infty\)</span>.</p>
+<p><em>It is reached at an end.</em> Let the highest point be at a <span class="math notranslate nohighlight">\(\tau\)</span> between them. Take
+<span class="math notranslate nohighlight">\(b\)</span>, <span class="math notranslate nohighlight">\(c\)</span> and <span class="math notranslate nohighlight">\(\tau\)</span> for the coordinates, with <span class="math notranslate nohighlight">\(w(v) = v\)</span> if
+<span class="math notranslate nohighlight">\(r = 0\)</span>. (Then the likelihood is the same for all <span class="math notranslate nohighlight">\(b\)</span>, <span class="math notranslate nohighlight">\(c\)</span> with one
+ratio. The point is the highest of those with <span class="math notranslate nohighlight">\(r = 0\)</span> too, and what follows is said
+within these.) If <span class="math notranslate nohighlight">\(b = c\)</span> there is no change, and the value is the same at every
+<span class="math notranslate nohighlight">\(\tau\)</span>, the ends too. Let <span class="math notranslate nohighlight">\(b \ne c\)</span>. Write <span class="math notranslate nohighlight">\(h(v)\)</span> for the slope
+<span class="math notranslate nohighlight">\(1 / v - v^{k - 1}\)</span> of <span class="math notranslate nohighlight">\(\log w\)</span> (<span class="math notranslate nohighlight">\(1 / v\)</span> for <span class="math notranslate nohighlight">\(r = 0\)</span>), which falls,
+<span class="math notranslate nohighlight">\(v_i\)</span> for the failures’ places on the clock, <span class="math notranslate nohighlight">\(V\)</span> for its end, <span class="math notranslate nohighlight">\(M\)</span> for the
+integral of <span class="math notranslate nohighlight">\(w\)</span> from <span class="math notranslate nohighlight">\(b s\)</span> to <span class="math notranslate nohighlight">\(V\)</span>, and <span class="math notranslate nohighlight">\(g = n w(V) / M\)</span>. The slopes
+in <span class="math notranslate nohighlight">\(\tau\)</span> and in <span class="math notranslate nohighlight">\(\log b\)</span> are 0:</p>
+<div class="math notranslate nohighlight">
+\[(b - c) \Big[ \sum_{x_i &gt; \tau} h(v_i) - g \Big] = 0 , \qquad
+\sum_{x_i \le \tau} \left[ 1 + v_i h(v_i) \right] + b \tau \sum_{x_i &gt; \tau} h(v_i)
+= g \, b \tau - \frac{n \, w(b s)}{M} \, b s .\]</div>
+<p>By the first the sum of the late <span class="math notranslate nohighlight">\(h\)</span> is <span class="math notranslate nohighlight">\(g &gt; 0\)</span>. Put into the second, it
+leaves <span class="math notranslate nohighlight">\(\sum_{x_i \le \tau} [1 + v_i h(v_i)] \le 0\)</span>. But some late <span class="math notranslate nohighlight">\(h\)</span> is above 0,
+and the early <span class="math notranslate nohighlight">\(v_i\)</span> are less, so their <span class="math notranslate nohighlight">\(h\)</span> are above 0 as well, and every term
+is above 1. That is a contradiction. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 15b.</strong> <em>(The ceiling.)</em> <em>At a given</em> <span class="math notranslate nohighlight">\(\tau\)</span>:</p>
+<ol class="arabic">
+<li><p><em>for every</em> <span class="math notranslate nohighlight">\(p\)</span> <em>P is concave in</em> <span class="math notranslate nohighlight">\(r\)</span>;</p></li>
+<li><p><em>for every</em> <span class="math notranslate nohighlight">\(r\)</span> <em>it is a concave function of</em> <span class="math notranslate nohighlight">\(p\)</span> <em>less a concave one,</em>
+<span class="math notranslate nohighlight">\(n \log \int_\sigma^1 z e^{-r z^k} dz\)</span>;</p></li>
+<li><p><em>let</em> <span class="math notranslate nohighlight">\(a \le p \le b\)</span>, <span class="math notranslate nohighlight">\(m = (a + b) / 2\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(r_m \ge 0\)</span>. <em>Let the
+slope of P in r at</em> <span class="math notranslate nohighlight">\(r_m\)</span> <em>be from</em> <span class="math notranslate nohighlight">\(g_-\)</span> <em>to</em> <span class="math notranslate nohighlight">\(g_+\)</span> <em>for these</em>
+<span class="math notranslate nohighlight">\(p\)</span>, <em>let it be below 0 for all of them at</em> <span class="math notranslate nohighlight">\(r_h &gt; r_m\)</span>, <em>and above 0 for all
+of them at</em> <span class="math notranslate nohighlight">\(r_l &lt; r_m\)</span>, <em>or</em> <span class="math notranslate nohighlight">\(r_l = 0\)</span>. <em>Then for these</em> <span class="math notranslate nohighlight">\(p\)</span> <em>and
+every</em> <span class="math notranslate nohighlight">\(r \ge 0\)</span> <span class="math notranslate nohighlight">\(P(r, p)\)</span> <em>is at most the higher of the values at a and b
+of the tangent at m of the concave part of</em> <span class="math notranslate nohighlight">\(P(r_m, \cdot)\)</span> <em>plus the other part,
+and</em></p>
+<div class="math notranslate nohighlight">
+\[\max \left\{ 0, \; g_+ (r_h - r_m) , \; - g_- (r_m - r_l) \right\}\]</div>
+<p><em>more.</em></p>
+</li>
+</ol>
+<p><em>There is a best fit if and only if some</em> <span class="math notranslate nohighlight">\(P(r, p)\)</span> <em>with</em> <span class="math notranslate nohighlight">\(r &gt; 0\)</span> <em>is at least
+as high as every</em> <span class="math notranslate nohighlight">\(P(0, p)\)</span>, <em>some failure being after</em> <span class="math notranslate nohighlight">\(\tau\)</span>. <em>It is enough
+that at the best p for r = 0 the failures’ mean of</em> <span class="math notranslate nohighlight">\(z^k\)</span> <em>is below</em>
+<span class="math notranslate nohighlight">\(2 (1 - \sigma^3) / [3 (1 - \sigma^2)]\)</span> <em>(Yamada) or</em> <span class="math notranslate nohighlight">\((1 + \sigma^2) / 2\)</span>
+<em>(Rayleigh), what that limit expects.</em></p>
+<p><em>Proof.</em> (1) A linear function less the log of an integral of exponentials in <span class="math notranslate nohighlight">\(r\)</span>,
+which is convex (Lemma 1).</p>
+<p>(2) <span class="math notranslate nohighlight">\(\log(1 - p)\)</span>, <span class="math notranslate nohighlight">\(\log p\)</span> and the <span class="math notranslate nohighlight">\(\log z_i\)</span> are concave, and so is
+<span class="math notranslate nohighlight">\(- z_i^k\)</span>, as <span class="math notranslate nohighlight">\(z_i\)</span> is linear in <span class="math notranslate nohighlight">\(p\)</span>. The density <span class="math notranslate nohighlight">\(z e^{-r z^k}\)</span> is
+log-concave, so its integral from <span class="math notranslate nohighlight">\(\sigma\)</span> to 1 is log-concave in <span class="math notranslate nohighlight">\(\sigma\)</span> (as in
+the proof of Lemma 3, seen from the other side), which is linear in <span class="math notranslate nohighlight">\(p\)</span>.</p>
+<p>(3) At <span class="math notranslate nohighlight">\(r_m\)</span> the concave part is below its tangent, and minus the log of the integral
+is below its chord. The sum of the two is a line, highest at an end. For a given <span class="math notranslate nohighlight">\(p\)</span>
+the best <span class="math notranslate nohighlight">\(r\)</span> is between <span class="math notranslate nohighlight">\(r_l\)</span> and <span class="math notranslate nohighlight">\(r_h\)</span>, by (1). From <span class="math notranslate nohighlight">\(r_m\)</span> to it
+<span class="math notranslate nohighlight">\(P\)</span> gains at most its slope at <span class="math notranslate nohighlight">\(r_m\)</span> times the way, again by (1).</p>
+<p><em>Existence.</em> By the first part of the proof of Theorem 15a the points as good as a given
+one are closed and bounded, with <span class="math notranslate nohighlight">\(r = 0\)</span> counted in. The rest is the argument of
+Theorem 5. The slope in <span class="math notranslate nohighlight">\(r\)</span> at 0 is <span class="math notranslate nohighlight">\(n\)</span> times the mean of <span class="math notranslate nohighlight">\(z^k\)</span> with the
+weights <span class="math notranslate nohighlight">\(z\)</span> from <span class="math notranslate nohighlight">\(\sigma\)</span> to 1, less <span class="math notranslate nohighlight">\(\sum z_i^k\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The code covers <span class="math notranslate nohighlight">\(p\)</span> from 0 to 1 at both ends of every stretch between failures that
+is allowed. The slopes in <span class="math notranslate nohighlight">\(r\)</span> over a range of <span class="math notranslate nohighlight">\(p\)</span> are bounded by the ends of
+<span class="math notranslate nohighlight">\(\sigma\)</span>, as the mean of <span class="math notranslate nohighlight">\(z^k\)</span> rises with it, and by the least and the greatest of
+<span class="math notranslate nohighlight">\(\sum z_i^k\)</span>, which is linear or quadratic in <span class="math notranslate nohighlight">\(p\)</span>. A range in which <span class="math notranslate nohighlight">\(r = 0\)</span>
+can be the best has to be below the fit. <em>That there is none</em> is said where every range
+is either below the greatest <span class="math notranslate nohighlight">\(P(0, p)\)</span> or has a slope in <span class="math notranslate nohighlight">\(r\)</span> at 0 that is nowhere
+above 0: there each curve is below the limit with its own <span class="math notranslate nohighlight">\(p\)</span>.</p>
+<p>A fit with <code class="docutils literal notranslate"><span class="pre">tau</span></code> given is proven as it is made for GoelOkumoto and CoxLewis. For the
+other two, and wherever <code class="docutils literal notranslate"><span class="pre">tau</span></code> is estimated, <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code> makes the proof.</p>
+<p>For the other models with <code class="docutils literal notranslate"><span class="pre">tau</span></code> estimated nothing is proven here.</p>
+</section>
+<section id="littlewoodverrall">
+<h2>LittlewoodVerrall<a class="headerlink" href="#littlewoodverrall" title="Link to this heading"></a></h2>
+<p>The gaps <span class="math notranslate nohighlight">\(t_1, \dots, t_n\)</span>, <span class="math notranslate nohighlight">\(n \ge 2\)</span>, are followed by the time
+<span class="math notranslate nohighlight">\(t_{n + 1} \ge 0\)</span> since the last failure. The gap <span class="math notranslate nohighlight">\(i\)</span> has the density
+<span class="math notranslate nohighlight">\(\alpha \psi_i^\alpha / (t + \psi_i)^{\alpha + 1}\)</span>, with <span class="math notranslate nohighlight">\(\alpha &gt; 0\)</span>
+and <span class="math notranslate nohighlight">\(\psi_i &gt; 0\)</span> linear in a known <span class="math notranslate nohighlight">\(g_i\)</span> that rises from
+<span class="math notranslate nohighlight">\(g_1 = 0\)</span> to <span class="math notranslate nohighlight">\(g_{n + 1} = 1\)</span>.</p>
+<p><strong>Theorem 16.</strong> <em>If a gap is 0 the likelihood has no upper bound.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(k \ge 1\)</span> of the gaps be 0. Put every <span class="math notranslate nohighlight">\(\psi_i =
+\varepsilon\)</span> and <span class="math notranslate nohighlight">\(\alpha &lt; k / n\)</span>, fixed. As <span class="math notranslate nohighlight">\(\varepsilon \to 0\)</span> a gap
+of 0 has the density <span class="math notranslate nohighlight">\(\alpha / \varepsilon\)</span>. The others, and the time since
+the last failure, have at least a constant times <span class="math notranslate nohighlight">\(\varepsilon^\alpha\)</span>: there
+are at most <span class="math notranslate nohighlight">\(n - k + 1 \le n\)</span> of them. The product is at least a constant times
+<span class="math notranslate nohighlight">\(\varepsilon^{n \alpha - k} \to \infty\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Now let every gap be above 0. Over <span class="math notranslate nohighlight">\(\alpha\)</span> the log-likelihood is highest at
+<span class="math notranslate nohighlight">\(n / \sum_{i \le n + 1} \log(1 + t_i / \psi_i)\)</span>. Let <span class="math notranslate nohighlight">\(c\)</span> be the mean gap,
+measure times in it, and let <span class="math notranslate nohighlight">\(x_0 : x_1 : x_2 = \psi_1 : \psi_{n + 1} : c\)</span>
+with <span class="math notranslate nohighlight">\(x_0 + x_1 + x_2 = 1\)</span>. With <span class="math notranslate nohighlight">\(m_i = x_0 (1 - g_i) + x_1 g_i\)</span> what is
+left is, but for a constant,</p>
+<div class="math notranslate nohighlight">
+\[P(x) = - \sum_{i \le n} \log(m_i + x_2 t_i) - n \log A(x) , \qquad
+A(x) = \sum_{i \le n + 1} \int_0^{t_i} \frac{du}{m_i + x_2 u} .\]</div>
+<p><strong>Theorem 17.</strong> <em>The models are the points of the triangle with</em> <span class="math notranslate nohighlight">\(x_0\)</span>,
+<span class="math notranslate nohighlight">\(x_1\)</span>, <span class="math notranslate nohighlight">\(x_2\)</span> <em>above 0. At its edges:</em></p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(x_2 = 0\)</span>: <em>the limit as</em> <span class="math notranslate nohighlight">\(\alpha \to \infty\)</span>, <em>exponential gaps with
+means in proportion to</em> <span class="math notranslate nohighlight">\(m_i\)</span>; <span class="math notranslate nohighlight">\(P\)</span> <em>is continuous there where</em>
+<span class="math notranslate nohighlight">\(x_0, x_1 &gt; 0\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(x_0 = 0\)</span> <em>(with both corners)</em>: <span class="math notranslate nohighlight">\(P \to -\infty\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(x_1 = 0\)</span>, <span class="math notranslate nohighlight">\(x_0 &gt; 0\)</span>: <span class="math notranslate nohighlight">\(P \to -\infty\)</span> <em>if</em> <span class="math notranslate nohighlight">\(t_{n + 1} &gt; 0\)</span>.
+<em>If it is 0,</em> <span class="math notranslate nohighlight">\(P\)</span> <em>is continuous there: the limit of a</em> <span class="math notranslate nohighlight">\(\psi\)</span> <em>that
+falls to 0 at the next gap.</em></p></li>
+</ul>
+<p><em>So there is a best fit if and only if some model is at least as likely as every
+point of the first side and, where no time has passed since the last failure, of
+the last.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(A\)</span> is infinite exactly where some <span class="math notranslate nohighlight">\(m_i = 0\)</span> with
+<span class="math notranslate nohighlight">\(t_i &gt; 0\)</span>. That is <span class="math notranslate nohighlight">\(m_1\)</span> for <span class="math notranslate nohighlight">\(x_0 = 0\)</span> and <span class="math notranslate nohighlight">\(m_{n + 1}\)</span> for
+<span class="math notranslate nohighlight">\(x_1 = 0\)</span>. Elsewhere all is continuous. As <span class="math notranslate nohighlight">\(x\)</span> comes to a point with
+<span class="math notranslate nohighlight">\(x_0 = 0\)</span>, <span class="math notranslate nohighlight">\(A \to \infty\)</span>, and the first sum stays bounded above unless
+some <span class="math notranslate nohighlight">\(m_i + x_2 t_i \to 0\)</span>. For <span class="math notranslate nohighlight">\(i &gt; 1\)</span> that would need
+<span class="math notranslate nohighlight">\(x_1, x_2 \to 0\)</span> too, but the three have the sum 1. For <span class="math notranslate nohighlight">\(i = 1\)</span> it is
+the corner <span class="math notranslate nohighlight">\(x_1 = 1\)</span>. There let <span class="math notranslate nohighlight">\(r = x_0 + x_2 t_1\)</span>. As
+<span class="math notranslate nohighlight">\(A \ge t_1 / r\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[P \le (n - 1) \log r - n \log t_1 - \sum_{1 &lt; i \le n} \log(x_1 g_i)
+\to -\infty .\]</div>
+<p>For <span class="math notranslate nohighlight">\(x_1 = 0\)</span>, with <span class="math notranslate nohighlight">\(x_0 &gt; 0\)</span>, the first sum is bounded:
+<span class="math notranslate nohighlight">\(m_i \ge x_0 (1 - g_i) &gt; 0\)</span> for <span class="math notranslate nohighlight">\(i \le n\)</span>. The triangle is closed and
+bounded, and the last statement is the argument of Theorem 5.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 18.</strong> <em>(The ceiling.)</em> <em>Both</em> <span class="math notranslate nohighlight">\(-\log(m_i + x_2 t_i)\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(\log A\)</span> <em>are convex in</em> <span class="math notranslate nohighlight">\(x\)</span>. <em>So on a triangle</em> <span class="math notranslate nohighlight">\(P\)</span> <em>is at most
+the highest, over its corners, of the first sum’s value there less</em> <span class="math notranslate nohighlight">\(n\)</span>
+<em>times the tangent plane of</em> <span class="math notranslate nohighlight">\(\log A\)</span> <em>at the middle.</em></p>
+<p><em>Proof.</em> Minus the log of a linear function is convex, so <span class="math notranslate nohighlight">\(1 / (m_i + x_2 u)\)</span>
+is log-convex, and by the Cauchy-Schwarz step of Lemma 2 so is the sum of its
+integrals. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The corner <span class="math notranslate nohighlight">\(x_1 = 1\)</span> is cut off by the bound in the proof of Theorem 17. The
+rest is covered by triangles, each halved until its ceiling is at most <span class="math notranslate nohighlight">\(P\)</span> at
+the fit plus <span class="math notranslate nohighlight">\(10^{-6}\)</span>, and below it where the triangle meets an edge that is a
+limit.</p>
+<p><strong>Theorem 19.</strong> <em>(No best fit.)</em> <em>From a point of the side</em> <span class="math notranslate nohighlight">\(x_2 = 0\)</span> <em>with the</em>
+<span class="math notranslate nohighlight">\(m_i\)</span> <em>go along the line to the corner</em> <span class="math notranslate nohighlight">\(x_2 = 1\)</span>. <em>The</em> <span class="math notranslate nohighlight">\(m_i\)</span>
+<em>stay as they are, to a scale. With</em> <span class="math notranslate nohighlight">\(h = x_2 / (x_0 + x_1)\)</span> <em>the slope of</em>
+<span class="math notranslate nohighlight">\(P\)</span> <em>is, all the way from 0 to</em> <span class="math notranslate nohighlight">\(h\)</span>, <em>at most</em></p>
+<div class="math notranslate nohighlight">
+\[- \sum_{i \le n} \frac{t_i}{m_i + h t_i}
++ n \, \frac{\sum_{i \le n + 1} t_i^2 / (2 m_i^2)}
+{\sum_{i \le n + 1} t_i / m_i} .\]</div>
+<p><em>Where this is below 0,</em> <span class="math notranslate nohighlight">\(P\)</span> <em>there is below its value on the side. If the
+rest of the triangle has ceilings below the highest value on the side, there is no
+best fit.</em></p>
+<p><em>If no time has passed since the last failure, go in the same way from a point of the
+side</em> <span class="math notranslate nohighlight">\(x_1 = 0\)</span> <em>to the corner</em> <span class="math notranslate nohighlight">\(x_1 = 1\)</span>. <em>With</em> <span class="math notranslate nohighlight">\(w = x_2 / (x_0 +
+x_2)\)</span>, <span class="math notranslate nohighlight">\(\mu_i = (1 - w) (1 - g_i)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(h = x_1 / (x_0 + x_2)\)</span> <em>the slope
+is at most</em></p>
+<div class="math notranslate nohighlight">
+\[- \sum_{i \le n} \frac{g_i}{\mu_i + w t_i + h g_i}
++ n \, \frac{\sum_{i \le n} g_i t_i / [\mu_i (\mu_i + w t_i)]}
+{\sum_{i \le n} \log(1 + w t_i / \mu_i) / w} ,\]</div>
+<p><em>and the same holds, the highest value on the two sides in the place of that on the
+first.</em></p>
+<p><em>Proof.</em> Both slopes are of a convex function: of the first sum of <span class="math notranslate nohighlight">\(P\)</span>, whose slope
+rises, so that up to <span class="math notranslate nohighlight">\(h\)</span> it is at most that at <span class="math notranslate nohighlight">\(h\)</span>; and of <span class="math notranslate nohighlight">\(\log A\)</span>,
+which is convex by Theorem 18, so that <span class="math notranslate nohighlight">\(-A' / A\)</span> is greatest at 0. There, on the
+first line, <span class="math notranslate nohighlight">\(A = \sum t_i / m_i\)</span> and <span class="math notranslate nohighlight">\(-A' = \sum_i \int_0^{t_i} u \, du /
+m_i^2\)</span>. On the second <span class="math notranslate nohighlight">\(A = \sum_i \int_0^{t_i} du / (\mu_i + w u)\)</span> and
+<span class="math notranslate nohighlight">\(-A' = \sum_i \int_0^{t_i} g_i \, du / (\mu_i + w u)^2\)</span>, and <span class="math notranslate nohighlight">\(\mu_i &gt; 0\)</span> for
+<span class="math notranslate nohighlight">\(i \le n\)</span>. A point with a slope below 0 all the way from the side is below the
+value there. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>On a triangle the code takes each term at the least or the greatest of the
+<span class="math notranslate nohighlight">\(m_i\)</span>, or of the <span class="math notranslate nohighlight">\(\mu_i\)</span> and <span class="math notranslate nohighlight">\(w\)</span>, that the triangle has.</p>
+<p><strong>Theorem 19a.</strong> <em>(Enough for a best fit.)</em> <em>Let time have passed since the last failure. Let</em>
+<span class="math notranslate nohighlight">\(m_i\)</span> <em>be the means, linear in</em> <span class="math notranslate nohighlight">\(g_i\)</span>, <em>of the most likely exponential gaps,
+so that</em> <span class="math notranslate nohighlight">\(\sum_{i \le n + 1} t_i / m_i = n\)</span>. <em>There is a best fit if</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{i \le n + 1} (t_i / m_i)^2 &gt; 2 \sum_{i \le n} t_i / m_i ,\]</div>
+<p><em>that is, if the gaps are more scattered about a steadily changing mean than exponential
+ones would be.</em> If no time has passed it is enough too, where the best point of the side
+<span class="math notranslate nohighlight">\(x_2 = 0\)</span> is above every point of the side <span class="math notranslate nohighlight">\(x_1 = 0\)</span>.</p>
+<p><em>Proof.</em> On the side <span class="math notranslate nohighlight">\(x_2 = 0\)</span> <span class="math notranslate nohighlight">\(P\)</span> tends to <span class="math notranslate nohighlight">\(-\infty\)</span> at both ends, so
+it has a highest point there, which is these means but for their scale. The slope of
+<span class="math notranslate nohighlight">\(P\)</span> in <span class="math notranslate nohighlight">\(h\)</span> there is the expression of Theorem 19 at <span class="math notranslate nohighlight">\(h = 0\)</span>, exactly:
+<span class="math notranslate nohighlight">\(- \sum_{i \le n} t_i / m_i + n \sum_{i \le n + 1} t_i^2 / (2 m_i^2) / n\)</span>, above 0. So
+some model is above the greatest limit, and Theorem 17 gives the rest.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>At <span class="math notranslate nohighlight">\(h = 0\)</span>, with no time since the last failure, the slope is below 0 where the
+gaps are less scattered about their means than exponential ones would be: the mean
+square of <span class="math notranslate nohighlight">\(t_i / m_i\)</span> is below twice the square of the mean. <em>Peaks:</em> a convex function less a convex one can have several.
+Whether <span class="math notranslate nohighlight">\(P\)</span> can, inside the triangle, is not known, and with it
+convergence is not proven.</p>
+</section>
+<section id="failures-and-trials-by-stage">
+<h2>Failures and trials by stage<a class="headerlink" href="#failures-and-trials-by-stage" title="Link to this heading"></a></h2>
+<p>Stage <span class="math notranslate nohighlight">\(i\)</span> of <span class="math notranslate nohighlight">\(K \ge 2\)</span> has <span class="math notranslate nohighlight">\(F_i\)</span> failures and <span class="math notranslate nohighlight">\(S_i\)</span>
+successes, <span class="math notranslate nohighlight">\(N_i \ge 1\)</span> trials in all.</p>
+<p><strong>Theorem 20.</strong> <em>(LloydLipow.)</em> <em>With the reliability</em> <span class="math notranslate nohighlight">\(R_\infty - \alpha / s_i\)</span>
+<em>at the stage</em> <span class="math notranslate nohighlight">\(s_i\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(\alpha \ge 0\)</span> <em>(growth) and</em> <span class="math notranslate nohighlight">\(R_\infty \le 1\)</span>, <em>there is always one
+best fit, and only one. There is no other peak. No fit is better than the one in
+hand by more than the greatest of</em> <span class="math notranslate nohighlight">\(\nabla \ell(\theta)^{\mathsf T} (\kappa -
+\theta)\)</span> <em>over the corners</em> <span class="math notranslate nohighlight">\(\kappa\)</span> <em>in</em> <span class="math notranslate nohighlight">\((0, 0)\)</span>, <span class="math notranslate nohighlight">\((1, 0)\)</span>,
+<span class="math notranslate nohighlight">\((1, s_1)\)</span>, <em>where</em> <span class="math notranslate nohighlight">\(\nabla \ell\)</span> <em>is finite.</em></p>
+<p><em>Proof.</em> The parameters that give every stage a chance in <span class="math notranslate nohighlight">\([0, 1]\)</span> are that
+triangle, which is closed and bounded. <span class="math notranslate nohighlight">\(\ell = \sum_i S_i \log R_i + F_i
+\log(1 - R_i)\)</span> is a concave function of the <span class="math notranslate nohighlight">\(R_i\)</span>, strictly, as each stage has
+a trial, and they are linear in the parameters and with two stages fix them. So
+<span class="math notranslate nohighlight">\(\ell\)</span> is strictly concave. It is below <span class="math notranslate nohighlight">\(\infty\)</span>, continuous where it
+is finite, tends to <span class="math notranslate nohighlight">\(-\infty\)</span> elsewhere, and is finite inside. The last
+statement is that it is below its tangent plane, which is highest at a corner.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A climb inside the triangle converges to the best if that is inside. If it is on the
+edge, a climb has to be kept in the triangle, and that is not proven here.</p>
+<p><strong>Theorem 21.</strong> <em>(CrowAMSAADiscrete.)</em> <em>Let</em> <span class="math notranslate nohighlight">\(T_i\)</span> <em>be the trials to the end of
+configuration</em> <span class="math notranslate nohighlight">\(i\)</span>. <em>The chance of failure in it is</em> <span class="math notranslate nohighlight">\(f_i = \lambda
+(T_i^\beta - T_{i - 1}^\beta) / N_i\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(\lambda, \beta &gt; 0\)</span> <em>such that
+no</em> <span class="math notranslate nohighlight">\(f_i\)</span> <em>is above 1. There is a best fit if and only if some failure is after
+the first configuration and some failure before the last.</em></p>
+<p><em>Proof.</em> <em>Without any failure</em> <span class="math notranslate nohighlight">\(\lambda \to 0\)</span> brings <span class="math notranslate nohighlight">\(\ell\)</span> to 0, which no
+model has. <em>With some, but none after the first</em>, let <span class="math notranslate nohighlight">\(\beta \to 0\)</span> with
+<span class="math notranslate nohighlight">\(f_1\)</span> fixed. Then <span class="math notranslate nohighlight">\(f_i \to 0\)</span> for <span class="math notranslate nohighlight">\(i &gt; 1\)</span>, and <span class="math notranslate nohighlight">\(\ell\)</span> tends
+to the first configuration’s binomial log-likelihood, whose highest value (at
+<span class="math notranslate nohighlight">\(f_1 = F_1 / N_1\)</span>) is a ceiling of <span class="math notranslate nohighlight">\(\ell\)</span>. A model has it only with
+<span class="math notranslate nohighlight">\(f_i = 0\)</span> for <span class="math notranslate nohighlight">\(i &gt; 1\)</span>, or with all else equal: every later configuration
+has a success, so a chance above 0 costs something. So it is not reached. <em>Without a
+failure before the last</em>, let <span class="math notranslate nohighlight">\(\beta \to \infty\)</span> with <span class="math notranslate nohighlight">\(f_K\)</span> fixed, and
+the same holds.</p>
+<p><em>With both</em>, take a sequence of parameters on which <span class="math notranslate nohighlight">\(\ell\)</span> stays above some
+number. <span class="math notranslate nohighlight">\(\log f_i\)</span> is then bounded for every <span class="math notranslate nohighlight">\(i\)</span> with a failure. If
+<span class="math notranslate nohighlight">\(\beta \to 0\)</span>, <span class="math notranslate nohighlight">\(f_i / f_1 \to 0\)</span> for <span class="math notranslate nohighlight">\(i &gt; 1\)</span>, and as
+<span class="math notranslate nohighlight">\(f_1 \le 1\)</span> a failure after the first costs without bound. If
+<span class="math notranslate nohighlight">\(\beta \to \infty\)</span>, <span class="math notranslate nohighlight">\(f_i / f_K \to 0\)</span> for <span class="math notranslate nohighlight">\(i &lt; K\)</span>, and one before
+the last does. So <span class="math notranslate nohighlight">\(\beta\)</span> stays in a closed bounded part of
+<span class="math notranslate nohighlight">\((0, \infty)\)</span>, and so does <span class="math notranslate nohighlight">\(\lambda\)</span>, as a <span class="math notranslate nohighlight">\(f_i\)</span> with a failure
+is between two numbers above 0. The set with every <span class="math notranslate nohighlight">\(f_i \le 1\)</span> is closed, and
+on it <span class="math notranslate nohighlight">\(\ell\)</span> is continuous, or tends to <span class="math notranslate nohighlight">\(-\infty\)</span> where a configuration
+with a success has <span class="math notranslate nohighlight">\(f_i = 1\)</span>. So there is a highest point.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>The best can be on the edge.</em> It is where a configuration in which every trial
+failed has the chance 1. With failures 1 and 2 of 3 and 2 trials,
+<span class="math notranslate nohighlight">\(f = (1/3, 1)\)</span> is the most that any two chances can do, and
+<span class="math notranslate nohighlight">\((5 / 3)^\beta = 3\)</span> gives it. There the slope is not 0, and standard errors
+mean nothing. Whether there can be more than one peak is not known.</p>
+<p><strong>Theorem 22.</strong> <em>(The ceiling.)</em> <em>Let</em> <span class="math notranslate nohighlight">\(x = \log f_1 \le 0\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(u_i = T_i / T_1\)</span>. <em>For</em> <span class="math notranslate nohighlight">\(i &gt; 1\)</span></p>
+<div class="math notranslate nohighlight">
+\[\log f_i = x + \log \beta + \log \int_{u_{i - 1}}^{u_i} u^{\beta - 1} du
++ \log(N_1 / N_i) ,\]</div>
+<p><em>a concave function of</em> <span class="math notranslate nohighlight">\((x, \beta)\)</span> <em>plus a convex one. On a triangle let</em>
+<span class="math notranslate nohighlight">\(\bar l_i\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\underline l_i\)</span> <em>be the upper and the lower plane of
+Theorem 10. Then</em> <span class="math notranslate nohighlight">\(\ell \le \sum_i F_i \bar l_i + S_i \, \Lambda_i\)</span>,
+<span class="math notranslate nohighlight">\(\Lambda_i\)</span> <em>the tangent plane, at any</em> <span class="math notranslate nohighlight">\(l &lt; 0\)</span>, <em>of</em>
+<span class="math notranslate nohighlight">\(\log(1 - e^l)\)</span> <em>taken at</em> <span class="math notranslate nohighlight">\(l = \underline l_i\)</span>. <em>Where</em>
+<span class="math notranslate nohighlight">\(S_i = 0\)</span>, <em>any multiple</em> <span class="math notranslate nohighlight">\(k \ge 0\)</span> <em>of</em> <span class="math notranslate nohighlight">\(\underline l_i\)</span> <em>can be
+taken off. If some</em> <span class="math notranslate nohighlight">\(\underline l_i\)</span> <em>is above 0 at all three corners, no model
+is in the triangle.</em></p>
+<p><em>Proof.</em> The integral is log-convex in <span class="math notranslate nohighlight">\(\beta\)</span>, by Lemma 1.
+<span class="math notranslate nohighlight">\(\log(1 - e^l)\)</span> falls with <span class="math notranslate nohighlight">\(l\)</span> and is concave, so it is at most its value
+at <span class="math notranslate nohighlight">\(\underline l_i\)</span>, or its tangent’s: a tangent with a slope below 0 only
+rises if <span class="math notranslate nohighlight">\(l_i\)</span> is replaced by something lower. In a model
+<span class="math notranslate nohighlight">\(\underline l_i \le \log f_i \le 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Beyond a rectangle, with every <span class="math notranslate nohighlight">\(\log(1 - f_i) \le 0\)</span>: for <span class="math notranslate nohighlight">\(\beta\)</span> below
+some <span class="math notranslate nohighlight">\(\beta_0\)</span>, <span class="math notranslate nohighlight">\(\log f_i\)</span> is at most its value at <span class="math notranslate nohighlight">\(x = 0\)</span> and
+<span class="math notranslate nohighlight">\(\beta_0\)</span>, as <span class="math notranslate nohighlight">\(u_i^\beta - u_{i - 1}^\beta\)</span> rises with <span class="math notranslate nohighlight">\(\beta\)</span>.
+For <span class="math notranslate nohighlight">\(\beta\)</span> above one, <span class="math notranslate nohighlight">\(f_i \le f_i / f_K\)</span>, which falls with
+<span class="math notranslate nohighlight">\(\beta\)</span>, by Lemma 1. For <span class="math notranslate nohighlight">\(x\)</span> below one, <span class="math notranslate nohighlight">\(\log f_i\)</span> is at most
+<span class="math notranslate nohighlight">\(x\)</span> plus the rest at the greatest <span class="math notranslate nohighlight">\(\beta\)</span>. The rest is covered by
+triangles.</p>
+</section>
+<section id="least-squares">
+<h2>Least squares<a class="headerlink" href="#least-squares" title="Link to this heading"></a></h2>
+<p>The fit minimises <span class="math notranslate nohighlight">\(\sum_i (y_i - a F_s(t_i))^2\)</span> over the scale <span class="math notranslate nohighlight">\(a &gt; 0\)</span>
+and the shape, <span class="math notranslate nohighlight">\(y_i \ge 0\)</span>, not all 0, the mean cumulative function at the time
+<span class="math notranslate nohighlight">\(t_i\)</span> and <span class="math notranslate nohighlight">\(F_s(t) = \int_0^t g_s\)</span>.</p>
+<p><strong>Theorem 23.</strong> <em>With</em> <span class="math notranslate nohighlight">\(a\)</span> <em>at its best the squared error is</em>
+<span class="math notranslate nohighlight">\(\sum_i y_i^2 - e^{2 Q(s)}\)</span>, <em>with</em>
+<span class="math notranslate nohighlight">\(Q = \log \sum_i y_i F_s(t_i) - \frac12 \log \sum_i F_s(t_i)^2\)</span>. <em>For the
+models with one shape</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>is a convex function less a convex function of the
+shape, and Theorem 6 holds for it. For InflectionS Theorem 10 does, with the sum of
+the</em> <span class="math notranslate nohighlight">\(y_i F(t_i)\)</span> <em>below that of the exponentials of the upper planes, itself
+below the plane through its corners.</em></p>
+<p><em>Proof.</em> The best <span class="math notranslate nohighlight">\(a\)</span> is <span class="math notranslate nohighlight">\(\sum y F / \sum F^2\)</span>, above 0. By Lemma 2
+<span class="math notranslate nohighlight">\(F_s(t)\)</span> is log-convex in the shape, and so are its square and the two sums.
+The log of a sum of exponentials of planes is convex. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Existence:</em> there is a closest curve if some curve is closer than each limit of
+Theorem 5 or 9, by the same argument. That is a computation; no condition on the
+data in plain words is proven, but this one: <em>an MCF that some curve of the model
+fits exactly has a closest curve.</em> With two times and
+<span class="math notranslate nohighlight">\(0 &lt; y_1 &lt; y_2\)</span> <code class="docutils literal notranslate"><span class="pre">InflectionS</span></code> can have infinitely many that do, as it has three
+numbers for them, and then there is no one closest. <em>Peaks:</em> there can be several,
+and the most is not known.</p>
+</section>
+<section id="what-is-not-proven">
+<h2>What is not proven<a class="headerlink" href="#what-is-not-proven" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Right-truncated data, for any of these models. Theorem 1 is false there.</p></li>
+<li><p>An exact condition on the data, in plain words, for <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code>, for
+<code class="docutils literal notranslate"><span class="pre">InflectionS</span></code>, for counts over different stretches, for <code class="docutils literal notranslate"><span class="pre">LittlewoodVerrall</span></code> and
+for the change points of <code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code>: only conditions that are enough. In each there is the exact statement
+“some curve is at least as good as every limit”, with the list of the limits
+complete. A computation decides it for the data at hand, by finding such a curve or
+by a cover.</p></li>
+<li><p>The greatest number of peaks, wherever this page says so. That there are finitely many,
+with a ceiling that depends on the number of rows alone, follows for the models with two
+shapes from Khovanskii’s theorem, for the pieces of the set where both slopes are 0.</p></li>
+<li><p>That the covers end. They do on nearly all data, and where not, nothing is said.</p></li>
+<li><p>The rounding of the covers rests on the assumption named <a class="reference internal" href="#growth-rounding"><span class="std std-ref">above</span></a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GompertzGrowth</span></code>, <code class="docutils literal notranslate"><span class="pre">ModifiedGompertzGrowth</span></code>, the projections of
+<code class="docutils literal notranslate"><span class="pre">maturity_projection</span></code> and the change points of the other models, or of several systems.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="general_prover.html" class="btn btn-neutral float-left" title="Proof by Boxes: a Ceiling for Any Likelihood" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="growth_covariates.html" class="btn btn-neutral float-right" title="Growth Models With Covariates" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

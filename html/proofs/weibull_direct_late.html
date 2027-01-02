@@ -1,0 +1,482 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Weibull Shape With Late Entry &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The Weibull Shape Without a Search" href="weibull_direct_looks.html" />
+    <link rel="prev" title="The Weibull Shape for Any Rows in Any Windows" href="weibull_direct_any.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Weibull Shape With Late Entry</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-equation">The equation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#one-look">One look</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-place-that-is-near-enough">A place that is near enough</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#other-laws-with-the-same-equation">Other laws with the same equation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#zeros">Zeros</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-limited-share-with-all-running-units-at-one-age">A limited share, with all running units at one age</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#earlier-work">Earlier work</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-here">What is not here</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Weibull Shape With Late Entry</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/weibull_direct_late.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-weibull-shape-with-late-entry">
+<h1>The Weibull Shape With Late Entry<a class="headerlink" href="#the-weibull-shape-with-late-entry" title="Link to this heading"></a></h1>
+<p><strong>Checked by Lean in part.</strong> In Lean: Lemmas 1 and 2; Theorems 1, 3, 4, 5 and 6. In Lean
+with limits: Theorem 2 (left out: that with units watched from the start it is at most
+0.24 q of b). Everything else is worked out here, and Lean has not checked it, also
+where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the difference is.</p>
+<p><em>In plain words.</em> Units can come under watch when they already have some age. For failures at known ages and units still running, with any ages of entry, the best Weibull shape is again found by one equation. It says something plain: <em>weight every moment of watched time, on the log scale, by</em>
+<span class="math notranslate nohighlight">\(e^{b t}\)</span>; <em>the best shape is the one at which the mean of the watched log age is the mean log age of the failures</em> (Theorem 1). One look at the data at any shape tells how far off it is (Theorem 2), three to five steps from a place that is near enough give all digits but for rounding (Theorem 3),
+and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry. That is so for all data that have a best shape; by Theorem 1 the others are known beforehand.</p>
+<p>The same holds for a Gompertz and for some processes of repairable systems (Theorem 6). Zeros split off (Theorem 7), and with all running units at one age it can be read from the plain fit, for seven families, whether a limited share says anything (Theorem 8). For a Weibull it can not: the plain fit can be a peak and another with a share below 1 be better (Theorem 9 and the example after it).</p>
+<p>“The first page” is <code class="docutils literal notranslate"><span class="pre">weibull_direct_looks</span></code>. What was known before is under “Earlier work” there and here.</p>
+<section id="the-equation">
+<h2>The equation<a class="headerlink" href="#the-equation" title="Link to this heading"></a></h2>
+<p>Unit <span class="math notranslate nohighlight">\(i\)</span> (or <span class="math notranslate nohighlight">\(n_i &gt; 0\)</span> alike) is watched from the age <span class="math notranslate nohighlight">\(a_i \ge 0\)</span> to <span class="math notranslate nohighlight">\(x_i &gt; a_i\)</span>, where it fails or is still running. There are <span class="math notranslate nohighlight">\(r \ge 1\)</span> failures and <span class="math notranslate nohighlight">\(N\)</span> units. All log ages <span class="math notranslate nohighlight">\(t\)</span> are taken less the mean one of the failures: <span class="math notranslate nohighlight">\(\lambda_i\)</span> for the entry, minus infinity for one at 0, and <span class="math notranslate nohighlight">\(u_i\)</span> for the
+end. Let <span class="math notranslate nohighlight">\(n(t)\)</span> be the number under watch at <span class="math notranslate nohighlight">\(t\)</span>, <span class="math notranslate nohighlight">\(\sum n_i\)</span> over <span class="math notranslate nohighlight">\(\lambda_i &lt; t &lt; u_i\)</span>, let <span class="math notranslate nohighlight">\(n_0\)</span> be the number watched from the start, <span class="math notranslate nohighlight">\(M\)</span> the largest <span class="math notranslate nohighlight">\(u_i\)</span>, <span class="math notranslate nohighlight">\(\alpha\)</span> the least of the finite <span class="math notranslate nohighlight">\(\lambda_i\)</span> and <span class="math notranslate nohighlight">\(u_i\)</span>, and <span class="math notranslate nohighlight">\(R = M - \alpha\)</span>. Put</p>
+<div class="math notranslate nohighlight">
+\[I(b) = \int n(t) \, e^{b t} \, dt = \sum_i n_i \int_{\lambda_i}^{u_i} e^{b t} dt , \qquad F(b) = \frac{I'(b)}{I(b)} = E_b[t] ,\]</div>
+<p>the mean of <span class="math notranslate nohighlight">\(t\)</span> when the time under watch is weighted by <span class="math notranslate nohighlight">\(e^{b t}\)</span>, for <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, and if <span class="math notranslate nohighlight">\(n_0 = 0\)</span> for every <span class="math notranslate nohighlight">\(b\)</span>. <span class="math notranslate nohighlight">\(\alpha \le 0\)</span>, as some failure is not later than the mean.</p>
+<p><strong>Theorem 1.</strong> <em>(a) At the shape</em> <span class="math notranslate nohighlight">\(b\)</span> <em>and the scale that is best for it the log-likelihood is</em> <span class="math notranslate nohighlight">\(- r \log I(b)\)</span> <em>and a number without</em> <span class="math notranslate nohighlight">\(b\)</span>. <em>(b)</em> <span class="math notranslate nohighlight">\(F\)</span> <em>rises strictly: its slope is the variance of</em> <span class="math notranslate nohighlight">\(t\)</span> <em>under the same weights. So the best shape is the root of</em></p>
+<div class="math notranslate nohighlight">
+\[F(b) = 0 , \qquad (1)\]</div>
+<p><em>and there is one peak at most. (c) If</em> <span class="math notranslate nohighlight">\(n_0 &gt; 0\)</span> <em>there is a best shape exactly if</em> <span class="math notranslate nohighlight">\(M &gt; 0\)</span>. <em>If all units entered late there is one exactly if</em> <span class="math notranslate nohighlight">\(M &gt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(F(0) &lt; 0\)</span>, <em>that is</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_i n_i (u_i^2 - \lambda_i^2) &lt; 0 : \qquad (2)\]</div>
+<p><em>the middle of the time watched, on the log scale, is before the mean of the failures.</em></p>
+<p><em>Proof.</em> (a) On this scale let the cumulative hazard be <span class="math notranslate nohighlight">\(\theta e^{b t}\)</span>. The log-likelihood of the log ages is <span class="math notranslate nohighlight">\(\sum_{\text{failed}} \log (\theta b \, e^{b u_i}) - \theta \sum n_i (e^{b u_i} - e^{b \lambda_i})\)</span>. The failures’ <span class="math notranslate nohighlight">\(u_i\)</span> add up to 0, and the last sum is <span class="math notranslate nohighlight">\(b \, I(b)\)</span>. So it is <span class="math notranslate nohighlight">\(r \log (\theta b) - \theta b \, I(b)\)</span>, highest at
+<span class="math notranslate nohighlight">\(\theta b = r / I(b)\)</span>, where it is <span class="math notranslate nohighlight">\(r \log r - r - r \log I(b)\)</span>.</p>
+<ol class="loweralpha simple" start="2">
+<li><p><span class="math notranslate nohighlight">\(\log I\)</span> has the slopes of the log of an integral of <span class="math notranslate nohighlight">\(e^{b t}\)</span> over a measure: the mean and the variance, which is above 0.</p></li>
+</ol>
+<p>(c) As <span class="math notranslate nohighlight">\(b \to \infty\)</span> the weight gathers at <span class="math notranslate nohighlight">\(M\)</span>, and <span class="math notranslate nohighlight">\(F \to M\)</span>. With <span class="math notranslate nohighlight">\(n_0 &gt; 0\)</span> the integral of the units from the start, <span class="math notranslate nohighlight">\(\int_{-\infty}^{u} e^{b t} dt = e^{b u} / b\)</span>, is all of <span class="math notranslate nohighlight">\(I\)</span> in the limit as <span class="math notranslate nohighlight">\(b \to 0\)</span>, and its mean <span class="math notranslate nohighlight">\(u - 1/b\)</span> goes to minus infinity. So there is a root exactly if <span class="math notranslate nohighlight">\(M &gt; 0\)</span>. If <span class="math notranslate nohighlight">\(n_0 = 0\)</span>, <span class="math notranslate nohighlight">\(F\)</span> is continuous at 0, and there is a root above 0
+exactly if <span class="math notranslate nohighlight">\(F(0) &lt; 0 &lt; M\)</span>. <span class="math notranslate nohighlight">\(F(0)\)</span> is <span class="math notranslate nohighlight">\(\sum n_i (u_i^2 - \lambda_i^2) / (2 \sum n_i (u_i - \lambda_i))\)</span>. If <span class="math notranslate nohighlight">\(F\)</span> has no root the likelihood goes on rising towards <span class="math notranslate nohighlight">\(b \to 0\)</span> or <span class="math notranslate nohighlight">\(b \to \infty\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>With no late entry (1) is the equation of the first page: <span class="math notranslate nohighlight">\(b \, I = \sum n_i e^{b u_i}\)</span>, so <span class="math notranslate nohighlight">\(F = K' - 1 / b\)</span>.</p>
+</section>
+<section id="one-look">
+<h2>One look<a class="headerlink" href="#one-look" title="Link to this heading"></a></h2>
+<p><strong>Lemma 1.</strong> (The curvature changes slowly.) <span class="math notranslate nohighlight">\(| F''(b) | \le (R + \frac{3}{b}) \, F'(b)\)</span> <em>for</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. <em>If all units entered late</em> <span class="math notranslate nohighlight">\(| F''(b) | \le R \, F'(b)\)</span> <em>for every</em> <span class="math notranslate nohighlight">\(b\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(m = F(b)\)</span>. <span class="math notranslate nohighlight">\(F''\)</span> is the mean of <span class="math notranslate nohighlight">\((t - m)^3\)</span>, and <span class="math notranslate nohighlight">\(F'\)</span> that of <span class="math notranslate nohighlight">\((t - m)^2\)</span>. So it is enough that on each part of the line the mean of <span class="math notranslate nohighlight">\(|t - m|^3\)</span> is at most <span class="math notranslate nohighlight">\(k = R + 3/b\)</span> times that of <span class="math notranslate nohighlight">\((t - m)^2\)</span>, and on a part with <span class="math notranslate nohighlight">\(|t - m| \le k\)</span> this is plain. If all entered late, <span class="math notranslate nohighlight">\(t\)</span> and <span class="math notranslate nohighlight">\(m\)</span> are both in
+<span class="math notranslate nohighlight">\([\alpha, M]\)</span>, and <span class="math notranslate nohighlight">\(|t - m| \le R\)</span>.</p>
+<p>If not, below <span class="math notranslate nohighlight">\(\alpha\)</span> only the <span class="math notranslate nohighlight">\(n_0\)</span> units are under watch, all of them. So there <span class="math notranslate nohighlight">\(t = \alpha - y / b\)</span>, with <span class="math notranslate nohighlight">\(y\)</span> of the exponential law with the mean 1.</p>
+<p><em>If</em> <span class="math notranslate nohighlight">\(m \ge \alpha\)</span>, let <span class="math notranslate nohighlight">\(d = m - \alpha \le R\)</span>. For <span class="math notranslate nohighlight">\(t \ge \alpha\)</span>, <span class="math notranslate nohighlight">\(|t - m| \le R\)</span>. Below, <span class="math notranslate nohighlight">\(|t - m| = d + y / b\)</span>, and with <span class="math notranslate nohighlight">\(g = 1/b\)</span> the means of its cube and square are <span class="math notranslate nohighlight">\(d^3 + 3 d^2 g + 6 d g^2 + 6 g^3\)</span> and <span class="math notranslate nohighlight">\(d^2 + 2 d g + 2 g^2\)</span>. The second times <span class="math notranslate nohighlight">\(d + 3 g\)</span> is <span class="math notranslate nohighlight">\(d^3 + 5 d^2 g + 8 d g^2 + 6 g^3\)</span>, not less than the first.</p>
+<p><em>If</em> <span class="math notranslate nohighlight">\(m &lt; \alpha\)</span>: <span class="math notranslate nohighlight">\(m\)</span> is not below the mean of the part below <span class="math notranslate nohighlight">\(\alpha\)</span>, which is <span class="math notranslate nohighlight">\(\alpha - 1/b\)</span>. So for <span class="math notranslate nohighlight">\(t \ge m\)</span> <span class="math notranslate nohighlight">\(|t - m| \le R + 1/b\)</span>. Below <span class="math notranslate nohighlight">\(m\)</span>, <span class="math notranslate nohighlight">\(m - t\)</span> is <span class="math notranslate nohighlight">\(1/b\)</span> times an exponential number again, as that law has no memory. The means of its cube and square are <span class="math notranslate nohighlight">\(6 / b^3\)</span> and <span class="math notranslate nohighlight">\(2 / b^2\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Let from here on</p>
+<div class="math notranslate nohighlight">
+\[k(b) = R + \frac{6}{b} \; \text{ if } n_0 &gt; 0 , \quad k(b) = R \; \text{ if not}, \qquad q(b) = \frac{k(b) \, |F(b)|}{F'(b)} .\]</div>
+<p>Where <span class="math notranslate nohighlight">\(|b' - b| \le b / 2\)</span>, or always if <span class="math notranslate nohighlight">\(n_0 = 0\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[e^{- k(b) |b' - b|} \le \frac{F'(b')}{F'(b)} \le e^{k(b) |b' - b|} . \qquad (3)\]</div>
+<p>For by Lemma 1 the log changes by at most <span class="math notranslate nohighlight">\(R |b' - b| + 3 | \log (b' / b) |\)</span>, and <span class="math notranslate nohighlight">\(|\log (1 + x)| \le 2 |x|\)</span> for <span class="math notranslate nohighlight">\(|x| \le \frac12\)</span>.</p>
+<p><strong>Theorem 2.</strong> (How far off.) <em>If</em> <span class="math notranslate nohighlight">\(q(b) \le \frac12\)</span>, <span class="math notranslate nohighlight">\(F\)</span> <em>has a root</em> <span class="math notranslate nohighlight">\(b^*\)</span>, <em>and</em></p>
+<div class="math notranslate nohighlight">
+\[| b^* - b | \le \frac{- \log (1 - q(b))}{k(b)} \le 1.39 \, \frac{q(b)}{k(b)} .\]</div>
+<p><em>With units watched from the start that is at most</em> <span class="math notranslate nohighlight">\(0.24 \, q(b)\)</span> <em>of</em> <span class="math notranslate nohighlight">\(b\)</span>.</p>
+<p><em>Proof.</em> Go from <span class="math notranslate nohighlight">\(b\)</span> a distance <span class="math notranslate nohighlight">\(h = - \log (1 - q) / k\)</span> to the side on which <span class="math notranslate nohighlight">\(F\)</span> comes nearer to 0. If <span class="math notranslate nohighlight">\(n_0 &gt; 0\)</span>, <span class="math notranslate nohighlight">\(h \le 0.694 / k &lt; b / 8\)</span>. By (3) <span class="math notranslate nohighlight">\(F\)</span> changes on the way by at least <span class="math notranslate nohighlight">\(F'(b) \int_0^h e^{- k s} ds = F'(b) (1 - e^{- k h}) / k = q F'(b) / k = |F(b)|\)</span>. So it passes 0. And <span class="math notranslate nohighlight">\(- \log (1 - q) \le 2 q \log 2\)</span> for
+<span class="math notranslate nohighlight">\(q \le \frac12\)</span>, as it is convex, and <span class="math notranslate nohighlight">\(1 / k \le b / 6\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(If all entered late the root can be 0 or below. Then there is no best Weibull, by Theorem 1.)</p>
+<p><strong>Theorem 3.</strong> (The steps.) <em>Let</em> <span class="math notranslate nohighlight">\(b_{i+1} = b_i - F(b_i) / F'(b_i)\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(q_i = q(b_i)\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(q_0 \le \frac14\)</span> <em>then</em> <span class="math notranslate nohighlight">\(q_{i+1} \le 0.73 \, q_i^2\)</span> <em>for all</em> <span class="math notranslate nohighlight">\(i\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(b_i \to b^*\)</span>: <span class="math notranslate nohighlight">\(q_1, \dots, q_5\)</span> <em>are at most</em> 0.046, <span class="math notranslate nohighlight">\(1.6 \cdot 10^{-3}\)</span>, <span class="math notranslate nohighlight">\(1.8 \cdot 10^{-6}\)</span>, <span class="math notranslate nohighlight">\(2.4 \cdot 10^{-12}\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(5 \cdot 10^{-24}\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(q = q_i\)</span>, <span class="math notranslate nohighlight">\(k = k(b_i)\)</span>. The step is <span class="math notranslate nohighlight">\(q / k\)</span> long, at most <span class="math notranslate nohighlight">\(q \, b_i / 6\)</span> if <span class="math notranslate nohighlight">\(n_0 &gt; 0\)</span>. On the way <span class="math notranslate nohighlight">\(F'\)</span> differs from <span class="math notranslate nohighlight">\(F'(b_i)\)</span> by at most <span class="math notranslate nohighlight">\(F'(b_i) (e^{k s} - 1)\)</span> at the distance <span class="math notranslate nohighlight">\(s\)</span>, by (3). With a slope that stayed the same <span class="math notranslate nohighlight">\(F\)</span> would come to 0. So</p>
+<div class="math notranslate nohighlight">
+\[|F(b_{i+1})| \le F'(b_i) \int_0^{q/k} (e^{k s} - 1) ds = \frac{F'(b_i)}{k} (e^q - 1 - q) .\]</div>
+<p><span class="math notranslate nohighlight">\(F'(b_{i+1}) \ge e^{-q} F'(b_i)\)</span>, and <span class="math notranslate nohighlight">\(k(b_{i+1}) \le k / (1 - q / 6)\)</span>, as <span class="math notranslate nohighlight">\(b_{i+1} \ge (1 - q / 6) b_i\)</span>. So <span class="math notranslate nohighlight">\(q_{i+1} \le e^q (e^q - 1 - q) / (1 - q/6)\)</span>. That over <span class="math notranslate nohighlight">\(q^2\)</span> rises with <span class="math notranslate nohighlight">\(q\)</span> and is below 0.73 at <span class="math notranslate nohighlight">\(\frac14\)</span>. The rest is Theorem 2. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>As a product.</em> <span class="math notranslate nohighlight">\(b^* = b_0 \prod_i (1 - F(b_i) / (b_i F'(b_i)))\)</span>. For a <span class="math notranslate nohighlight">\(b^*\)</span> at or beside 0 with all units late a sum is the better picture, and <span class="math notranslate nohighlight">\(k = R\)</span> does not see it.</p>
+</section>
+<section id="a-place-that-is-near-enough">
+<h2>A place that is near enough<a class="headerlink" href="#a-place-that-is-near-enough" title="Link to this heading"></a></h2>
+<p><strong>Lemma 2.</strong> (Two ends.) <em>Let there be a best shape</em> <span class="math notranslate nohighlight">\(b^*\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(n_M\)</span> <em>units end at</em> <span class="math notranslate nohighlight">\(M\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(a \ge 0\)</span> <em>be the largest of their</em> <span class="math notranslate nohighlight">\(\lambda_i\)</span>, <em>or 0. Let</em> <span class="math notranslate nohighlight">\(c\)</span> <em>be the root of</em></p>
+<div class="math notranslate nohighlight">
+\[(c M - 1) \, e^{c M} - (c a - 1) \, e^{c a} = \frac{N}{n_M} . \qquad (4)\]</div>
+<p><em>Then</em> <span class="math notranslate nohighlight">\(b^* \le c\)</span>. <em>And</em> <span class="math notranslate nohighlight">\(b^* \ge l\)</span>, <em>with</em></p>
+<div class="math notranslate nohighlight">
+\[l = \min \left( \frac1R , \; \frac1M \sqrt{\frac{2 \, n_0}{e N}} \right) \text{ if } n_0 &gt; 0 , \qquad l = \frac{4 \, |F(0)|}{R^2} \text{ if not} .\]</div>
+<p><em>Proof.</em> The left side of (4) is <span class="math notranslate nohighlight">\(\int_{c a}^{c M} s e^s ds = c^2 \int_a^M t e^{c t} dt\)</span>, which rises from 0 without end. The parts of <span class="math notranslate nohighlight">\(I'(b)\)</span> from <span class="math notranslate nohighlight">\(t &gt; 0\)</span> are at least <span class="math notranslate nohighlight">\(n_M \int_a^M t e^{b t} dt\)</span>, and those from <span class="math notranslate nohighlight">\(t &lt; 0\)</span> at least <span class="math notranslate nohighlight">\(- N \int_{-\infty}^0 |t| e^{b t} dt = - N / b^2\)</span>. So <span class="math notranslate nohighlight">\(F(b) \ge 0\)</span> at <span class="math notranslate nohighlight">\(b = c\)</span>.</p>
+<p><em>From the start.</em> The parts from <span class="math notranslate nohighlight">\(t &gt; 0\)</span> are at most <span class="math notranslate nohighlight">\(N \int_0^M t e^{b t} dt \le \frac12 N M^2 e^{b M}\)</span>. As all <span class="math notranslate nohighlight">\(n_0\)</span> are under watch below <span class="math notranslate nohighlight">\(\alpha \le 0\)</span>, those from below add at most <span class="math notranslate nohighlight">\(- n_0 \int_{- \infty}^{\alpha} |t| e^{b t} dt = - n_0 e^{b \alpha} (1 + b |\alpha|) / b^2\)</span>. So <span class="math notranslate nohighlight">\(F(b) \le 0\)</span> if <span class="math notranslate nohighlight">\((b M)^2 e^{b R} \le 2 n_0 / N\)</span>, and with <span class="math notranslate nohighlight">\(b R \le 1\)</span> if <span class="math notranslate nohighlight">\((b M)^2 \le 2 n_0 / (e N)\)</span>.</p>
+<p><em>All late.</em> <span class="math notranslate nohighlight">\(t\)</span> lies in a range of the length <span class="math notranslate nohighlight">\(R\)</span>, so <span class="math notranslate nohighlight">\(F' \le R^2 / 4\)</span>, and <span class="math notranslate nohighlight">\(F(l) \le F(0) + l R^2 / 4 = 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For units watched from the start to <span class="math notranslate nohighlight">\(M\)</span> (4) gives the <span class="math notranslate nohighlight">\(B / M\)</span> of the first page.</p>
+<p><strong>Theorem 4.</strong> (The search.) <em>Keep two ends of a range that holds</em> <span class="math notranslate nohighlight">\(b^*\)</span>, <em>at first</em> <span class="math notranslate nohighlight">\(l\)</span> <em>and</em> <span class="math notranslate nohighlight">\(c\)</span>, <em>and start anywhere between them. After each look with</em> <span class="math notranslate nohighlight">\(q &gt; \frac14\)</span> <em>move the end that the sign of</em> <span class="math notranslate nohighlight">\(F\)</span> <em>tells to the place of the look. Go next to Newton’s place,</em> <span class="math notranslate nohighlight">\(b - F / F'\)</span>, <em>if it is between the ends and the last look has at least halved the range; if not to the
+middle. The length and the middle are taken on the log scale if</em> <span class="math notranslate nohighlight">\(n_0 &gt; 0\)</span>, <em>and on that of</em> <span class="math notranslate nohighlight">\(b\)</span> <em>if not. Then</em> <span class="math notranslate nohighlight">\(q \le \frac14\)</span> <em>after at most</em> <span class="math notranslate nohighlight">\(2 h + 2\)</span> <em>looks, with</em></p>
+<div class="math notranslate nohighlight">
+\[h = \left\lceil \log_2 \max \left( 1 , \; \tfrac{1}{0.214} (R c + 6) \log \tfrac{c}{l} \right) \right\rceil \text{ if } n_0 &gt; 0 , \qquad h = \left\lceil \log_2 \max (1 , \; 4.5 \, R \, (c - l)) \right\rceil \text{ if not} ,\]</div>
+<p><em>and from there Theorem 3 holds.</em></p>
+<p><em>Proof.</em> A look in the middle halves the range. If a look has not halved it, the next one is in the middle. So of any two looks in a row one halves it, and after <span class="math notranslate nohighlight">\(2 h + 1\)</span> looks it is at most <span class="math notranslate nohighlight">\(2^{-h}\)</span> times as long as at first. The next look, at <span class="math notranslate nohighlight">\(b\)</span>, is in it. It is left to show that then <span class="math notranslate nohighlight">\(q(b) \le \frac14\)</span>.</p>
+<p>Let <span class="math notranslate nohighlight">\(\delta = |b - b^*|\)</span>. If <span class="math notranslate nohighlight">\(k(b) \, \delta \le \log \frac54\)</span>, (3) gives <span class="math notranslate nohighlight">\(|F(b)| \le F'(b) (e^{k \delta} - 1) / k\)</span>, so <span class="math notranslate nohighlight">\(q \le \frac14\)</span>. (If <span class="math notranslate nohighlight">\(n_0 &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\delta\)</span> is then at most <span class="math notranslate nohighlight">\(0.224 \, b / 6\)</span>.) If <span class="math notranslate nohighlight">\(n_0 = 0\)</span>, <span class="math notranslate nohighlight">\(\delta \le (c - l) / (4.5 R (c - l))\)</span>, and <span class="math notranslate nohighlight">\(1 / 4.5 &lt; \log \frac54 = 0.2231\)</span>. If <span class="math notranslate nohighlight">\(n_0 &gt; 0\)</span>, the log length is at most <span class="math notranslate nohighlight">\(w = 0.214 / (R c + 6)\)</span>, so
+<span class="math notranslate nohighlight">\(k(b) \delta \le (R b + 6)(e^w - 1) \le (R c + 6) \, w \, e^w \le 0.214 \, e^{0.036} &lt; 0.2231\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 5.</strong> (Better steps, and still a bound.) <em>Let any other place be proposed after each look, by whatever means. In the rule of Theorem 4 go to it instead of Newton’s place if it is between the ends and</em></p>
+<ul class="simple">
+<li><p><em>the last look has at least halved the range, or</em></p></li>
+<li><p><em>the last look has at least halved</em> <span class="math notranslate nohighlight">\(|b F|\)</span> (<em>or</em> <span class="math notranslate nohighlight">\(|F|\)</span>, <em>if all entered late</em>) <em>since the last look at which a proposal was taken, or was the first, and this has been the reason fewer than</em> <span class="math notranslate nohighlight">\(J\)</span> <em>times;</em></p></li>
+</ul>
+<p><em>and else to the middle. Then</em> <span class="math notranslate nohighlight">\(q \le \frac14\)</span> <em>after at most</em> <span class="math notranslate nohighlight">\(2 h + 2 + J\)</span> <em>looks.</em></p>
+<p><em>Proof.</em> Take the looks before the range has been halved <span class="math notranslate nohighlight">\(h\)</span> times. One that did not halve it is followed by one in the middle, which does, or by one of the at most <span class="math notranslate nohighlight">\(J\)</span> of the second kind. So those that do not halve it are at most <span class="math notranslate nohighlight">\(J + 1\)</span> more than those that do, and after <span class="math notranslate nohighlight">\(2 h + 1 + J\)</span> looks it has been halved <span class="math notranslate nohighlight">\(h\)</span> times. The rest is as before.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Good proposals.</em> As for data without late entry, with <span class="math notranslate nohighlight">\(S = b I\)</span>, <span class="math notranslate nohighlight">\(1 + b F = b S' / S\)</span>. If <span class="math notranslate nohighlight">\(n_0 &gt; 0\)</span> and this is above 0, take Halley’s step for <span class="math notranslate nohighlight">\(h = \log (1 + b F)\)</span> in <span class="math notranslate nohighlight">\(\log b\)</span>, the factor of the first page with <span class="math notranslate nohighlight">\(m = F + 1/b\)</span>, <span class="math notranslate nohighlight">\(K'' = F' - 1 / b^2\)</span> and <span class="math notranslate nohighlight">\(K''' = F'' + 2 / b^3\)</span>.
+If all entered late <span class="math notranslate nohighlight">\(1 + b F = 1\)</span> at <span class="math notranslate nohighlight">\(b = 0\)</span> whatever the data are, so nothing can be read from it there: take Halley’s step for <span class="math notranslate nohighlight">\(F\)</span> in <span class="math notranslate nohighlight">\(b\)</span>, which is <span class="math notranslate nohighlight">\(2 F F' / (2 F'^2 - F F'')\)</span>. <span class="math notranslate nohighlight">\(F''\)</span> is the third central moment, from the same look. The same steps can be taken after <span class="math notranslate nohighlight">\(q \le \frac14\)</span>, as Theorem 2 tells after each look how far off the answer is.</p>
+<p><em>How fast Halley’s step for</em> <span class="math notranslate nohighlight">\(F\)</span> <em>gets better if all entered late.</em> From <span class="math notranslate nohighlight">\(q \le \frac14\)</span> the next <span class="math notranslate nohighlight">\(q\)</span> is at most <span class="math notranslate nohighlight">\(1.72 \, q^2\)</span>: by the bound below 0.108, 0.0144, 2.2e-4, 4.5e-8 and 2e-15 after one to five steps. Let <span class="math notranslate nohighlight">\(k = R\)</span> and <span class="math notranslate nohighlight">\(a = F F'' / (2 F'^2)\)</span>. By Lemma 1 <span class="math notranslate nohighlight">\(|a| \le q / 2\)</span>. The step is <span class="math notranslate nohighlight">\(\delta = - (F / F') / (1 - a)\)</span>, so <span class="math notranslate nohighlight">\(k |\delta| \le q' := q / (1 - q / 2)\)</span>. As
+<span class="math notranslate nohighlight">\(|F''| \le k F'\)</span>, <span class="math notranslate nohighlight">\(F'\)</span> changes by a factor between <span class="math notranslate nohighlight">\(e^{-q'}\)</span> and <span class="math notranslate nohighlight">\(e^{q'}\)</span> on the way, and <span class="math notranslate nohighlight">\(F\)</span> after the step differs from <span class="math notranslate nohighlight">\(F + F' \delta = - F a / (1 - a)\)</span> by at most <span class="math notranslate nohighlight">\(F' (e^{q'} - 1 - q') / k\)</span>. So the next <span class="math notranslate nohighlight">\(q\)</span> is at most</p>
+<div class="math notranslate nohighlight">
+\[e^{q'} \left( e^{q'} - 1 - q' + \frac{q^2 / 2}{1 - q / 2} \right) ,\]</div>
+<p>which is a power series in <span class="math notranslate nohighlight">\(q\)</span> that begins with <span class="math notranslate nohighlight">\(q^2\)</span> and has no term below 0; divided by <span class="math notranslate nohighlight">\(q^2\)</span> it is largest at <span class="math notranslate nohighlight">\(q = \frac14\)</span>, where it is 1.719. This is a bound for the worst case: near the answer the step triples the digits, as Halley’s does. For the step in <span class="math notranslate nohighlight">\(\log b\)</span> with units from the start no such number is given here.</p>
+<p><em>In numbers.</em> A thousand failures from the start with <span class="math notranslate nohighlight">\(R = 8\)</span> and <span class="math notranslate nohighlight">\(c = 3\)</span>, <span class="math notranslate nohighlight">\(l = 1/8\)</span> have <span class="math notranslate nohighlight">\(h = 9\)</span>: at most 20 looks, and then five steps at the most. Such a bound is for the worst of all data. By computation, on 4,400 samples of 2 to 400 units, with late entry for none, some or all of them, with two groups, and with one failure a
+thousand times later or a million times earlier, from the middle of the range, <span class="math notranslate nohighlight">\(q \le \frac14\)</span> came after 2 to 4 looks in the median and 11 at most with Theorem 4. With Theorem 5, <span class="math notranslate nohighlight">\(J = 10\)</span> and the proposals named, from the plain start <span class="math notranslate nohighlight">\(\min \{ 1.28255 / \text{sd}(u), (1 + \log (N / n_M)) / M \}\)</span> moved into the range, 3 to 4 looks in the median and 6 at most were enough on 3,500 other such samples for <span class="math notranslate nohighlight">\(|b F| \le 10^{-12}\)</span>
+(<span class="math notranslate nohighlight">\(|F|\)</span> if all entered late). The hardest data tried have few units from the start and up to <span class="math notranslate nohighlight">\(10^7\)</span> late ones: there it was 5 in the median and 10 at most with Theorem 5, on 400 samples, and up to 26 with Theorem 4.</p>
+<p><em>An answer can be checked by itself.</em> However a shape was found, Theorem 2 says from one look how far it is from the best one. It needs <span class="math notranslate nohighlight">\(R\)</span>, and nothing of the search.</p>
+</section>
+<section id="other-laws-with-the-same-equation">
+<h2>Other laws with the same equation<a class="headerlink" href="#other-laws-with-the-same-equation" title="Link to this heading"></a></h2>
+<p>Let a hazard, or the rate of a repairable system’s events, be <span class="math notranslate nohighlight">\(\mu \, k(t) \, e^{\theta g(t)}\)</span> with a known <span class="math notranslate nohighlight">\(k \ge 0\)</span> and <span class="math notranslate nohighlight">\(g\)</span>. With <span class="math notranslate nohighlight">\(r\)</span> events at the times <span class="math notranslate nohighlight">\(t_f\)</span> and <span class="math notranslate nohighlight">\(n(t)\)</span> units under watch the log-likelihood is, but for a number,</p>
+<div class="math notranslate nohighlight">
+\[r \log \mu + \theta \sum_f g(t_f) - \mu \int n(t) \, k(t) \, e^{\theta g(t)} dt . \qquad (5)\]</div>
+<p>Let <span class="math notranslate nohighlight">\(\bar g\)</span> be the mean of the <span class="math notranslate nohighlight">\(g(t_f)\)</span>, and <span class="math notranslate nohighlight">\(E_\theta\)</span> the mean over the time under watch, weighted by <span class="math notranslate nohighlight">\(n k e^{\theta g}\)</span>.</p>
+<p><strong>Theorem 6.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(g\)</span> <em>lie between</em> <span class="math notranslate nohighlight">\(\alpha\)</span> <em>and</em> <span class="math notranslate nohighlight">\(M\)</span> <em>over the time under watch (where</em> <span class="math notranslate nohighlight">\(n k &gt; 0\)</span>), <em>no closer bounds being possible, with</em> <span class="math notranslate nohighlight">\(R = M - \alpha\)</span> <em>finite and above 0. (a) At</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>and the best</em> <span class="math notranslate nohighlight">\(\mu\)</span> <em>(5) is</em> <span class="math notranslate nohighlight">\(- r \log \int n k \, e^{\theta (g - \bar g)} dt\)</span> <em>and a number without</em> <span class="math notranslate nohighlight">\(\theta\)</span>. <em>So the best</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>among all real numbers is the one root of</em></p>
+<div class="math notranslate nohighlight">
+\[F(\theta) = E_\theta[g] - \bar g = 0 ,\]</div>
+<p><em>and there is one exactly if</em> <span class="math notranslate nohighlight">\(\alpha &lt; \bar g &lt; M\)</span>. <em>(b) It is above 0 exactly if</em> <span class="math notranslate nohighlight">\(E_0[g] &lt; \bar g\)</span>, <em>0 if they are equal, and else below. (c)</em> <span class="math notranslate nohighlight">\(F' &gt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(|F''| \le R F'\)</span>, <em>so Theorems 2 and 3 hold with</em> <span class="math notranslate nohighlight">\(k = R\)</span>, <em>on both sides of 0. And</em> <span class="math notranslate nohighlight">\(|\theta^*| \ge 4 |F(0)| / R^2\)</span>.</p>
+<p><em>Proof.</em> (a) is as Theorem 1 (a). As <span class="math notranslate nohighlight">\(\theta \to \infty\)</span> the weight gathers where <span class="math notranslate nohighlight">\(g\)</span> is near <span class="math notranslate nohighlight">\(M\)</span>, and as <span class="math notranslate nohighlight">\(\theta \to - \infty\)</span> where it is near <span class="math notranslate nohighlight">\(\alpha\)</span>; the mean is always strictly between. (b) <span class="math notranslate nohighlight">\(F\)</span> rises. (c) <span class="math notranslate nohighlight">\(F'\)</span> is the variance and <span class="math notranslate nohighlight">\(F''\)</span> the third central moment of <span class="math notranslate nohighlight">\(g\)</span>, which is within <span class="math notranslate nohighlight">\(R\)</span> of its mean. The rest is as for units that
+all entered late: (3) and the proofs of Theorems 2 and 3 use nothing else, and <span class="math notranslate nohighlight">\(F' \le R^2 / 4\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A second end for the search is found by doubling <span class="math notranslate nohighlight">\(4 |F(0)| / R^2\)</span> until the sign of <span class="math notranslate nohighlight">\(F\)</span> changes; then the rules of Theorems 4 and 5 for <span class="math notranslate nohighlight">\(n_0 = 0\)</span> do.</p>
+<ul>
+<li><p><em>Gompertz,</em> the hazard <span class="math notranslate nohighlight">\(\mu e^{\nu x}\)</span>: <span class="math notranslate nohighlight">\(g\)</span> is the age. <em>The best</em> <span class="math notranslate nohighlight">\(\nu\)</span> <em>is the one at which the mean age under watch, weighted by</em> <span class="math notranslate nohighlight">\(e^{\nu x}\)</span>, <em>is the mean age of the failures.</em> There is one unless all failures are at the greatest age that anybody reached. (The mean age of the failures is above the least age under watch, as each unit was watched before it failed.) It is above 0, a rising hazard,
+exactly if the plain mean age under watch is below the failures’ mean age,</p>
+<div class="math notranslate nohighlight">
+\[\frac{\sum_i n_i (x_i^2 - a_i^2)}{2 \sum_i n_i (x_i - a_i)} &lt; \bar x_{\text{failed}} .\]</div>
+<p><span class="math notranslate nohighlight">\(R\)</span> is at most the greatest age. <em>With</em> <span class="math notranslate nohighlight">\(\nu \le 0\)</span> <em>the best answer is as good as any other:</em> at 0 it is the Exponential, and below 0 a law under which the share <span class="math notranslate nohighlight">\(e^{- \mu / |\nu|}\)</span> of the units never fails. If only <span class="math notranslate nohighlight">\(\nu &gt; 0\)</span> is allowed there is then no best Gompertz: the likelihood falls from <span class="math notranslate nohighlight">\(\nu = 0\)</span> on, and the best that is approached is the Exponential.</p>
+</li>
+<li><p><em>The log-linear Poisson process</em> (Cox and Lewis), the rate <span class="math notranslate nohighlight">\(e^{\alpha + \beta t}\)</span> of one system or several, each watched from any time to any time: <span class="math notranslate nohighlight">\(g\)</span> is the time, <span class="math notranslate nohighlight">\(\bar g\)</span> the mean time of all events. A rising rate exactly if the events come later in the mean than the time under watch.</p></li>
+<li><p><em>Goel and Okumoto’s process</em>, the rate <span class="math notranslate nohighlight">\(a b e^{- b t}\)</span>: the same with <span class="math notranslate nohighlight">\(\theta = - b\)</span>, and only <span class="math notranslate nohighlight">\(b &gt; 0\)</span> allowed. There is a best one exactly if the events are earlier in the mean than the time under watch, for one system watched from 0 to <span class="math notranslate nohighlight">\(T\)</span> earlier than <span class="math notranslate nohighlight">\(T / 2\)</span>, and later than the first moment watched.</p></li>
+<li><p><em>Yamada’s delayed S-shaped process</em>, the rate <span class="math notranslate nohighlight">\(a b^2 t e^{- b t}\)</span>: <span class="math notranslate nohighlight">\(k(t) = t\)</span>. For one system from 0 to <span class="math notranslate nohighlight">\(T\)</span>: exactly if the mean time is below <span class="math notranslate nohighlight">\(\frac23 T\)</span>. <em>The Rayleigh process</em>, a rate in proportion to <span class="math notranslate nohighlight">\(t e^{- \theta' t^2}\)</span>: <span class="math notranslate nohighlight">\(g = t^2\)</span>, <span class="math notranslate nohighlight">\(k = t\)</span>, exactly if the mean of the squares is below <span class="math notranslate nohighlight">\(T^2 / 2\)</span>.</p></li>
+<li><p><em>An Exponential with one covariate</em> <span class="math notranslate nohighlight">\(z\)</span>, the hazard <span class="math notranslate nohighlight">\(\mu e^{\theta z}\)</span>, in proportional hazards: <span class="math notranslate nohighlight">\(g = z\)</span>, and the time under watch counts for its unit. There is a best <span class="math notranslate nohighlight">\(\theta\)</span> exactly if the failures’ mean covariate is strictly between the least and the greatest among the units.</p></li>
+<li><p><em>A Weibull, a Gumbel, and the power-law process</em> (Crow, Duane) are the case of this page with <span class="math notranslate nohighlight">\(g = \log t\)</span>, or <span class="math notranslate nohighlight">\(t\)</span> from minus infinity on. If every system is watched from 0, <span class="math notranslate nohighlight">\(\alpha = - \infty\)</span>, and Theorem 6 does not apply but Theorems 1 to 5 do. For one system from 0 to <span class="math notranslate nohighlight">\(T\)</span> <span class="math notranslate nohighlight">\(F = \log T - 1 / b - \bar g\)</span>, which gives the known <span class="math notranslate nohighlight">\(b = r / \sum \log (T / t_f)\)</span>.</p></li>
+</ul>
+</section>
+<section id="zeros">
+<h2>Zeros<a class="headerlink" href="#zeros" title="Link to this heading"></a></h2>
+<p>With <em>zero inflation</em> a unit has failed at the age 0 with the chance <span class="math notranslate nohighlight">\(f_0\)</span>, and else follows the law: the chance to run beyond an age <span class="math notranslate nohighlight">\(x &gt; 0\)</span> is <span class="math notranslate nohighlight">\((1 - f_0) S(x)\)</span>.</p>
+<p><strong>Theorem 7.</strong> <em>Let the data be</em> <span class="math notranslate nohighlight">\(z \ge 1\)</span> <em>zeros, failures at known ages above 0, and units still running, with entry at 0 or late, above 0. Let</em> <span class="math notranslate nohighlight">\(n_s\)</span> <em>be the number of units watched from 0 that were not zeros, and</em> <span class="math notranslate nohighlight">\(n_s \ge 1\)</span>. <em>Then the log-likelihood is</em></p>
+<div class="math notranslate nohighlight">
+\[z \log f_0 + n_s \log (1 - f_0)\]</div>
+<p><em>and the log-likelihood of the law alone on the rows that are not zeros. So the best answers are</em> <span class="math notranslate nohighlight">\(f_0 = z / (z + n_s)\)</span> <em>with the best answers of the law on those rows, whatever the law is.</em></p>
+<p><em>Proof.</em> A zero adds <span class="math notranslate nohighlight">\(\log f_0\)</span>. A unit watched from 0 adds <span class="math notranslate nohighlight">\(\log (1 - f_0)\)</span> and what the law adds. One that entered at <span class="math notranslate nohighlight">\(a &gt; 0\)</span> is seen given that it ran beyond <span class="math notranslate nohighlight">\(a\)</span>, and <span class="math notranslate nohighlight">\((1 - f_0) f(x) / ((1 - f_0) S(a))\)</span> is without <span class="math notranslate nohighlight">\(f_0\)</span>; so for a unit still running. The two parts have no number in common. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Where it does not split:</em> a unit found failed by an age <span class="math notranslate nohighlight">\(x\)</span>, whose chance is <span class="math notranslate nohighlight">\(f_0 + (1 - f_0) F(x)\)</span>; a range from 0; and a window that ends. With no zeros <span class="math notranslate nohighlight">\(f_0 = 0\)</span> is best, and with nothing else there is no law to fit.</p>
+</section>
+<section id="a-limited-share-with-all-running-units-at-one-age">
+<h2>A limited share, with all running units at one age<a class="headerlink" href="#a-limited-share-with-all-running-units-at-one-age" title="Link to this heading"></a></h2>
+<p>A share <span class="math notranslate nohighlight">\(p \le 1\)</span> of the units can fail at all, with the chance <span class="math notranslate nohighlight">\(F_\theta(x)\)</span> by the age <span class="math notranslate nohighlight">\(x\)</span>. There are <span class="math notranslate nohighlight">\(r \ge 1\)</span> failures at known ages, and <span class="math notranslate nohighlight">\(m \ge 1\)</span> units still running, all at one age <span class="math notranslate nohighlight">\(T\)</span> that no failure is beyond. <span class="math notranslate nohighlight">\(N = r + m\)</span>. Let <span class="math notranslate nohighlight">\(L_R(\theta) = \sum_f \log (f_\theta(x_f) / F_\theta(T))\)</span>, the log-likelihood of the failures
+alone, given that they failed by <span class="math notranslate nohighlight">\(T\)</span>.</p>
+<p><strong>Theorem 8.</strong> <em>(a) For every law and every</em> <span class="math notranslate nohighlight">\(\theta\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(B(q) = r \log q + m \log (1 - q)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\ell(\theta, p) = B(p F_\theta(T)) + L_R(\theta) ,\]</div>
+<p><em>and the best</em> <span class="math notranslate nohighlight">\(p\)</span> <em>is</em> <span class="math notranslate nohighlight">\(\frac{r}{N} / F_\theta(T)\)</span> <em>if that is at most 1, and else 1. (b) If</em> <span class="math notranslate nohighlight">\(L_R\)</span> <em>has a highest point</em> <span class="math notranslate nohighlight">\(\hat \theta\)</span> <em>and</em> <span class="math notranslate nohighlight">\(F_{\hat \theta}(T) \ge r / N\)</span>, <em>then it is the best answer, with that</em> <span class="math notranslate nohighlight">\(p\)</span>. <em>(c) Let</em> <span class="math notranslate nohighlight">\(\theta_1\)</span> <em>be a best answer of the plain fit,</em> <span class="math notranslate nohighlight">\(p = 1\)</span>. <em>If</em></p>
+<div class="math notranslate nohighlight">
+\[F_{\theta_1}(T) &gt; \frac rN \qquad (6)\]</div>
+<p><em>then</em> <span class="math notranslate nohighlight">\(p = 1\)</span> <em>is not best. (d) For the Normal, LogNormal, Gamma, Beta, InverseGaussian, Exponential and Rayleigh:</em> <span class="math notranslate nohighlight">\((\theta_1, 1)\)</span> <em>is the best answer, and the only one, exactly if (6) is false. If (6) is true a best answer, where there is one, has</em> <span class="math notranslate nohighlight">\(p = \frac rN / F_\theta(T) &lt; 1\)</span> <em>and the</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>of the failures alone.</em></p>
+<p><em>Proof.</em> (a) A failure adds <span class="math notranslate nohighlight">\(\log (p f)\)</span>, a running unit <span class="math notranslate nohighlight">\(\log (1 - p F(T))\)</span>. Put <span class="math notranslate nohighlight">\(p f = p F(T) \cdot f / F(T)\)</span>. <span class="math notranslate nohighlight">\(B\)</span> rises up to <span class="math notranslate nohighlight">\(r / N\)</span> and falls after it, and <span class="math notranslate nohighlight">\(p F_\theta(T)\)</span> can be all numbers up to <span class="math notranslate nohighlight">\(F_\theta(T)\)</span>.</p>
+<ol class="loweralpha simple" start="2">
+<li><p><span class="math notranslate nohighlight">\(\ell \le B(r / N) + L_R(\hat \theta)\)</span> for every member, and this one reaches it.</p></li>
+<li><p>The slope in <span class="math notranslate nohighlight">\(p\)</span> at <span class="math notranslate nohighlight">\((\theta_1, 1)\)</span> is <span class="math notranslate nohighlight">\(B'(F) F\)</span> with <span class="math notranslate nohighlight">\(F = F_{\theta_1}(T)\)</span>, below 0 by (6). So a <span class="math notranslate nohighlight">\(p\)</span> a little less is better, and the plain fit is the best with <span class="math notranslate nohighlight">\(p = 1\)</span>.</p></li>
+</ol>
+<p>(d) If (6) is false the slope in <span class="math notranslate nohighlight">\(p\)</span> at <span class="math notranslate nohighlight">\((\theta_1, 1)\)</span> is 0 or above, and that in <span class="math notranslate nohighlight">\(\theta\)</span> is 0. By Theorem 5 of <code class="docutils literal notranslate"><span class="pre">limited_share</span></code>, which is for these families in this case, such a member is the only highest point. If (6) is true the best has <span class="math notranslate nohighlight">\(p &lt; 1\)</span> by (c), so <span class="math notranslate nohighlight">\(p F_\theta(T) = r / N\)</span> by (a), and <span class="math notranslate nohighlight">\(\ell = B(r/N) + L_R\)</span> near it, so the slope of <span class="math notranslate nohighlight">\(L_R\)</span> is 0 there.
+<span class="math notranslate nohighlight">\(L_R\)</span> has no other such place, being strictly concave in the numbers <span class="math notranslate nohighlight">\(\theta\)</span> of that page. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>In words, for the families of (d): <em>fit the plain law. If it expects no more failures by</em> <span class="math notranslate nohighlight">\(T\)</span> <em>than there were, the limited share is 1 and adds nothing. If it expects more, the share is below 1.</em></p>
+<p><strong>Theorem 9.</strong> (The Weibull.) <em>Let there be failures at two different ages, all running units at</em> <span class="math notranslate nohighlight">\(T\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(b_1\)</span> <em>be the shape of the plain fit. Its chance of failure by</em> <span class="math notranslate nohighlight">\(T\)</span> <em>is</em> <span class="math notranslate nohighlight">\(1 - e^{-c_1}\)</span>, <span class="math notranslate nohighlight">\(c_1 = r / (\sum_f (x_f / T)^{b_1} + m)\)</span>. <em>(a) A peak with</em> <span class="math notranslate nohighlight">\(p = 1\)</span> <em>is there exactly if</em> <span class="math notranslate nohighlight">\(1 - e^{-c_1} \le r / N\)</span>, <em>and it is the plain fit. (b) If</em> <span class="math notranslate nohighlight">\(r / N \ge 1 - e^{-3} = 0.9502\)</span> <em>there is one peak
+in all: that one, or if</em> <span class="math notranslate nohighlight">\(1 - e^{-c_1} &gt; r / N\)</span> <em>one with</em> <span class="math notranslate nohighlight">\(p &lt; 1\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(t = \log (x / T) \le 0\)</span>, <span class="math notranslate nohighlight">\(c\)</span> the cumulative hazard at <span class="math notranslate nohighlight">\(T\)</span>, and <span class="math notranslate nohighlight">\(\sigma(b) = \sum_f e^{b t_f}\)</span>. The plain log-likelihood is <span class="math notranslate nohighlight">\(P(b, c) = r \log (b c) + b \sum t_f - c \, (\sigma(b) + m)\)</span>, and <span class="math notranslate nohighlight">\(L_R = P + m c - r \log (1 - e^{-c})\)</span>. By Theorem 8 (a) the best over <span class="math notranslate nohighlight">\(p\)</span> is <span class="math notranslate nohighlight">\(P\)</span> for <span class="math notranslate nohighlight">\(c \le c_0 := - \log (1 - r/N)\)</span>, and <span class="math notranslate nohighlight">\(B(r/N) + L_R\)</span> for <span class="math notranslate nohighlight">\(c \ge c_0\)</span>. The two and their slopes agree at
+<span class="math notranslate nohighlight">\(c_0\)</span>, where <span class="math notranslate nohighlight">\(B' = 0\)</span>. At a given <span class="math notranslate nohighlight">\(b\)</span> both are strictly concave in <span class="math notranslate nohighlight">\(c\)</span>: for <span class="math notranslate nohighlight">\(L_R\)</span> the second slope is <span class="math notranslate nohighlight">\(- r / c^2 + r e^{-c} / (1 - e^{-c})^2 &lt; 0\)</span>, as <span class="math notranslate nohighlight">\(2 \sinh (c / 2) &gt; c\)</span>. So there is one best <span class="math notranslate nohighlight">\(c\)</span>, and all peaks lie on one curve over <span class="math notranslate nohighlight">\(b\)</span>. The best <span class="math notranslate nohighlight">\(c\)</span> is at most <span class="math notranslate nohighlight">\(c_0\)</span> exactly if that of <span class="math notranslate nohighlight">\(P\)</span>, <span class="math notranslate nohighlight">\(r / (\sigma(b) + m)\)</span>, is. This rises with <span class="math notranslate nohighlight">\(b\)</span>. So there is a <span class="math notranslate nohighlight">\(b_0\)</span>, perhaps 0 or
+infinity, with <span class="math notranslate nohighlight">\(p = 1\)</span> on the curve for <span class="math notranslate nohighlight">\(b \le b_0\)</span> and <span class="math notranslate nohighlight">\(p &lt; 1\)</span> beyond, and the curve’s height has a continuous slope.</p>
+<ol class="loweralpha simple">
+<li><p>For <span class="math notranslate nohighlight">\(b \le b_0\)</span> the height is that of the plain fit, <span class="math notranslate nohighlight">\(- r \log I(b)\)</span> with <span class="math notranslate nohighlight">\(t\)</span> from the failures’ mean, strictly concave by Theorem 1. So it has a peak there exactly if <span class="math notranslate nohighlight">\(b_1 \le b_0\)</span> (a peak at <span class="math notranslate nohighlight">\(b_0\)</span> itself is one of the plain fit, as the slope is 0 there), that is if <span class="math notranslate nohighlight">\(c_1 \le c_0\)</span>.</p></li>
+</ol>
+<p>(b) <span class="math notranslate nohighlight">\(c_0 \ge 3\)</span>. Beyond <span class="math notranslate nohighlight">\(b_0\)</span> the height is that of failures with one right truncation, on which <span class="math notranslate nohighlight">\(c \ge 3\)</span>: there its slope falls at each of its zeros (<code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>, Theorem 9). So once at 0 or below it is below 0 from there on. If <span class="math notranslate nohighlight">\(b_1 \le b_0\)</span> the slope at <span class="math notranslate nohighlight">\(b_0\)</span> is at most 0, and there is no peak beyond. If <span class="math notranslate nohighlight">\(b_1 &gt; b_0\)</span> it is above 0 at <span class="math notranslate nohighlight">\(b_0\)</span>, and there is one zero beyond at most, a peak. There is one, as the height goes to minus infinity with
+<span class="math notranslate nohighlight">\(b \to \infty\)</span>: it is at most <span class="math notranslate nohighlight">\(B(r/N) + \max_c L_R\)</span>, and <span class="math notranslate nohighlight">\(L_R \le r \log (b c) + b \sum t_f - c \sigma(b) + r \max(0, - \log(1 - e^{-c}))\)</span>, whose highest value over <span class="math notranslate nohighlight">\(c \ge c_0\)</span> is at most <span class="math notranslate nohighlight">\(r \log b + b (\sum t_f - r \max t_f)\)</span> and a number, and the bracket is below 0 with two different ages. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>With fewer failed there can be two peaks, and the one with</strong> <span class="math notranslate nohighlight">\(p &lt; 1\)</span> <strong>can be the better.</strong> Eleven failures at 90, one at 39, and 100 units still running at <span class="math notranslate nohighlight">\(T = 100\)</span>. The plain fit has the shape 5.912 and the scale 144.53, with <span class="math notranslate nohighlight">\(F(T) = 0.107126\)</span>, which is a little below <span class="math notranslate nohighlight">\(r / N = 12 / 112 = 0.107143\)</span>: (6) is false, and by Theorem 9 (a) it is a peak, with the log-likelihood -82.3878. But the shape 12.640 and the scale 90.048 with
+<span class="math notranslate nohighlight">\(p = 0.10969\)</span> have -82.1502 (both worked out in 50 digits; anyone can put the second in and see that it is more likely than the plain fit, which by Theorem 1 is the best with <span class="math notranslate nohighlight">\(p = 1\)</span>). So for a Weibull (6) is enough for <span class="math notranslate nohighlight">\(p &lt; 1\)</span>, but not needed. The failures seen are mostly close together and one is far below: a steep law for a few of the units, or a flatter one for all, whose failures are for the most part still to come.</p>
+<p><em>What to do for a Weibull,</em> unless <span class="math notranslate nohighlight">\(r / N \ge 0.9503\)</span> (a little above <span class="math notranslate nohighlight">\(1 - e^{-3}\)</span>): look for both. The plain fit counts if (6) is false; the failures alone, with a right truncation at <span class="math notranslate nohighlight">\(T\)</span>, give the others, those of their peaks with <span class="math notranslate nohighlight">\(F(T) &gt; r / N\)</span>, each with <span class="math notranslate nohighlight">\(p = \frac rN / F(T)\)</span>. The highest is the best answer, by the proof above.</p>
+<p><em>By computation,</em> on 20,000 made-up samples with failures at two to four ages for each of 47 shares <span class="math notranslate nohighlight">\(r / N\)</span>: the two peaks came up in under 1 in 100 of them, at shares up to 0.90, and in most of those the one with <span class="math notranslate nohighlight">\(p &lt; 1\)</span> was the better. <strong>Not proven:</strong> that there are never two peaks with <span class="math notranslate nohighlight">\(p &lt; 1\)</span>; none was found.</p>
+</section>
+<section id="earlier-work">
+<h2>Earlier work<a class="headerlink" href="#earlier-work" title="Link to this heading"></a></h2>
+<p>For data without late entry see “Earlier work” in <code class="docutils literal notranslate"><span class="pre">weibull_direct_looks</span></code>: an error limit from one look, and halving from any start, are known there. For late entry this is what we have read ourselves:</p>
+<ul>
+<li><p><em>Condition (2) is known for failures alone with one entry age</em> <span class="math notranslate nohighlight">\(a\)</span> <em>for all.</em> Malevergne, Pisarenko and Sornette (2003, <a class="reference external" href="https://arxiv.org/abs/physics/0305089">arXiv:physics/0305089</a>, appendix A, (56)) give it as necessary and sufficient, and Kizilersü, Kreer and Thomas (<em>Austrian Journal of Statistics</em> 45(3), 2016, (10)) as needed: with <span class="math notranslate nohighlight">\(y_i = \log (x_i / a)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[2 \, \bar y^2 &gt; \overline{y^2} .\]</div>
+<p>That is (2) when all <span class="math notranslate nohighlight">\(\lambda_i\)</span> are the same: then <span class="math notranslate nohighlight">\(\lambda = - \bar y\)</span>, <span class="math notranslate nohighlight">\(u_i = y_i - \bar y\)</span> and <span class="math notranslate nohighlight">\(\overline{u^2} - \lambda^2 = \overline{y^2} - 2 \bar y^2\)</span>. In (2) the entry ages may differ, and units may still be running. The rule in <span class="math notranslate nohighlight">\(y\)</span> is not to be used then, nor do they say that it is: failures at 12, 11, 21 and 14 with entries at 10, 10, 1 and 10 have a best Weibull,
+with the shape 2.8945 and the scale 14.282, where it says that there is none; and 30, 3, 3 and 3 with entries at 10, 2, 2 and 2 have none, where it says that there is one.</p>
+</li>
+<li><p><em>The equation (1) with any entry ages and units still running.</em> Kundu, Mitra and Ganguly (2020, <a class="reference external" href="https://arxiv.org/abs/2008.07966">arXiv:2008.07966</a>) have it for failures of two causes with one shape. With <span class="math notranslate nohighlight">\(w(b) = b \, I(b)\)</span> they prove one peak if <span class="math notranslate nohighlight">\(w w'' - w'^2 \ge 0\)</span> at every shape, and leave the other data open. Theorem 1 (b) needs no condition, as it is <span class="math notranslate nohighlight">\(I\)</span> and not <span class="math notranslate nohighlight">\(w\)</span> that is a sum of <span class="math notranslate nohighlight">\(e^{b t}\)</span>
+over the time under watch. If all units entered late theirs never holds: <span class="math notranslate nohighlight">\(w(b)\)</span> is then close to <span class="math notranslate nohighlight">\(b \, I(0)\)</span> for a small <span class="math notranslate nohighlight">\(b\)</span>, and <span class="math notranslate nohighlight">\(w w'' - w'^2\)</span> to <span class="math notranslate nohighlight">\(- I(0)^2\)</span>.</p></li>
+</ul>
+<p><em>Several causes with one shape.</em> If the cause of each failure is known, the log-likelihood with the best rate for each cause is that of Theorem 1 (a) and a number without <span class="math notranslate nohighlight">\(b\)</span>, as the rates share out <span class="math notranslate nohighlight">\(r / I(b)\)</span> by the numbers of failures. So Theorems 1 to 5 hold for them as they stand, for any number of causes with a failure each.</p>
+</section>
+<section id="what-is-not-here">
+<h2>What is not here<a class="headerlink" href="#what-is-not-here" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><em>Rounding.</em> The integrals over a short stretch are small differences, and have to be worked out as integrals and not from <span class="math notranslate nohighlight">\(e^{b u} - e^{b \lambda}\)</span>. How far rounding can move <span class="math notranslate nohighlight">\(q\)</span> is <strong>not proven</strong>.</p></li>
+<li><p><em>Units found failed, intervals, and windows that end.</em> The likelihood is then not <span class="math notranslate nohighlight">\(I\)</span> alone, and it can have several peaks.</p></li>
+<li><p>The bounds of the first page do not contain <span class="math notranslate nohighlight">\(R\)</span>, which one very early failure makes large. Those here do. For data without late entry both hold.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="weibull_direct_any.html" class="btn btn-neutral float-left" title="The Weibull Shape for Any Rows in Any Windows" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="weibull_direct_looks.html" class="btn btn-neutral float-right" title="The Weibull Shape Without a Search" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

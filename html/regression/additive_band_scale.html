@@ -1,0 +1,637 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Scale of an Additive Model’s Bounds &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Semi-Parametric Proportional Odds" href="proportional_odds.html" />
+    <link rel="prev" title="Cox-Aalen" href="cox_aalen.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="../surpyval.html">API</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.nonparametric.html">Non-Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.parametric.html">Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.bayes.html">Bayesian Fitting</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../surpyval.regression.html">Regression Modelling</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="../surpyval.regression.html#semi-parametric-models">Semi-Parametric Models</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="cox_ph.html">Cox Proportional Hazards</a></li>
+<li class="toctree-l4"><a class="reference internal" href="interval_cox.html">Interval-Censored Cox (Semi-Parametric PH)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="additive_hazards.html">Semi-Parametric Additive Hazards</a></li>
+<li class="toctree-l4"><a class="reference internal" href="aalen_additive.html">Non-Parametric Additive Hazards (Aalen)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="cox_aalen.html">Cox-Aalen</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">The Scale of an Additive Model’s Bounds</a></li>
+<li class="toctree-l4"><a class="reference internal" href="proportional_odds.html">Semi-Parametric Proportional Odds</a></li>
+<li class="toctree-l4"><a class="reference internal" href="buckley_james.html">Buckley-James</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rank_aft.html">Rank-based AFT (Gehan and log-rank)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="quantile_regression.html">Censored Quantile Regression</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#parametric-models">Parametric Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#which-family-a-model-is">Which Family a Model Is</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#covariates-on-every-parameter">Covariates on Every Parameter</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#correlated-observations">Correlated Observations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#choosing-covariates">Choosing Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#regression-on-a-probability-or-a-mean">Regression on a Probability or a Mean</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.regression.html#plotting">Plotting</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.ml.html">Machine Learning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.competing_risks.html">Competing Risks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.counting.html">Recurrent Event Models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.degradation.html">Degradation Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.multivariate.html">Multivariate Modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.test_planning.html">Test Planning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../comparison_and_validation.html">Comparison Tests and Validation Metrics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.serialisation.html">Saving and Loading Models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.utilities.html">Utilities</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.datasets.html">Datasets</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.html">API</a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.regression.html">Regression Modelling</a></li>
+      <li class="breadcrumb-item active">The Scale of an Additive Model’s Bounds</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/regression/additive_band_scale.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-scale-of-an-additive-model-s-bounds">
+<h1>The Scale of an Additive Model’s Bounds<a class="headerlink" href="#the-scale-of-an-additive-model-s-bounds" title="Link to this heading"></a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code> and <code class="docutils literal notranslate"><span class="pre">AdditiveHazards</span></code> bound a unit’s
+survival from its estimated cumulative hazard <span class="math notranslate nohighlight">\(\hat H\)</span> and the
+standard error of it. <code class="docutils literal notranslate"><span class="pre">bound_type=</span></code> says on which scale, in <code class="docutils literal notranslate"><span class="pre">cb</span></code> and
+<code class="docutils literal notranslate"><span class="pre">quantile_cb</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code> puts the interval on <span class="math notranslate nohighlight">\(\log H\)</span>:
+<span class="math notranslate nohighlight">\(\hat H e^{\pm z\,\mathrm{se}/\hat H}\)</span>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code> on <span class="math notranslate nohighlight">\(H\)</span> itself: <span class="math notranslate nohighlight">\(\hat H \pm z\,\mathrm{se}\)</span>, not
+below 0;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;plain&quot;</span></code> on the survival: <span class="math notranslate nohighlight">\(\hat S \pm z \hat S\,\mathrm{se}\)</span>,
+inside [0, 1];</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;mixed&quot;</span></code>, the default, takes the upper end of the survival from
+<code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code> and the lower end from <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code>. Where <span class="math notranslate nohighlight">\(\hat H\)</span> is
+below <span class="math notranslate nohighlight">\(z\,\mathrm{se}\)</span>, the lower end is held at
+<span class="math notranslate nohighlight">\(e^{-e z\,\mathrm{se}}\)</span>, the value it has at <span class="math notranslate nohighlight">\(\hat H =
+z\,\mathrm{se}\)</span>.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> offers the first three, and its default is <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code>.</p>
+<p><strong>Why these models have a default of their own.</strong> An additive hazard can
+come near 0 for a unit at the edge of the covariates, while the error of its
+estimate, which rests on all the units, does not shrink with it. The
+logarithm of such an estimate is far from normal, and log-log then fails at
+both ends:</p>
+<ul class="simple">
+<li><p>The upper end of the survival is too low: the truth lies above it.</p></li>
+<li><p>The lower end says nothing. The upper end of <span class="math notranslate nohighlight">\(H\)</span>,
+<span class="math notranslate nohighlight">\(\hat H e^{z\,\mathrm{se}/\hat H}\)</span>, is least at <span class="math notranslate nohighlight">\(\hat H =
+z\,\mathrm{se}\)</span> and grows without limit as <span class="math notranslate nohighlight">\(\hat H\)</span> falls to 0: with
+an estimated survival of 0.985 the band can be 0 to 1. The lower end of a
+quantile, read from the same curve, is then the first failure or so.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code> has neither fault, and one at ordinary units: its lower bound of the
+survival, the one a reliability is read from, is too high.</p>
+<p><strong>What was measured.</strong> Samples were simulated from additive models (two arms,
+a continuous covariate, both, or a covariate of three levels; 50, 100 or 200
+units; 30% or none censored; 2,000 samples of each design), and the 95%
+bounds, two-sided and one-sided, counted that held the true survival, at 132
+ages by which a unit’s group has 5 failures or more on average. The table
+gives the share that did, on average over the ages, and the lowest share at
+any of them in brackets.</p>
+<table class="docutils align-default" id="id1">
+<caption><span class="caption-text">Coverage of 95% bounds of the survival</span><a class="headerlink" href="#id1" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Ages</p></th>
+<th class="head"><p>Bound</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">&quot;mixed&quot;</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">&quot;plain&quot;</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>a unit of low hazard, at the edge of a continuous covariate alone (12)</p></td>
+<td><p>two-sided</p></td>
+<td><p>0.963 (0.919)</p></td>
+<td><p>0.851 (0.826)</p></td>
+<td><p>0.949 (0.882)</p></td>
+<td><p>0.911 (0.810)</p></td>
+</tr>
+<tr class="row-odd"><td></td>
+<td><p>lower</p></td>
+<td><p>0.983 (0.942)</p></td>
+<td><p>0.991 (0.962)</p></td>
+<td><p>0.969 (0.891)</p></td>
+<td><p>0.970 (0.896)</p></td>
+</tr>
+<tr class="row-even"><td></td>
+<td><p>upper</p></td>
+<td><p>0.945 (0.926)</p></td>
+<td><p>0.812 (0.783)</p></td>
+<td><p>0.945 (0.926)</p></td>
+<td><p>0.899 (0.857)</p></td>
+</tr>
+<tr class="row-odd"><td><p>all others (120)</p></td>
+<td><p>two-sided</p></td>
+<td><p>0.972 (0.918)</p></td>
+<td><p>0.952 (0.875)</p></td>
+<td><p>0.939 (0.879)</p></td>
+<td><p>0.935 (0.867)</p></td>
+</tr>
+<tr class="row-even"><td></td>
+<td><p>lower</p></td>
+<td><p>0.958 (0.916)</p></td>
+<td><p>0.958 (0.916)</p></td>
+<td><p>0.919 (0.865)</p></td>
+<td><p>0.941 (0.872)</p></td>
+</tr>
+<tr class="row-odd"><td></td>
+<td><p>upper</p></td>
+<td><p>0.974 (0.949)</p></td>
+<td><p>0.945 (0.865)</p></td>
+<td><p>0.974 (0.949)</p></td>
+<td><p>0.945 (0.876)</p></td>
+</tr>
+</tbody>
+</table>
+<p>Over the three kinds of bound at the 132 ages, 8 are below 93% for
+<code class="docutils literal notranslate"><span class="pre">&quot;mixed&quot;</span></code>, 44 for <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code>, 124 for <code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code> and 114 for <code class="docutils literal notranslate"><span class="pre">&quot;plain&quot;</span></code>.
+Of all the predictions above 0.9, at every time of every fitted curve, 8.6% of
+the <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code> bands have a lower end below 0.01, and fewer than 0.05% of
+the others’ (in the study’s samples, of 50 to 200 units). For the median life
+of the unit of low hazard in the design of three levels (100 units, none
+censored), by <code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code>, the lower end of <code class="docutils literal notranslate"><span class="pre">quantile_cb</span></code> is 0.48 of the
+true median in the middle sample, and 0.03 of it by <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code>.</p>
+<p><strong>What it costs.</strong> The two-sided interval of <code class="docutils literal notranslate"><span class="pre">&quot;mixed&quot;</span></code> is 1.16 times as
+wide as that of <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code> on average (over the 117 ages where both cover
+93% or more), and at most ages it holds the truth more often than it says: a
+95% interval held it in 97.1% of samples. It is most cautious where few have
+failed: of 90% intervals of <code class="docutils literal notranslate"><span class="pre">AdditiveHazards</span></code> for one of two arms, 200 units
+in all, about 97% held the truth at the age by which 5% of the arm have failed
+(94% by <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code>), and 91% at its median life (89%), in 400 samples.
+Where a unit lies well inside the data, or in an arm of its own, the two-sided
+<code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code> interval keeps its 95% and is narrower, and is one word away.
+(Its one-sided upper bound of the survival can fall short there too: 0.900 to
+0.922 at four ages of <code class="docutils literal notranslate"><span class="pre">AdditiveHazards</span></code> in two arms.)</p>
+<p><strong>Where no scale helps.</strong> Before about 5 failures have been seen among units
+like the one asked about, every scale can fall well short. At such ages the
+lowest coverage of <code class="docutils literal notranslate"><span class="pre">&quot;mixed&quot;</span></code> was 0.664, for an arm with one failure
+expected: nearly all of the misses were samples with no failure in the arm
+yet, an estimate of 0 with a standard error of 0. The case bootstrap
+(<code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code>) has nothing to draw there either.</p>
+<p><strong>How the default was chosen.</strong> In three studies, each with a design and a
+rule written down before it was run, and each of the later two because of
+what the one before had not asked:</p>
+<ol class="arabic simple">
+<li><p>The first compared <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;plain&quot;</span></code>, and its rule
+picked <code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code>. That was set aside after its results were seen, because
+the rule had not weighed the one-sided lower bound, which <code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code> took
+below 93% at 60 of 77 ages where <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code> was right.</p></li>
+<li><p>The second added the lower end of <code class="docutils literal notranslate"><span class="pre">&quot;log-log&quot;</span></code> with the upper end of
+<code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code>, and its rule picked that. Its lower end still said nothing where
+the estimate is just above 0, which no coverage shows.</p></li>
+<li><p>The third added two ways to end this and counted such bands, and its rule
+picked the one that <code class="docutils literal notranslate"><span class="pre">&quot;mixed&quot;</span></code> is.</p></li>
+</ol>
+<p>R’s <code class="docutils literal notranslate"><span class="pre">timereg</span></code> (version 2.0.7) draws the bands of its <code class="docutils literal notranslate"><span class="pre">predict</span></code> on the
+plain scale.</p>
+<p>Every age of the third study, as <code class="docutils literal notranslate"><span class="pre">scripts/studies/additive_band_scale_3.py</span></code>
+printed it. In this table <code class="docutils literal notranslate"><span class="pre">held</span></code> is what <code class="docutils literal notranslate"><span class="pre">bound_type=&quot;mixed&quot;</span></code> is, and
+<code class="docutils literal notranslate"><span class="pre">mixed</span></code> and <code class="docutils literal notranslate"><span class="pre">joined</span></code> are the two forms that were not taken (the script
+says what they are). <code class="docutils literal notranslate"><span class="pre">failures</span></code> is the number expected in the unit’s group
+by the age, <code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">band</span></code> the share of samples whose fit had stopped before it,
+and <code class="docutils literal notranslate"><span class="pre">width</span></code> the mean width of the two-sided bounds. (The first two studies
+are <code class="docutils literal notranslate"><span class="pre">scripts/studies/additive_band_scale.py</span></code> and
+<code class="docutils literal notranslate"><span class="pre">additive_band_scale_2.py</span></code>, with their tables beside them.)</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>model           design         N  unit       age failures no band | two-sided: log-log     log   plain   mixed  joined    held | lower:     log-log     log   plain   mixed  joined    held | upper:     log-log     log   plain   mixed  joined    held | width:     log-log     log   plain   mixed  joined    held
+AalenAdditive   two arms      50  low      0.914     1.1*   0.000 |              0.641   0.664   0.664   0.664   0.664   0.664 |              0.664   0.664   0.664   0.664   0.664   0.664 |              0.910   0.997   0.997   0.997   0.997   0.997 |              0.170   0.101   0.103   0.181   0.181   0.156
+AalenAdditive   two arms      50  low      3.005     3.3*   0.338 |              0.921   0.860   0.856   0.961   0.961   0.961 |              0.962   0.860   0.860   0.962   0.962   0.962 |              0.948   0.984   0.977   0.984   0.984   0.984 |              0.292   0.243   0.246   0.333   0.333   0.324
+AalenAdditive   two arms      50  low      7.219     6.6*   0.985 |              0.967   0.933   0.933   0.967   0.967   0.967 |              0.967   0.867   0.967   0.967   0.967   0.967 |              0.967   0.967   0.967   0.967   0.967   0.967 |              0.372   0.372   0.367   0.443   0.443   0.443
+AalenAdditive   two arms      50  low     15.137     9.9*   1.000 |              0.000   0.000   0.000   0.000   0.000   0.000 |              0.000   0.000   0.000   0.000   0.000   0.000 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.322   0.310   0.308   0.382   0.382   0.382
+AalenAdditive   two arms      50  high     0.101     2.4*   0.000 |              0.895   0.920   0.915   0.920   0.920   0.920 |              0.922   0.922   0.922   0.922   0.922   0.922 |              0.914   0.993   0.973   0.993   0.993   0.993 |              0.252   0.187   0.191   0.280   0.280   0.264
+AalenAdditive   two arms      50  high     0.343     7.2    0.000 |              0.960   0.879   0.942   0.981   0.981   0.981 |              0.950   0.872   0.872   0.950   0.950   0.950 |              0.970   0.993   0.976   0.993   0.993   0.993 |              0.346   0.343   0.340   0.407   0.407   0.406
+AalenAdditive   two arms      50  high     0.880    14.4    0.000 |              0.965   0.949   0.945   0.981   0.981   0.981 |              0.958   0.895   0.952   0.958   0.958   0.958 |              0.959   0.987   0.959   0.987   0.987   0.987 |              0.366   0.395   0.380   0.432   0.432   0.432
+AalenAdditive   two arms      50  high     2.209    21.6    0.073 |              0.969   0.923   0.983   0.969   0.969   0.969 |              0.928   0.865   0.954   0.928   0.928   0.928 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.259   0.320   0.257   0.333   0.333   0.333
+CoxAalen        two arms      50  low      0.914     1.1*   0.000 |              0.739   0.713   0.713   0.768   0.713   0.713 |              0.769   0.713   0.713   0.769   0.714   0.714 |              0.938   0.996   0.996   0.996   0.996   0.996 |              0.223   0.101   0.103   0.234   0.178   0.156
+CoxAalen        two arms      50  low      3.005     3.3*   0.174 |              0.957   0.890   0.890   0.987   0.982   0.979 |              0.985   0.869   0.876   0.985   0.980   0.967 |              0.949   0.991   0.984   0.991   0.991   0.991 |              0.291   0.242   0.245   0.333   0.328   0.321
+CoxAalen        two arms      50  low      7.219     6.6*   0.888 |              0.960   0.906   0.906   0.987   0.987   0.978 |              0.955   0.866   0.902   0.955   0.955   0.955 |              0.955   0.978   0.960   0.978   0.978   0.978 |              0.379   0.380   0.375   0.451   0.451   0.451
+CoxAalen        two arms      50  low     15.137     9.9*   0.991 |              0.889   0.833   0.889   0.889   0.889   0.889 |              0.889   0.833   0.833   0.889   0.889   0.889 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.457   0.501   0.477   0.569   0.569   0.569
+CoxAalen        two arms      50  high     0.101     2.4*   0.000 |              0.914   0.886   0.890   0.945   0.945   0.944 |              0.946   0.829   0.841   0.946   0.945   0.944 |              0.938   0.991   0.983   0.991   0.991   0.991 |              0.244   0.187   0.190   0.273   0.273   0.260
+CoxAalen        two arms      50  high     0.343     7.2    0.000 |              0.962   0.908   0.914   0.982   0.982   0.979 |              0.958   0.877   0.892   0.958   0.958   0.958 |              0.955   0.986   0.972   0.986   0.986   0.986 |              0.347   0.346   0.342   0.410   0.410   0.410
+CoxAalen        two arms      50  high     0.880    14.4    0.000 |              0.950   0.924   0.921   0.971   0.971   0.971 |              0.947   0.895   0.926   0.947   0.947   0.947 |              0.952   0.986   0.946   0.986   0.986   0.986 |              0.382   0.416   0.399   0.456   0.456   0.456
+CoxAalen        two arms      50  high     2.209    21.6    0.042 |              0.964   0.928   0.935   0.968   0.968   0.968 |              0.934   0.889   0.961   0.934   0.934   0.934 |              0.983   1.000   0.932   1.000   1.000   1.000 |              0.267   0.355   0.255   0.368   0.368   0.368
+AdditiveHazards two arms      50  low      0.914     1.1*   0.000 |              0.834   0.967   0.952   0.975   0.975   0.975 |              1.000   0.980   0.981   1.000   1.000   1.000 |              0.784   0.930   0.916   0.930   0.930   0.930 |              0.411   0.186   0.192   0.429   0.326   0.293
+AdditiveHazards two arms      50  low      3.005     3.3*   0.000 |              0.935   0.954   0.943   0.987   0.986   0.985 |              0.999   0.953   0.959   0.999   0.998   0.998 |              0.897   0.966   0.949   0.966   0.966   0.966 |              0.330   0.270   0.274   0.375   0.365   0.355
+AdditiveHazards two arms      50  low      7.219     6.6    0.000 |              0.960   0.918   0.920   0.986   0.986   0.982 |              0.965   0.885   0.902   0.965   0.965   0.964 |              0.947   0.984   0.964   0.984   0.984   0.984 |              0.376   0.376   0.372   0.447   0.447   0.446
+AdditiveHazards two arms      50  low     15.137     9.9    0.005 |              0.958   0.917   0.926   0.977   0.977   0.977 |              0.954   0.885   0.915   0.954   0.954   0.954 |              0.959   0.990   0.955   0.990   0.990   0.990 |              0.442   0.487   0.463   0.545   0.545   0.545
+AdditiveHazards two arms      50  high     0.101     2.4*   0.000 |              0.903   0.904   0.904   0.929   0.929   0.929 |              0.930   0.863   0.868   0.930   0.930   0.930 |              0.953   0.987   0.982   0.987   0.987   0.987 |              0.129   0.123   0.122   0.147   0.147   0.147
+AdditiveHazards two arms      50  high     0.343     7.2    0.000 |              0.943   0.926   0.925   0.964   0.964   0.964 |              0.942   0.900   0.911   0.942   0.942   0.942 |              0.944   0.976   0.963   0.976   0.976   0.976 |              0.229   0.229   0.228   0.256   0.256   0.256
+AdditiveHazards two arms      50  high     0.880    14.4    0.000 |              0.951   0.948   0.943   0.973   0.973   0.973 |              0.963   0.929   0.951   0.963   0.963   0.963 |              0.940   0.971   0.938   0.971   0.971   0.971 |              0.290   0.304   0.297   0.328   0.328   0.328
+AdditiveHazards two arms      50  high     2.209    21.6    0.000 |              0.942   0.950   0.908   0.971   0.971   0.971 |              0.960   0.934   0.977   0.960   0.960   0.960 |              0.932   0.967   0.888   0.967   0.967   0.967 |              0.190   0.220   0.191   0.229   0.229   0.229
+AalenAdditive   two arms     200  low      0.914     4.4*   0.000 |              0.965   0.933   0.933   0.988   0.988   0.988 |              0.991   0.818   0.820   0.991   0.991   0.951 |              0.931   0.991   0.991   0.991   0.991   0.991 |              0.090   0.076   0.076   0.102   0.102   0.101
+AalenAdditive   two arms     200  low      3.005    13.2    0.008 |              0.948   0.927   0.932   0.969   0.969   0.969 |              0.960   0.918   0.923   0.960   0.960   0.960 |              0.948   0.974   0.967   0.974   0.974   0.974 |              0.141   0.137   0.137   0.158   0.158   0.158
+AalenAdditive   two arms     200  low      7.219    26.3*   0.955 |              0.934   0.912   0.923   0.945   0.945   0.945 |              0.934   0.923   0.923   0.934   0.934   0.934 |              0.967   0.967   0.967   0.967   0.967   0.967 |              0.193   0.194   0.193   0.212   0.212   0.212
+AalenAdditive   two arms     200  low     15.137    39.5*   1.000 |              0.000   0.000   0.000   0.000   0.000   0.000 |              0.000   0.000   0.000   0.000   0.000   0.000 |              0.000   0.000   0.000   0.000   0.000   0.000 |              0.000   0.000   0.000   0.000   0.000   0.000
+AalenAdditive   two arms     200  high     0.101     9.6    0.000 |              0.964   0.912   0.911   0.979   0.979   0.979 |              0.967   0.921   0.921   0.967   0.967   0.967 |              0.943   0.976   0.976   0.976   0.976   0.976 |              0.119   0.113   0.113   0.135   0.135   0.134
+AalenAdditive   two arms     200  high     0.343    28.8    0.000 |              0.953   0.934   0.938   0.970   0.970   0.970 |              0.946   0.917   0.921   0.946   0.946   0.946 |              0.955   0.971   0.966   0.971   0.971   0.971 |              0.177   0.177   0.177   0.193   0.193   0.193
+AalenAdditive   two arms     200  high     0.880    57.7    0.000 |              0.954   0.940   0.949   0.964   0.964   0.964 |              0.940   0.923   0.937   0.940   0.940   0.940 |              0.956   0.968   0.955   0.968   0.968   0.968 |              0.192   0.196   0.194   0.207   0.207   0.207
+AalenAdditive   two arms     200  high     2.209    86.5    0.000 |              0.955   0.947   0.947   0.968   0.968   0.968 |              0.941   0.922   0.962   0.941   0.941   0.941 |              0.964   0.980   0.935   0.980   0.980   0.980 |              0.126   0.134   0.127   0.139   0.139   0.139
+CoxAalen        two arms     200  low      0.914     4.4*   0.000 |              0.966   0.890   0.890   0.993   0.991   0.984 |              0.982   0.869   0.869   0.982   0.979   0.958 |              0.945   0.986   0.983   0.986   0.986   0.986 |              0.086   0.073   0.073   0.098   0.096   0.095
+CoxAalen        two arms     200  low      3.005    13.2    0.001 |              0.956   0.932   0.934   0.974   0.974   0.974 |              0.954   0.903   0.909   0.954   0.954   0.954 |              0.956   0.981   0.977   0.981   0.981   0.981 |              0.137   0.133   0.133   0.153   0.153   0.153
+CoxAalen        two arms     200  low      7.219    26.3*   0.551 |              0.955   0.938   0.941   0.968   0.968   0.968 |              0.945   0.910   0.924   0.945   0.945   0.945 |              0.960   0.982   0.971   0.982   0.982   0.982 |              0.192   0.193   0.192   0.211   0.211   0.211
+CoxAalen        two arms     200  low     15.137    39.5*   0.980 |              0.950   0.950   0.925   1.000   1.000   1.000 |              0.950   0.900   0.950   0.950   0.950   0.950 |              0.925   0.950   0.925   0.950   0.950   0.950 |              0.251   0.258   0.255   0.278   0.278   0.278
+CoxAalen        two arms     200  high     0.101     9.6    0.000 |              0.955   0.924   0.926   0.980   0.980   0.980 |              0.958   0.899   0.901   0.958   0.958   0.958 |              0.944   0.978   0.972   0.978   0.978   0.978 |              0.114   0.109   0.109   0.129   0.129   0.129
+CoxAalen        two arms     200  high     0.343    28.8    0.000 |              0.958   0.946   0.948   0.974   0.974   0.974 |              0.954   0.917   0.929   0.954   0.954   0.954 |              0.949   0.973   0.962   0.973   0.973   0.973 |              0.177   0.177   0.176   0.193   0.193   0.193
+CoxAalen        two arms     200  high     0.880    57.7    0.000 |              0.945   0.943   0.941   0.960   0.960   0.960 |              0.951   0.930   0.948   0.951   0.951   0.951 |              0.946   0.966   0.945   0.966   0.966   0.966 |              0.198   0.202   0.200   0.214   0.214   0.214
+CoxAalen        two arms     200  high     2.209    86.5    0.000 |              0.957   0.951   0.943   0.971   0.971   0.971 |              0.942   0.914   0.963   0.942   0.942   0.942 |              0.961   0.978   0.924   0.978   0.978   0.978 |              0.132   0.142   0.133   0.147   0.147   0.147
+AdditiveHazards two arms     200  low      0.914     4.4*   0.000 |              0.859   0.930   0.922   0.960   0.955   0.953 |              0.994   0.959   0.959   0.994   0.986   0.985 |              0.811   0.923   0.913   0.923   0.923   0.923 |              0.206   0.115   0.116   0.221   0.180   0.167
+AdditiveHazards two arms     200  low      3.005    13.2    0.000 |              0.953   0.951   0.954   0.980   0.980   0.979 |              0.992   0.949   0.956   0.992   0.992   0.992 |              0.922   0.963   0.954   0.963   0.963   0.963 |              0.158   0.152   0.152   0.178   0.178   0.178
+AdditiveHazards two arms     200  low      7.219    26.3    0.000 |              0.954   0.947   0.946   0.975   0.975   0.975 |              0.959   0.924   0.932   0.959   0.959   0.959 |              0.946   0.971   0.959   0.971   0.971   0.971 |              0.195   0.195   0.195   0.214   0.214   0.214
+AdditiveHazards two arms     200  low     15.137    39.5    0.000 |              0.954   0.936   0.942   0.967   0.967   0.967 |              0.941   0.913   0.931   0.941   0.941   0.941 |              0.957   0.980   0.960   0.980   0.980   0.980 |              0.241   0.247   0.244   0.265   0.265   0.265
+AdditiveHazards two arms     200  high     0.101     9.6    0.000 |              0.942   0.930   0.930   0.957   0.957   0.957 |              0.936   0.907   0.909   0.936   0.936   0.936 |              0.957   0.973   0.972   0.973   0.973   0.973 |              0.065   0.064   0.064   0.070   0.070   0.070
+AdditiveHazards two arms     200  high     0.343    28.8    0.000 |              0.945   0.938   0.939   0.956   0.956   0.956 |              0.950   0.931   0.935   0.950   0.950   0.950 |              0.950   0.968   0.960   0.968   0.968   0.968 |              0.116   0.116   0.116   0.123   0.123   0.123
+AdditiveHazards two arms     200  high     0.880    57.7    0.000 |              0.947   0.945   0.946   0.953   0.953   0.953 |              0.955   0.936   0.950   0.955   0.955   0.955 |              0.946   0.962   0.947   0.962   0.962   0.962 |              0.149   0.151   0.150   0.158   0.158   0.158
+AdditiveHazards two arms     200  high     2.209    86.5    0.000 |              0.951   0.949   0.939   0.962   0.962   0.962 |              0.953   0.939   0.968   0.953   0.953   0.953 |              0.946   0.963   0.925   0.963   0.963   0.963 |              0.098   0.101   0.098   0.105   0.105   0.105
+AalenAdditive   two arms      50  middle   0.225     1.3*   0.000 |              0.707   0.752   0.749   0.752   0.752   0.752 |              0.752   0.752   0.752   0.752   0.752   0.752 |              0.955   0.991   0.991   0.991   0.991   0.991 |              0.196   0.123   0.126   0.210   0.210   0.186
+AalenAdditive   two arms      50  middle   0.745     4.0*   0.000 |              0.950   0.928   0.919   0.985   0.985   0.985 |              0.988   0.851   0.880   0.988   0.988   0.967 |              0.949   0.986   0.976   0.986   0.986   0.986 |              0.312   0.277   0.278   0.362   0.362   0.356
+AalenAdditive   two arms      50  middle   1.818     8.1    0.051 |              0.958   0.924   0.928   0.988   0.988   0.987 |              0.962   0.895   0.911   0.962   0.962   0.962 |              0.944   0.985   0.956   0.985   0.985   0.985 |              0.387   0.397   0.390   0.459   0.459   0.459
+AalenAdditive   two arms      50  middle   3.953    12.1*   0.766 |              0.961   0.936   0.936   0.983   0.983   0.983 |              0.957   0.895   0.940   0.957   0.957   0.957 |              0.970   0.987   0.964   0.987   0.987   0.987 |              0.424   0.481   0.448   0.526   0.526   0.526
+CoxAalen        two arms      50  middle   0.225     1.3*   0.000 |              0.776   0.795   0.793   0.813   0.796   0.796 |              0.813   0.792   0.792   0.813   0.796   0.796 |              0.948   0.997   0.991   0.997   0.997   0.997 |              0.206   0.121   0.124   0.221   0.203   0.182
+CoxAalen        two arms      50  middle   0.745     4.0*   0.000 |              0.958   0.895   0.901   0.987   0.986   0.983 |              0.984   0.854   0.865   0.984   0.984   0.962 |              0.947   0.990   0.979   0.990   0.990   0.990 |              0.301   0.269   0.271   0.350   0.350   0.346
+CoxAalen        two arms      50  middle   1.818     8.1    0.033 |              0.952   0.913   0.914   0.977   0.977   0.977 |              0.950   0.883   0.900   0.950   0.950   0.950 |              0.950   0.988   0.964   0.988   0.988   0.988 |              0.391   0.402   0.395   0.466   0.466   0.466
+CoxAalen        two arms      50  middle   3.953    12.1*   0.583 |              0.952   0.911   0.925   0.968   0.968   0.968 |              0.933   0.869   0.915   0.933   0.933   0.933 |              0.971   0.996   0.959   0.996   0.996   0.996 |              0.442   0.514   0.468   0.562   0.562   0.562
+AdditiveHazards two arms      50  middle   0.225     1.3*   0.000 |              0.910   0.955   0.952   0.989   0.992   0.992 |              0.991   0.942   0.944   0.991   1.000   1.000 |              0.875   0.970   0.958   0.970   0.970   0.970 |              0.306   0.150   0.154   0.324   0.254   0.231
+AdditiveHazards two arms      50  middle   0.745     4.0*   0.000 |              0.936   0.939   0.939   0.980   0.980   0.975 |              0.992   0.944   0.948   0.992   0.991   0.988 |              0.905   0.963   0.947   0.963   0.963   0.963 |              0.358   0.286   0.291   0.404   0.388   0.375
+AdditiveHazards two arms      50  middle   1.818     8.1    0.000 |              0.942   0.942   0.931   0.985   0.985   0.985 |              0.983   0.921   0.945   0.983   0.983   0.982 |              0.921   0.964   0.933   0.964   0.964   0.964 |              0.393   0.401   0.395   0.465   0.465   0.464
+AdditiveHazards two arms      50  middle   3.953    12.1    0.006 |              0.960   0.948   0.937   0.985   0.985   0.985 |              0.964   0.915   0.952   0.964   0.964   0.964 |              0.949   0.988   0.935   0.988   0.988   0.988 |              0.421   0.481   0.446   0.524   0.524   0.524
+AalenAdditive   two arms     200  middle   0.225     5.4    0.000 |              0.954   0.895   0.891   0.989   0.989   0.963 |              0.968   0.900   0.900   0.968   0.968   0.968 |              0.957   0.983   0.983   0.983   0.983   0.983 |              0.097   0.085   0.085   0.110   0.110   0.109
+AalenAdditive   two arms     200  middle   0.745    16.1    0.000 |              0.960   0.942   0.938   0.978   0.978   0.978 |              0.959   0.911   0.917   0.959   0.959   0.959 |              0.945   0.975   0.971   0.975   0.975   0.975 |              0.152   0.150   0.149   0.169   0.169   0.169
+AalenAdditive   two arms     200  middle   1.818    32.3    0.000 |              0.950   0.942   0.941   0.965   0.965   0.965 |              0.959   0.926   0.937   0.959   0.959   0.959 |              0.945   0.966   0.955   0.966   0.966   0.966 |              0.201   0.202   0.202   0.219   0.219   0.219
+AalenAdditive   two arms     200  middle   3.953    48.4    0.441 |              0.950   0.940   0.942   0.966   0.966   0.966 |              0.944   0.911   0.936   0.944   0.944   0.944 |              0.956   0.976   0.956   0.976   0.976   0.976 |              0.229   0.237   0.233   0.252   0.252   0.252
+CoxAalen        two arms     200  middle   0.225     5.4    0.000 |              0.969   0.919   0.918   0.996   0.996   0.985 |              0.977   0.869   0.874   0.977   0.977   0.975 |              0.948   0.988   0.986   0.988   0.988   0.988 |              0.091   0.082   0.082   0.104   0.104   0.103
+CoxAalen        two arms     200  middle   0.745    16.1    0.000 |              0.953   0.929   0.929   0.971   0.971   0.971 |              0.950   0.903   0.910   0.950   0.950   0.950 |              0.948   0.975   0.967   0.975   0.975   0.975 |              0.148   0.145   0.145   0.164   0.164   0.164
+CoxAalen        two arms     200  middle   1.818    32.3    0.000 |              0.952   0.940   0.939   0.966   0.966   0.966 |              0.950   0.918   0.932   0.950   0.950   0.950 |              0.951   0.972   0.960   0.972   0.972   0.972 |              0.202   0.203   0.202   0.220   0.220   0.220
+CoxAalen        two arms     200  middle   3.953    48.4    0.147 |              0.947   0.943   0.938   0.963   0.963   0.963 |              0.949   0.922   0.942   0.949   0.949   0.949 |              0.948   0.971   0.945   0.971   0.971   0.971 |              0.238   0.246   0.242   0.262   0.262   0.262
+AdditiveHazards two arms     200  middle   0.225     5.4    0.000 |              0.940   0.950   0.949   0.983   0.982   0.980 |              0.994   0.949   0.950   0.994   0.993   0.993 |              0.900   0.963   0.958   0.963   0.963   0.963 |              0.120   0.092   0.093   0.133   0.125   0.122
+AdditiveHazards two arms     200  middle   0.745    16.1    0.000 |              0.948   0.956   0.954   0.980   0.980   0.980 |              0.997   0.948   0.957   0.997   0.997   0.996 |              0.918   0.952   0.944   0.952   0.952   0.952 |              0.168   0.163   0.163   0.188   0.188   0.188
+AdditiveHazards two arms     200  middle   1.818    32.3    0.000 |              0.952   0.951   0.945   0.973   0.973   0.973 |              0.970   0.948   0.959   0.970   0.970   0.970 |              0.934   0.958   0.947   0.958   0.958   0.958 |              0.208   0.210   0.209   0.228   0.228   0.228
+AdditiveHazards two arms     200  middle   3.953    48.4    0.000 |              0.955   0.946   0.947   0.965   0.965   0.965 |              0.953   0.930   0.948   0.953   0.953   0.953 |              0.951   0.974   0.949   0.974   0.974   0.974 |              0.232   0.240   0.236   0.255   0.255   0.255
+AalenAdditive   continuous    50  low      0.245     0.8*   0.000 |              0.740   0.988   0.982   0.989   0.990   0.989 |              0.995   0.995   0.995   0.995   0.997   0.997 |              0.692   0.975   0.958   0.975   0.975   0.975 |              0.504   0.176   0.187   0.514   0.363   0.318
+AalenAdditive   continuous    50  low      0.814     2.4*   0.000 |              0.782   0.982   0.959   0.982   0.982   0.982 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.727   0.953   0.918   0.953   0.953   0.953 |              0.696   0.329   0.361   0.719   0.592   0.535
+AalenAdditive   continuous    50  low      2.004     4.9*   0.000 |              0.817   0.981   0.936   0.981   0.981   0.981 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.760   0.952   0.898   0.952   0.952   0.952 |              0.813   0.505   0.583   0.857   0.781   0.730
+AalenAdditive   continuous    50  low      4.406     7.3    0.065 |              0.843   0.988   0.910   0.988   0.988   0.988 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.796   0.968   0.871   0.968   0.968   0.968 |              0.866   0.709   0.828   0.945   0.919   0.889
+AalenAdditive   continuous    50  middle   0.229     0.9*   0.000 |              0.903   0.888   0.891   0.949   0.977   0.969 |              0.943   0.867   0.870   0.943   0.956   0.959 |              0.920   0.993   0.986   0.993   0.993   0.993 |              0.268   0.141   0.144   0.285   0.233   0.214
+AalenAdditive   continuous    50  middle   0.765     2.7*   0.000 |              0.953   0.930   0.924   0.990   0.991   0.988 |              0.989   0.915   0.922   0.989   0.985   0.982 |              0.926   0.976   0.963   0.976   0.976   0.976 |              0.327   0.279   0.282   0.375   0.364   0.357
+AalenAdditive   continuous    50  middle   1.895     5.5    0.000 |              0.960   0.923   0.935   0.984   0.984   0.983 |              0.970   0.900   0.920   0.970   0.969   0.969 |              0.938   0.979   0.955   0.979   0.979   0.979 |              0.378   0.385   0.380   0.445   0.445   0.444
+AalenAdditive   continuous    50  middle   4.239     8.2    0.050 |              0.959   0.921   0.934   0.971   0.971   0.971 |              0.941   0.889   0.926   0.941   0.941   0.941 |              0.973   0.996   0.955   0.996   0.996   0.996 |              0.402   0.466   0.422   0.505   0.505   0.505
+AalenAdditive   continuous    50  high     0.106     1.4*   0.000 |              0.849   0.820   0.820   0.884   0.903   0.891 |              0.872   0.800   0.805   0.872   0.883   0.878 |              0.943   0.993   0.984   0.993   0.993   0.993 |              0.320   0.211   0.219   0.347   0.334   0.307
+AalenAdditive   continuous    50  high     0.360     4.3*   0.000 |              0.959   0.911   0.910   0.985   0.982   0.979 |              0.970   0.886   0.904   0.970   0.967   0.965 |              0.948   0.988   0.968   0.988   0.988   0.988 |              0.424   0.412   0.409   0.505   0.503   0.499
+AalenAdditive   continuous    50  high     0.920     8.5    0.000 |              0.958   0.942   0.934   0.985   0.985   0.985 |              0.967   0.911   0.949   0.967   0.967   0.967 |              0.950   0.985   0.939   0.985   0.985   0.985 |              0.418   0.466   0.441   0.512   0.512   0.512
+AalenAdditive   continuous    50  high     2.278    12.8    0.000 |              0.957   0.934   0.921   0.978   0.978   0.978 |              0.949   0.903   0.974   0.949   0.949   0.949 |              0.961   0.990   0.901   0.990   0.990   0.990 |              0.255   0.336   0.244   0.348   0.348   0.348
+CoxAalen        continuous    50  low      0.245     0.8*   0.000 |              0.762   0.995   0.990   0.995   0.996   0.996 |              0.998   0.998   0.998   0.998   0.999   0.999 |              0.717   0.976   0.963   0.976   0.976   0.976 |              0.479   0.164   0.174   0.488   0.343   0.300
+CoxAalen        continuous    50  low      0.814     2.4*   0.000 |              0.793   0.984   0.962   0.984   0.984   0.984 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.754   0.951   0.926   0.951   0.951   0.951 |              0.688   0.313   0.343   0.709   0.571   0.514
+CoxAalen        continuous    50  low      2.004     4.9*   0.000 |              0.828   0.984   0.941   0.984   0.984   0.984 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.784   0.958   0.901   0.958   0.958   0.958 |              0.808   0.497   0.574   0.850   0.775   0.723
+CoxAalen        continuous    50  low      4.406     7.3    0.052 |              0.859   0.990   0.900   0.990   0.990   0.990 |              1.000   0.999   1.000   1.000   1.000   1.000 |              0.812   0.964   0.874   0.964   0.964   0.964 |              0.862   0.714   0.823   0.943   0.919   0.890
+CoxAalen        continuous    50  middle   0.229     0.9*   0.000 |              0.919   0.875   0.875   0.956   0.975   0.965 |              0.944   0.842   0.847   0.944   0.954   0.954 |              0.941   0.993   0.990   0.993   0.993   0.993 |              0.256   0.132   0.135   0.272   0.218   0.200
+CoxAalen        continuous    50  middle   0.765     2.7*   0.000 |              0.953   0.915   0.917   0.987   0.986   0.985 |              0.976   0.885   0.896   0.976   0.974   0.972 |              0.940   0.982   0.969   0.982   0.982   0.982 |              0.314   0.269   0.271   0.360   0.350   0.343
+CoxAalen        continuous    50  middle   1.895     5.5    0.000 |              0.956   0.917   0.920   0.982   0.982   0.982 |              0.960   0.884   0.907   0.960   0.960   0.959 |              0.943   0.983   0.957   0.983   0.983   0.983 |              0.376   0.384   0.378   0.444   0.443   0.442
+CoxAalen        continuous    50  middle   4.239     8.2    0.041 |              0.953   0.918   0.919   0.973   0.973   0.973 |              0.938   0.887   0.923   0.938   0.938   0.938 |              0.960   0.995   0.942   0.995   0.995   0.995 |              0.412   0.484   0.433   0.524   0.524   0.524
+CoxAalen        continuous    50  high     0.106     1.4*   0.000 |              0.868   0.825   0.824   0.904   0.911   0.893 |              0.885   0.805   0.811   0.885   0.886   0.875 |              0.942   0.991   0.985   0.991   0.991   0.991 |              0.304   0.207   0.214   0.333   0.319   0.298
+CoxAalen        continuous    50  high     0.360     4.3*   0.000 |              0.959   0.901   0.906   0.982   0.980   0.976 |              0.962   0.874   0.892   0.962   0.959   0.956 |              0.950   0.991   0.971   0.991   0.991   0.991 |              0.415   0.407   0.403   0.496   0.494   0.491
+CoxAalen        continuous    50  high     0.920     8.5    0.000 |              0.956   0.925   0.922   0.977   0.977   0.977 |              0.955   0.900   0.933   0.955   0.955   0.955 |              0.947   0.985   0.940   0.985   0.985   0.985 |              0.425   0.477   0.449   0.525   0.525   0.525
+CoxAalen        continuous    50  high     2.278    12.8    0.000 |              0.951   0.928   0.899   0.975   0.975   0.975 |              0.942   0.891   0.976   0.942   0.942   0.942 |              0.953   0.990   0.890   0.990   0.990   0.990 |              0.267   0.364   0.252   0.377   0.377   0.377
+AdditiveHazards continuous    50  low      0.245     0.8*   0.000 |              0.736   0.988   0.980   0.988   0.988   0.988 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.684   0.959   0.946   0.959   0.959   0.959 |              0.375   0.127   0.131   0.383   0.257   0.224
+AdditiveHazards continuous    50  low      0.814     2.4*   0.000 |              0.788   0.966   0.941   0.967   0.967   0.967 |              1.000   0.996   0.997   1.000   1.000   1.000 |              0.729   0.922   0.897   0.922   0.922   0.922 |              0.512   0.239   0.253   0.534   0.424   0.381
+AdditiveHazards continuous    50  low      2.004     4.9*   0.000 |              0.817   0.908   0.869   0.967   0.967   0.967 |              1.000   0.929   0.934   1.000   0.986   0.981 |              0.770   0.929   0.889   0.929   0.929   0.929 |              0.649   0.390   0.431   0.691   0.609   0.564
+AdditiveHazards continuous    50  low      4.406     7.3    0.010 |              0.826   0.882   0.810   0.971   0.952   0.938 |              0.975   0.891   0.896   0.975   0.948   0.945 |              0.791   0.949   0.857   0.949   0.949   0.949 |              0.743   0.584   0.660   0.825   0.777   0.744
+AdditiveHazards continuous    50  middle   0.229     0.9*   0.000 |              0.926   0.948   0.948   0.983   0.994   0.994 |              0.980   0.931   0.935   0.980   1.000   1.000 |              0.897   0.979   0.973   0.979   0.979   0.979 |              0.284   0.145   0.148   0.301   0.241   0.220
+AdditiveHazards continuous    50  middle   0.765     2.7*   0.000 |              0.934   0.945   0.939   0.983   0.980   0.979 |              0.996   0.940   0.949   0.996   0.991   0.989 |              0.908   0.960   0.944   0.960   0.960   0.960 |              0.337   0.282   0.285   0.383   0.371   0.362
+AdditiveHazards continuous    50  middle   1.895     5.5    0.000 |              0.954   0.946   0.940   0.982   0.982   0.982 |              0.986   0.935   0.953   0.986   0.986   0.986 |              0.930   0.967   0.946   0.967   0.967   0.967 |              0.385   0.392   0.387   0.454   0.453   0.452
+AdditiveHazards continuous    50  middle   4.239     8.2    0.007 |              0.959   0.951   0.932   0.982   0.982   0.981 |              0.962   0.929   0.955   0.962   0.962   0.962 |              0.950   0.985   0.929   0.985   0.985   0.985 |              0.389   0.442   0.410   0.480   0.480   0.479
+AdditiveHazards continuous    50  high     0.106     1.4*   0.000 |              0.922   0.905   0.903   0.949   0.949   0.949 |              0.943   0.882   0.885   0.943   0.943   0.943 |              0.940   0.981   0.976   0.981   0.981   0.981 |              0.143   0.135   0.134   0.163   0.163   0.163
+AdditiveHazards continuous    50  high     0.360     4.3*   0.000 |              0.950   0.946   0.939   0.977   0.977   0.977 |              0.968   0.927   0.936   0.968   0.968   0.968 |              0.936   0.969   0.956   0.969   0.969   0.969 |              0.261   0.262   0.260   0.295   0.295   0.295
+AdditiveHazards continuous    50  high     0.920     8.5    0.000 |              0.956   0.946   0.939   0.978   0.978   0.978 |              0.965   0.932   0.956   0.965   0.965   0.965 |              0.941   0.970   0.936   0.970   0.970   0.970 |              0.323   0.345   0.334   0.374   0.374   0.374
+AdditiveHazards continuous    50  high     2.278    12.8    0.000 |              0.954   0.943   0.907   0.975   0.975   0.975 |              0.962   0.930   0.986   0.962   0.962   0.962 |              0.943   0.969   0.884   0.969   0.969   0.969 |              0.209   0.256   0.206   0.265   0.265   0.265
+AalenAdditive   continuous   200  low      0.245     3.2*   0.000 |              0.787   0.977   0.970   0.977   0.977   0.977 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.733   0.948   0.938   0.948   0.948   0.948 |              0.425   0.100   0.103   0.431   0.209   0.181
+AalenAdditive   continuous   200  low      0.814     9.7    0.000 |              0.830   0.975   0.965   0.975   0.975   0.975 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.783   0.945   0.927   0.945   0.945   0.945 |              0.518   0.194   0.202   0.535   0.360   0.320
+AalenAdditive   continuous   200  low      2.004    19.5    0.000 |              0.855   0.966   0.941   0.966   0.966   0.966 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.810   0.932   0.906   0.932   0.932   0.932 |              0.608   0.323   0.342   0.642   0.530   0.485
+AalenAdditive   continuous   200  low      4.406    29.2    0.001 |              0.874   0.979   0.937   0.979   0.979   0.979 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.825   0.947   0.895   0.947   0.947   0.947 |              0.725   0.518   0.569   0.793   0.740   0.700
+AalenAdditive   continuous   200  middle   0.229     3.6*   0.000 |              0.960   0.935   0.935   0.987   0.987   0.985 |              0.993   0.915   0.917   0.993   0.990   0.988 |              0.936   0.979   0.976   0.979   0.979   0.979 |              0.103   0.086   0.086   0.116   0.112   0.110
+AalenAdditive   continuous   200  middle   0.765    10.9    0.000 |              0.962   0.953   0.953   0.981   0.981   0.981 |              0.972   0.934   0.944   0.972   0.972   0.972 |              0.944   0.972   0.967   0.972   0.972   0.972 |              0.151   0.149   0.148   0.168   0.168   0.168
+AalenAdditive   continuous   200  middle   1.895    21.9    0.000 |              0.949   0.936   0.939   0.967   0.967   0.967 |              0.948   0.928   0.932   0.948   0.948   0.948 |              0.944   0.962   0.954   0.962   0.962   0.962 |              0.191   0.193   0.192   0.208   0.208   0.208
+AalenAdditive   continuous   200  middle   4.239    32.8    0.000 |              0.952   0.941   0.946   0.967   0.967   0.967 |              0.944   0.919   0.941   0.944   0.944   0.944 |              0.950   0.972   0.945   0.972   0.972   0.972 |              0.207   0.213   0.210   0.225   0.225   0.225
+AalenAdditive   continuous   200  high     0.106     5.7    0.000 |              0.958   0.932   0.934   0.987   0.986   0.984 |              0.975   0.906   0.912   0.975   0.974   0.972 |              0.940   0.981   0.974   0.981   0.981   0.981 |              0.152   0.141   0.141   0.174   0.174   0.173
+AalenAdditive   continuous   200  high     0.360    17.0    0.000 |              0.948   0.945   0.942   0.972   0.972   0.972 |              0.964   0.930   0.938   0.964   0.964   0.964 |              0.942   0.965   0.956   0.965   0.965   0.965 |              0.217   0.217   0.216   0.241   0.241   0.241
+AalenAdditive   continuous   200  high     0.920    34.0    0.000 |              0.956   0.953   0.947   0.974   0.974   0.974 |              0.955   0.925   0.948   0.955   0.955   0.955 |              0.950   0.968   0.948   0.968   0.968   0.968 |              0.223   0.229   0.226   0.244   0.244   0.244
+AalenAdditive   continuous   200  high     2.278    51.1    0.000 |              0.955   0.953   0.940   0.968   0.968   0.968 |              0.953   0.933   0.974   0.953   0.953   0.953 |              0.950   0.967   0.923   0.967   0.967   0.967 |              0.128   0.138   0.129   0.143   0.143   0.143
+CoxAalen        continuous   200  low      0.245     3.2*   0.000 |              0.794   0.982   0.977   0.982   0.982   0.982 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.742   0.956   0.946   0.956   0.956   0.956 |              0.405   0.096   0.098   0.411   0.200   0.173
+CoxAalen        continuous   200  low      0.814     9.7    0.000 |              0.849   0.981   0.970   0.981   0.981   0.981 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.802   0.952   0.937   0.952   0.952   0.952 |              0.514   0.186   0.193   0.529   0.348   0.308
+CoxAalen        continuous   200  low      2.004    19.5    0.000 |              0.864   0.975   0.960   0.975   0.975   0.975 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.826   0.942   0.920   0.942   0.942   0.942 |              0.611   0.315   0.334   0.643   0.524   0.479
+CoxAalen        continuous   200  low      4.406    29.2    0.000 |              0.883   0.977   0.934   0.977   0.977   0.977 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.834   0.948   0.897   0.948   0.948   0.948 |              0.736   0.522   0.576   0.802   0.749   0.707
+CoxAalen        continuous   200  middle   0.229     3.6*   0.000 |              0.964   0.935   0.935   0.993   0.993   0.992 |              0.993   0.907   0.911   0.993   0.992   0.989 |              0.936   0.978   0.975   0.978   0.978   0.978 |              0.094   0.083   0.083   0.107   0.105   0.104
+CoxAalen        continuous   200  middle   0.765    10.9    0.000 |              0.963   0.945   0.946   0.979   0.979   0.979 |              0.964   0.921   0.927   0.964   0.964   0.964 |              0.950   0.978   0.974   0.978   0.978   0.978 |              0.145   0.143   0.143   0.161   0.161   0.161
+CoxAalen        continuous   200  middle   1.895    21.9    0.000 |              0.955   0.944   0.945   0.967   0.967   0.967 |              0.953   0.927   0.940   0.953   0.953   0.953 |              0.952   0.972   0.960   0.972   0.972   0.972 |              0.189   0.190   0.189   0.205   0.205   0.205
+CoxAalen        continuous   200  middle   4.239    32.8    0.000 |              0.950   0.947   0.942   0.966   0.966   0.966 |              0.947   0.922   0.945   0.947   0.947   0.947 |              0.949   0.973   0.944   0.973   0.973   0.973 |              0.210   0.217   0.213   0.229   0.229   0.229
+CoxAalen        continuous   200  high     0.106     5.7    0.000 |              0.959   0.927   0.927   0.987   0.987   0.984 |              0.972   0.903   0.910   0.972   0.971   0.970 |              0.941   0.978   0.971   0.978   0.978   0.978 |              0.145   0.135   0.135   0.166   0.165   0.165
+CoxAalen        continuous   200  high     0.360    17.0    0.000 |              0.952   0.942   0.940   0.973   0.973   0.973 |              0.959   0.932   0.937   0.959   0.959   0.959 |              0.943   0.969   0.957   0.969   0.969   0.969 |              0.213   0.213   0.212   0.236   0.236   0.236
+CoxAalen        continuous   200  high     0.920    34.0    0.000 |              0.952   0.947   0.946   0.966   0.966   0.966 |              0.958   0.938   0.953   0.958   0.958   0.958 |              0.939   0.968   0.938   0.968   0.968   0.968 |              0.225   0.231   0.228   0.246   0.246   0.246
+CoxAalen        continuous   200  high     2.278    51.1    0.000 |              0.941   0.939   0.925   0.959   0.959   0.959 |              0.942   0.923   0.963   0.942   0.942   0.942 |              0.944   0.967   0.914   0.967   0.967   0.967 |              0.133   0.144   0.134   0.150   0.150   0.150
+AdditiveHazards continuous   200  low      0.245     3.2*   0.000 |              0.807   0.952   0.947   0.964   0.964   0.964 |              1.000   0.979   0.979   1.000   1.000   1.000 |              0.758   0.922   0.919   0.922   0.922   0.922 |              0.224   0.066   0.067   0.230   0.127   0.112
+AdditiveHazards continuous   200  low      0.814     9.7    0.000 |              0.842   0.897   0.888   0.962   0.950   0.938 |              0.989   0.921   0.923   0.989   0.971   0.964 |              0.812   0.926   0.910   0.926   0.926   0.926 |              0.325   0.140   0.144   0.339   0.244   0.220
+AdditiveHazards continuous   200  low      2.004    19.5    0.000 |              0.846   0.887   0.867   0.951   0.933   0.926 |              0.966   0.904   0.907   0.966   0.946   0.942 |              0.823   0.930   0.908   0.930   0.930   0.930 |              0.455   0.260   0.271   0.487   0.412   0.379
+AdditiveHazards continuous   200  low      4.406    29.2    0.000 |              0.843   0.889   0.855   0.936   0.926   0.919 |              0.962   0.913   0.916   0.962   0.950   0.947 |              0.826   0.931   0.886   0.931   0.931   0.931 |              0.595   0.436   0.462   0.661   0.613   0.582
+AdditiveHazards continuous   200  middle   0.229     3.6*   0.000 |              0.940   0.948   0.949   0.983   0.983   0.982 |              0.997   0.939   0.942   0.997   0.997   0.997 |              0.903   0.960   0.955   0.960   0.960   0.960 |              0.108   0.088   0.088   0.121   0.115   0.113
+AdditiveHazards continuous   200  middle   0.765    10.9    0.000 |              0.958   0.957   0.957   0.983   0.983   0.983 |              0.994   0.947   0.952   0.994   0.994   0.993 |              0.927   0.959   0.952   0.959   0.959   0.959 |              0.158   0.154   0.154   0.176   0.176   0.176
+AdditiveHazards continuous   200  middle   1.895    21.9    0.000 |              0.945   0.947   0.943   0.970   0.970   0.970 |              0.963   0.938   0.948   0.963   0.963   0.963 |              0.934   0.954   0.943   0.954   0.954   0.954 |              0.199   0.200   0.199   0.217   0.217   0.217
+AdditiveHazards continuous   200  middle   4.239    32.8    0.000 |              0.946   0.950   0.940   0.968   0.968   0.968 |              0.957   0.936   0.953   0.957   0.957   0.957 |              0.938   0.960   0.932   0.960   0.960   0.960 |              0.209   0.216   0.212   0.228   0.228   0.228
+AdditiveHazards continuous   200  high     0.106     5.7    0.000 |              0.946   0.947   0.947   0.964   0.964   0.964 |              0.961   0.928   0.930   0.961   0.961   0.961 |              0.939   0.967   0.964   0.967   0.967   0.967 |              0.070   0.069   0.069   0.076   0.076   0.076
+AdditiveHazards continuous   200  high     0.360    17.0    0.000 |              0.951   0.950   0.948   0.965   0.965   0.965 |              0.964   0.946   0.952   0.964   0.964   0.964 |              0.936   0.954   0.948   0.954   0.954   0.954 |              0.130   0.130   0.130   0.138   0.138   0.138
+AdditiveHazards continuous   200  high     0.920    34.0    0.000 |              0.945   0.953   0.944   0.963   0.963   0.963 |              0.961   0.945   0.959   0.961   0.961   0.961 |              0.938   0.955   0.937   0.955   0.955   0.955 |              0.165   0.168   0.167   0.176   0.176   0.176
+AdditiveHazards continuous   200  high     2.278    51.1    0.000 |              0.946   0.957   0.931   0.965   0.965   0.965 |              0.970   0.954   0.977   0.970   0.970   0.970 |              0.936   0.952   0.915   0.952   0.952   0.952 |              0.105   0.110   0.105   0.114   0.114   0.114
+AalenAdditive   Weibull      100  low      0.460     1.4*   0.000 |              0.724   0.977   0.966   0.977   0.977   0.977 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.673   0.945   0.930   0.945   0.945   0.945 |              0.583   0.194   0.206   0.593   0.397   0.348
+AalenAdditive   Weibull      100  low      1.181     4.1*   0.000 |              0.843   0.978   0.953   0.978   0.978   0.978 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.798   0.947   0.913   0.947   0.947   0.947 |              0.699   0.354   0.385   0.730   0.604   0.551
+AalenAdditive   Weibull      100  low      2.235     8.2    0.002 |              0.908   0.978   0.938   0.978   0.978   0.978 |              0.999   0.996   1.000   0.999   1.000   1.000 |              0.865   0.951   0.907   0.951   0.951   0.951 |              0.730   0.562   0.617   0.812   0.773   0.739
+AalenAdditive   Weibull      100  low      3.844    12.4*   0.506 |              0.939   0.983   0.907   0.995   0.998   0.998 |              0.997   0.954   0.995   0.997   1.000   1.000 |              0.917   0.986   0.871   0.986   0.986   0.986 |              0.682   0.781   0.724   0.881   0.877   0.867
+AalenAdditive   Weibull      100  middle   0.303     1.6*   0.000 |              0.928   0.858   0.859   0.968   0.958   0.957 |              0.968   0.838   0.842   0.968   0.959   0.959 |              0.932   0.983   0.979   0.983   0.983   0.983 |              0.165   0.122   0.123   0.184   0.174   0.168
+AalenAdditive   Weibull      100  middle   0.888     4.7*   0.000 |              0.960   0.942   0.941   0.987   0.987   0.987 |              0.974   0.907   0.921   0.974   0.974   0.974 |              0.940   0.980   0.967   0.980   0.980   0.980 |              0.236   0.231   0.230   0.271   0.271   0.271
+AalenAdditive   Weibull      100  middle   1.859     9.4    0.000 |              0.956   0.946   0.942   0.977   0.977   0.977 |              0.959   0.921   0.936   0.959   0.959   0.959 |              0.940   0.977   0.948   0.977   0.977   0.977 |              0.302   0.311   0.307   0.343   0.343   0.343
+AalenAdditive   Weibull      100  middle   3.467    14.1    0.286 |              0.962   0.940   0.939   0.974   0.974   0.974 |              0.945   0.912   0.952   0.945   0.945   0.945 |              0.971   0.992   0.940   0.992   0.992   0.992 |              0.305   0.352   0.315   0.372   0.372   0.372
+AalenAdditive   Weibull      100  high     0.121     2.0*   0.000 |              0.938   0.887   0.888   0.972   0.972   0.957 |              0.954   0.861   0.864   0.954   0.951   0.946 |              0.935   0.993   0.986   0.993   0.993   0.993 |              0.246   0.181   0.184   0.274   0.263   0.252
+AalenAdditive   Weibull      100  high     0.398     6.1    0.000 |              0.952   0.923   0.922   0.979   0.979   0.979 |              0.970   0.901   0.916   0.970   0.970   0.969 |              0.936   0.975   0.959   0.975   0.975   0.975 |              0.322   0.320   0.317   0.376   0.375   0.375
+AalenAdditive   Weibull      100  high     0.972    12.1    0.000 |              0.952   0.942   0.930   0.976   0.976   0.976 |              0.964   0.928   0.949   0.964   0.964   0.964 |              0.936   0.972   0.932   0.972   0.972   0.972 |              0.339   0.360   0.349   0.393   0.393   0.393
+AalenAdditive   Weibull      100  high     2.198    18.2    0.001 |              0.955   0.946   0.919   0.977   0.977   0.977 |              0.957   0.924   0.976   0.957   0.957   0.957 |              0.945   0.976   0.898   0.976   0.976   0.976 |              0.227   0.267   0.230   0.279   0.279   0.279
+CoxAalen        Weibull      100  low      0.460     1.4*   0.000 |              0.734   0.978   0.963   0.978   0.978   0.978 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.682   0.938   0.920   0.938   0.938   0.938 |              0.580   0.185   0.195   0.591   0.377   0.331
+CoxAalen        Weibull      100  low      1.181     4.1*   0.000 |              0.850   0.979   0.952   0.979   0.979   0.979 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.804   0.944   0.916   0.944   0.944   0.944 |              0.687   0.345   0.374   0.717   0.589   0.536
+CoxAalen        Weibull      100  low      2.235     8.2    0.000 |              0.898   0.978   0.937   0.981   0.981   0.981 |              0.998   0.989   0.996   0.998   1.000   1.000 |              0.866   0.954   0.899   0.954   0.954   0.954 |              0.728   0.565   0.619   0.812   0.772   0.738
+CoxAalen        Weibull      100  low      3.844    12.4    0.304 |              0.938   0.969   0.896   0.994   0.994   0.994 |              0.999   0.952   0.991   0.999   0.999   0.999 |              0.908   0.980   0.876   0.980   0.980   0.980 |              0.693   0.803   0.729   0.901   0.896   0.887
+CoxAalen        Weibull      100  middle   0.303     1.6*   0.000 |              0.941   0.875   0.878   0.976   0.974   0.972 |              0.977   0.862   0.864   0.977   0.973   0.970 |              0.938   0.991   0.984   0.991   0.991   0.991 |              0.152   0.117   0.118   0.170   0.165   0.161
+CoxAalen        Weibull      100  middle   0.888     4.7*   0.000 |              0.948   0.916   0.917   0.974   0.974   0.974 |              0.952   0.896   0.900   0.952   0.952   0.952 |              0.936   0.977   0.966   0.977   0.977   0.977 |              0.232   0.227   0.226   0.266   0.266   0.266
+CoxAalen        Weibull      100  middle   1.859     9.4    0.000 |              0.951   0.937   0.938   0.974   0.974   0.974 |              0.958   0.915   0.933   0.958   0.958   0.958 |              0.945   0.975   0.949   0.975   0.975   0.975 |              0.309   0.319   0.314   0.352   0.352   0.352
+CoxAalen        Weibull      100  middle   3.467    14.1    0.145 |              0.946   0.929   0.931   0.965   0.965   0.965 |              0.937   0.894   0.944   0.937   0.937   0.937 |              0.967   0.991   0.944   0.991   0.991   0.991 |              0.324   0.380   0.336   0.403   0.403   0.403
+CoxAalen        Weibull      100  high     0.121     2.0*   0.000 |              0.932   0.877   0.878   0.961   0.962   0.947 |              0.946   0.851   0.855   0.946   0.940   0.936 |              0.948   0.993   0.987   0.993   0.993   0.993 |              0.224   0.174   0.176   0.252   0.246   0.238
+CoxAalen        Weibull      100  high     0.398     6.1    0.000 |              0.955   0.922   0.925   0.978   0.978   0.977 |              0.961   0.894   0.911   0.961   0.961   0.961 |              0.947   0.980   0.966   0.980   0.980   0.980 |              0.312   0.310   0.308   0.363   0.363   0.363
+CoxAalen        Weibull      100  high     0.972    12.1    0.000 |              0.951   0.928   0.932   0.973   0.973   0.973 |              0.949   0.906   0.934   0.949   0.949   0.949 |              0.946   0.973   0.944   0.973   0.973   0.973 |              0.340   0.361   0.351   0.395   0.395   0.395
+CoxAalen        Weibull      100  high     2.198    18.2    0.000 |              0.958   0.939   0.920   0.973   0.973   0.973 |              0.953   0.918   0.972   0.953   0.953   0.953 |              0.951   0.980   0.899   0.980   0.980   0.980 |              0.236   0.283   0.238   0.295   0.295   0.295
+AdditiveHazards Weibull      100  low      0.460     1.4*   0.000 |              0.747   0.968   0.957   0.968   0.968   0.968 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.699   0.933   0.921   0.933   0.933   0.933 |              0.380   0.124   0.128   0.389   0.248   0.217
+AdditiveHazards Weibull      100  low      1.181     4.1*   0.000 |              0.845   0.855   0.836   0.972   0.944   0.921 |              0.972   0.864   0.867   0.972   0.929   0.926 |              0.807   0.949   0.920   0.949   0.949   0.949 |              0.547   0.272   0.289   0.574   0.460   0.420
+AdditiveHazards Weibull      100  low      2.235     8.2    0.000 |              0.875   0.897   0.867   0.945   0.921   0.918 |              0.957   0.911   0.915   0.957   0.935   0.934 |              0.868   0.949   0.909   0.949   0.949   0.949 |              0.655   0.487   0.522   0.728   0.678   0.645
+AdditiveHazards Weibull      100  low      3.844    12.4    0.008 |              0.934   0.949   0.907   0.978   0.977   0.976 |              0.990   0.943   0.977   0.990   0.989   0.989 |              0.907   0.966   0.892   0.966   0.966   0.966 |              0.604   0.679   0.649   0.777   0.771   0.762
+AdditiveHazards Weibull      100  middle   0.303     1.6*   0.000 |              0.934   0.946   0.946   0.980   0.985   0.982 |              0.991   0.936   0.941   0.991   0.995   0.991 |              0.907   0.965   0.957   0.965   0.965   0.965 |              0.181   0.123   0.124   0.198   0.178   0.170
+AdditiveHazards Weibull      100  middle   0.888     4.7*   0.000 |              0.945   0.949   0.949   0.981   0.981   0.981 |              0.999   0.940   0.950   0.999   0.999   0.998 |              0.913   0.956   0.942   0.956   0.956   0.956 |              0.243   0.232   0.232   0.278   0.277   0.276
+AdditiveHazards Weibull      100  middle   1.859     9.4    0.000 |              0.950   0.949   0.940   0.978   0.978   0.978 |              0.974   0.940   0.955   0.974   0.974   0.974 |              0.927   0.959   0.934   0.959   0.959   0.959 |              0.295   0.303   0.299   0.334   0.334   0.334
+AdditiveHazards Weibull      100  middle   3.467    14.1    0.001 |              0.951   0.953   0.928   0.977   0.977   0.977 |              0.964   0.940   0.968   0.964   0.964   0.964 |              0.937   0.971   0.910   0.971   0.971   0.971 |              0.269   0.297   0.278   0.314   0.314   0.314
+AdditiveHazards Weibull      100  high     0.121     2.0*   0.000 |              0.964   0.928   0.928   0.980   0.980   0.979 |              0.963   0.906   0.908   0.963   0.963   0.963 |              0.943   0.978   0.975   0.978   0.978   0.978 |              0.105   0.101   0.101   0.118   0.118   0.118
+AdditiveHazards Weibull      100  high     0.398     6.1    0.000 |              0.950   0.936   0.936   0.971   0.971   0.970 |              0.966   0.930   0.937   0.966   0.966   0.966 |              0.931   0.961   0.950   0.961   0.961   0.961 |              0.209   0.209   0.208   0.232   0.232   0.232
+AdditiveHazards Weibull      100  high     0.972    12.1    0.000 |              0.947   0.942   0.935   0.970   0.970   0.970 |              0.965   0.938   0.956   0.965   0.965   0.965 |              0.929   0.959   0.928   0.959   0.959   0.959 |              0.277   0.289   0.283   0.311   0.311   0.311
+AdditiveHazards Weibull      100  high     2.198    18.2    0.000 |              0.951   0.942   0.912   0.969   0.969   0.969 |              0.963   0.939   0.981   0.963   0.963   0.963 |              0.925   0.961   0.884   0.961   0.961   0.961 |              0.190   0.213   0.194   0.222   0.222   0.222
+AalenAdditive   three levels 100  low      2.107     3.3*   0.000 |              0.919   0.986   0.976   0.987   0.987   0.987 |              0.997   0.992   0.994   0.997   1.000   1.000 |              0.883   0.964   0.948   0.964   0.964   0.964 |              0.409   0.231   0.237   0.438   0.364   0.337
+AalenAdditive   three levels 100  low      7.133    10.0    0.373 |              0.966   0.943   0.950   0.991   0.992   0.992 |              0.998   0.924   0.939   0.998   0.998   0.998 |              0.943   0.977   0.960   0.977   0.977   0.977 |              0.379   0.356   0.356   0.440   0.435   0.430
+AalenAdditive   three levels 100  low     18.326    20.0*   0.997 |              1.000   1.000   1.000   1.000   1.000   1.000 |              1.000   1.000   1.000   1.000   1.000   1.000 |              1.000   1.000   1.000   1.000   1.000   1.000 |              0.351   0.374   0.363   0.408   0.408   0.408
+AalenAdditive   three levels 100  low     46.052    30.0*   1.000 |              0.000   0.000   0.000   0.000   0.000   0.000 |              0.000   0.000   0.000   0.000   0.000   0.000 |              0.000   0.000   0.000   0.000   0.000   0.000 |              0.000   0.000   0.000   0.000   0.000   0.000
+AalenAdditive   three levels 100  middle   0.211     3.3*   0.000 |              0.963   0.922   0.922   0.984   0.984   0.984 |              0.963   0.885   0.893   0.963   0.963   0.963 |              0.952   0.983   0.979   0.983   0.983   0.983 |              0.123   0.117   0.117   0.139   0.139   0.139
+AalenAdditive   three levels 100  middle   0.713    10.0    0.000 |              0.953   0.945   0.941   0.970   0.970   0.970 |              0.954   0.914   0.926   0.954   0.954   0.954 |              0.959   0.974   0.969   0.974   0.974   0.974 |              0.188   0.188   0.188   0.206   0.206   0.206
+AalenAdditive   three levels 100  middle   1.833    20.0    0.000 |              0.950   0.942   0.944   0.963   0.963   0.963 |              0.943   0.918   0.938   0.943   0.943   0.943 |              0.960   0.976   0.957   0.976   0.976   0.976 |              0.219   0.225   0.222   0.239   0.239   0.239
+AalenAdditive   three levels 100  middle   4.605    30.0    0.026 |              0.955   0.929   0.955   0.957   0.957   0.957 |              0.916   0.887   0.947   0.916   0.916   0.916 |              0.990   0.998   0.963   0.998   0.998   0.998 |              0.168   0.191   0.168   0.198   0.198   0.198
+AalenAdditive   three levels 100  high     0.111     3.3*   0.000 |              0.940   0.887   0.888   0.966   0.965   0.963 |              0.964   0.865   0.868   0.964   0.963   0.960 |              0.942   0.986   0.980   0.986   0.986   0.986 |              0.187   0.163   0.163   0.214   0.213   0.211
+AalenAdditive   three levels 100  high     0.375    10.0    0.000 |              0.952   0.929   0.933   0.975   0.975   0.975 |              0.957   0.910   0.919   0.957   0.957   0.957 |              0.950   0.975   0.964   0.975   0.975   0.975 |              0.262   0.262   0.260   0.297   0.297   0.297
+AalenAdditive   three levels 100  high     0.965    20.0    0.000 |              0.959   0.942   0.951   0.970   0.970   0.970 |              0.949   0.918   0.941   0.949   0.949   0.949 |              0.956   0.981   0.955   0.981   0.981   0.981 |              0.269   0.280   0.274   0.301   0.301   0.301
+AalenAdditive   three levels 100  high     2.424    30.0    0.000 |              0.941   0.942   0.930   0.961   0.961   0.961 |              0.940   0.915   0.960   0.940   0.940   0.940 |              0.954   0.974   0.923   0.974   0.974   0.974 |              0.153   0.169   0.154   0.176   0.176   0.176
+CoxAalen        three levels 100  low      2.107     3.3*   0.000 |              0.934   0.971   0.967   0.986   0.989   0.989 |              0.995   0.966   0.972   0.995   1.000   1.000 |              0.894   0.969   0.958   0.969   0.969   0.969 |              0.367   0.212   0.217   0.395   0.327   0.305
+CoxAalen        three levels 100  low      7.133    10.0    0.037 |              0.964   0.935   0.941   0.989   0.989   0.988 |              0.992   0.910   0.931   0.992   0.992   0.991 |              0.941   0.977   0.957   0.977   0.977   0.977 |              0.363   0.348   0.348   0.422   0.420   0.417
+CoxAalen        three levels 100  low     18.326    20.0*   0.680 |              0.969   0.933   0.945   0.986   0.986   0.986 |              0.958   0.909   0.939   0.958   0.958   0.958 |              0.953   0.984   0.950   0.984   0.984   0.984 |              0.360   0.389   0.374   0.424   0.424   0.424
+CoxAalen        three levels 100  low     46.052    30.0*   0.981 |              0.947   0.895   0.974   0.947   0.947   0.947 |              0.895   0.868   0.947   0.895   0.895   0.895 |              0.974   1.000   0.974   1.000   1.000   1.000 |              0.233   0.289   0.229   0.300   0.300   0.300
+CoxAalen        three levels 100  middle   0.211     3.3*   0.000 |              0.950   0.921   0.923   0.973   0.973   0.973 |              0.951   0.894   0.902   0.951   0.951   0.951 |              0.953   0.980   0.975   0.980   0.980   0.980 |              0.117   0.112   0.112   0.132   0.132   0.132
+CoxAalen        three levels 100  middle   0.713    10.0    0.000 |              0.950   0.933   0.934   0.966   0.966   0.966 |              0.944   0.912   0.923   0.944   0.944   0.944 |              0.957   0.976   0.970   0.976   0.976   0.976 |              0.195   0.195   0.194   0.214   0.214   0.214
+CoxAalen        three levels 100  middle   1.833    20.0    0.000 |              0.952   0.941   0.943   0.968   0.968   0.968 |              0.943   0.917   0.934   0.943   0.943   0.943 |              0.948   0.976   0.945   0.976   0.976   0.976 |              0.237   0.245   0.241   0.261   0.261   0.261
+CoxAalen        three levels 100  middle   4.605    30.0    0.000 |              0.948   0.933   0.928   0.961   0.961   0.961 |              0.928   0.905   0.954   0.928   0.928   0.928 |              0.962   0.991   0.925   0.991   0.991   0.991 |              0.174   0.203   0.172   0.210   0.210   0.210
+CoxAalen        three levels 100  high     0.111     3.3*   0.000 |              0.952   0.908   0.910   0.982   0.980   0.977 |              0.964   0.873   0.877   0.964   0.963   0.957 |              0.949   0.988   0.983   0.988   0.988   0.988 |              0.171   0.154   0.154   0.197   0.196   0.196
+CoxAalen        three levels 100  high     0.375    10.0    0.000 |              0.947   0.927   0.925   0.969   0.969   0.969 |              0.946   0.899   0.913   0.946   0.946   0.946 |              0.954   0.980   0.968   0.980   0.980   0.980 |              0.257   0.258   0.256   0.291   0.291   0.291
+CoxAalen        three levels 100  high     0.965    20.0    0.000 |              0.954   0.936   0.938   0.970   0.970   0.970 |              0.946   0.909   0.934   0.946   0.946   0.946 |              0.952   0.979   0.949   0.979   0.979   0.979 |              0.279   0.292   0.286   0.314   0.314   0.314
+CoxAalen        three levels 100  high     2.424    30.0    0.000 |              0.954   0.943   0.934   0.966   0.966   0.966 |              0.943   0.917   0.969   0.943   0.943   0.943 |              0.960   0.984   0.916   0.984   0.984   0.984 |              0.164   0.185   0.164   0.192   0.192   0.192
+AdditiveHazards three levels 100  low      2.107     3.3*   0.000 |              0.885   0.933   0.923   0.971   0.965   0.960 |              0.991   0.951   0.952   0.991   0.985   0.982 |              0.854   0.942   0.920   0.942   0.942   0.942 |              0.365   0.236   0.242   0.398   0.355   0.333
+AdditiveHazards three levels 100  low      7.133    10.0    0.000 |              0.956   0.949   0.948   0.984   0.984   0.984 |              0.994   0.938   0.952   0.994   0.994   0.994 |              0.931   0.969   0.949   0.969   0.969   0.969 |              0.383   0.364   0.364   0.446   0.442   0.438
+AdditiveHazards three levels 100  low     18.326    20.0    0.000 |              0.966   0.946   0.947   0.985   0.985   0.985 |              0.969   0.923   0.951   0.969   0.969   0.969 |              0.953   0.979   0.946   0.979   0.979   0.979 |              0.347   0.373   0.360   0.407   0.407   0.406
+AdditiveHazards three levels 100  low     46.052    30.0    0.033 |              0.968   0.925   0.980   0.968   0.968   0.968 |              0.928   0.889   0.964   0.928   0.928   0.928 |              0.998   1.000   0.957   1.000   1.000   1.000 |              0.213   0.256   0.211   0.266   0.266   0.266
+AdditiveHazards three levels 100  middle   0.211     3.3*   0.000 |              0.962   0.926   0.926   0.984   0.984   0.984 |              0.964   0.891   0.897   0.964   0.964   0.964 |              0.950   0.982   0.976   0.982   0.982   0.982 |              0.119   0.114   0.114   0.135   0.135   0.135
+AdditiveHazards three levels 100  middle   0.713    10.0    0.000 |              0.955   0.941   0.941   0.967   0.967   0.967 |              0.956   0.918   0.929   0.956   0.956   0.956 |              0.951   0.972   0.964   0.972   0.972   0.972 |              0.175   0.175   0.175   0.190   0.190   0.190
+AdditiveHazards three levels 100  middle   1.833    20.0    0.000 |              0.949   0.947   0.945   0.962   0.962   0.962 |              0.952   0.928   0.947   0.952   0.952   0.952 |              0.950   0.969   0.950   0.969   0.969   0.969 |              0.191   0.195   0.193   0.206   0.206   0.206
+AdditiveHazards three levels 100  middle   4.605    30.0    0.000 |              0.948   0.952   0.927   0.966   0.966   0.966 |              0.955   0.938   0.970   0.955   0.955   0.955 |              0.939   0.963   0.907   0.963   0.963   0.963 |              0.115   0.122   0.115   0.126   0.126   0.126
+AdditiveHazards three levels 100  high     0.111     3.3*   0.000 |              0.924   0.915   0.915   0.946   0.946   0.946 |              0.927   0.883   0.887   0.927   0.927   0.927 |              0.952   0.977   0.972   0.977   0.977   0.977 |              0.092   0.090   0.090   0.102   0.102   0.102
+AdditiveHazards three levels 100  high     0.375    10.0    0.000 |              0.948   0.942   0.944   0.964   0.964   0.964 |              0.953   0.928   0.936   0.953   0.953   0.953 |              0.947   0.966   0.957   0.966   0.966   0.966 |              0.161   0.161   0.160   0.174   0.174   0.174
+AdditiveHazards three levels 100  high     0.965    20.0    0.000 |              0.954   0.955   0.948   0.970   0.970   0.970 |              0.956   0.937   0.952   0.956   0.956   0.956 |              0.948   0.967   0.947   0.967   0.967   0.967 |              0.197   0.201   0.199   0.213   0.213   0.213
+AdditiveHazards three levels 100  high     2.424    30.0    0.000 |              0.950   0.950   0.924   0.966   0.966   0.966 |              0.955   0.934   0.975   0.955   0.955   0.955 |              0.938   0.961   0.907   0.961   0.961   0.961 |              0.121   0.129   0.121   0.134   0.134   0.134
+(* not judged: fewer than 5 failures expected by the age, or no band in more than half of the samples)
+
+132 of 216 ages judged, 3 sides each
+log-log  lowest coverage 0.783 (AalenAdditive, continuous, N=200, low, age 0.814, upper); ages below 0.93: two-sided 15, lower 4, upper 25, in all 44; mean coverage: two-sided 0.942, lower 0.961, upper 0.933
+         mean width 0.287; over log-log's 1.000 (117 ages where both cover 0.93 or more); empty bands: AalenAdditive 0.0990, CoxAalen 0.0974, AdditiveHazards 0.0662, in all 0.0860
+         the median life, coverage and median lower end over the truth: low 0.980 0.032, middle 0.949 0.709, high 0.956 0.630
+log      lowest coverage 0.865 (AalenAdditive, two arms, N=50, high, age 2.21, lower); ages below 0.93: two-sided 36, lower 87, upper 1, in all 124; mean coverage: two-sided 0.940, lower 0.923, upper 0.971
+         mean width 0.276; over log-log's 1.051 (86 ages where both cover 0.93 or more); empty bands: AalenAdditive 0.0000, CoxAalen 0.0000, AdditiveHazards 0.0000, in all 0.0000
+         the median life, coverage and median lower end over the truth: low 0.965 0.598, middle 0.942 0.750, high 0.931 0.695
+plain    lowest coverage 0.810 (AdditiveHazards, continuous, N=50, low, age 4.41, two-sided); ages below 0.93: two-sided 40, lower 38, upper 36, in all 114; mean coverage: two-sided 0.933, lower 0.944, upper 0.941
+         mean width 0.270; over log-log's 1.006 (84 ages where both cover 0.93 or more); empty bands: AalenAdditive 0.0003, CoxAalen 0.0005, AdditiveHazards 0.0002, in all 0.0003
+         the median life, coverage and median lower end over the truth: low 0.965 0.561, middle 0.942 0.730, high 0.937 0.669
+mixed    lowest coverage 0.916 (AalenAdditive, three levels, N=100, middle, age 4.61, lower); ages below 0.93: two-sided 0, lower 4, upper 1, in all 5; mean coverage: two-sided 0.972, lower 0.961, upper 0.971
+         mean width 0.329; over log-log's 1.166 (117 ages where both cover 0.93 or more); empty bands: AalenAdditive 0.0990, CoxAalen 0.0974, AdditiveHazards 0.0662, in all 0.0860
+         the median life, coverage and median lower end over the truth: low 0.993 0.032, middle 0.966 0.709, high 0.974 0.630
+joined   lowest coverage 0.916 (AalenAdditive, three levels, N=100, middle, age 4.61, lower); ages below 0.93: two-sided 2, lower 4, upper 1, in all 7; mean coverage: two-sided 0.972, lower 0.960, upper 0.971
+         mean width 0.320; over log-log's 1.165 (117 ages where both cover 0.93 or more); empty bands: AalenAdditive 0.0001, CoxAalen 0.0001, AdditiveHazards 0.0000, in all 0.0001
+         the median life, coverage and median lower end over the truth: low 0.992 0.465, middle 0.966 0.709, high 0.974 0.631
+held     lowest coverage 0.916 (AalenAdditive, three levels, N=100, middle, age 4.61, lower); ages below 0.93: two-sided 3, lower 4, upper 1, in all 8; mean coverage: two-sided 0.971, lower 0.960, upper 0.971
+         mean width 0.316; over log-log's 1.163 (117 ages where both cover 0.93 or more); empty bands: AalenAdditive 0.0000, CoxAalen 0.0001, AdditiveHazards 0.0000, in all 0.0000
+         the median life, coverage and median lower end over the truth: low 0.991 0.481, middle 0.966 0.709, high 0.974 0.631
+mixed: 1. yes, 2. yes, 3. yes, 4. no
+joined: 1. yes, 2. yes, 3. yes, 4. yes
+held: 1. yes, 2. yes, 3. yes, 4. yes
+the default by the rule: held
+</pre></div>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="cox_aalen.html" class="btn btn-neutral float-left" title="Cox-Aalen" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="proportional_odds.html" class="btn btn-neutral float-right" title="Semi-Parametric Proportional Odds" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

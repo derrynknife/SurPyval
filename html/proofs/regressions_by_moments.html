@@ -1,0 +1,546 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weibull Regressions by Moments and by Spacings &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="LogNormal and LogLogistic Regressions by Moments and by Spacings" href="regressions_by_moments_two_laws.html" />
+    <link rel="prev" title="Proofs for the Parametric Regressions" href="regressions.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Weibull Regressions by Moments and by Spacings</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-model-and-the-data">The model and the data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-coefficients">The coefficients</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-shape-by-moments">The shape by moments</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-baseline-by-spacings">The baseline by spacings</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#why-not-the-spacings-of-all-units-in-one-line">Why not the spacings of all units in one line</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#proportional-hazards">Proportional hazards</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#units">Units</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-here">What is not here</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">Weibull Regressions by Moments and by Spacings</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/regressions_by_moments.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="weibull-regressions-by-moments-and-by-spacings">
+<h1>Weibull Regressions by Moments and by Spacings<a class="headerlink" href="#weibull-regressions-by-moments-and-by-spacings" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em></p>
+<ul class="simple">
+<li><p><strong>The coefficients by moments.</strong> Divide each age by its fitted mean. The
+coefficients are those for which these ratios are 1 on average and have nothing
+to do with any covariate. There is exactly one such answer if every unit has
+failed, at an age above 0, and no covariate repeats the others (Theorem 1). One
+look at any place can tell how far off it is (Theorem 2), and Newton’s steps,
+halved where they overshoot, reach it from any start (Theorem 3).</p></li>
+<li><p><strong>The shape by moments.</strong> It comes from the spread of the ratios, by five steps.
+There is one unless the covariates explain every age exactly (Theorem 4).</p></li>
+<li><p><strong>By spacings.</strong> The ages are brought to one value of the covariates with those
+coefficients, and the product of the spacings of these has one peak, on the same
+data (Theorem 5). The spacings are not used for the coefficients, as they have a
+peak of their own between each two values at which two units change places
+(Theorem 6).</p></li>
+<li><p><strong>Proportional hazards</strong> are the same model, and so is the answer (Theorem 7).
+Another unit of time changes the scale alone, and other units of the covariates
+their coefficients (Theorem 8).</p></li>
+</ul>
+<p>“The page on moments and spacings” is <code class="docutils literal notranslate"><span class="pre">direct_moments_and_spacings</span></code>, “the page
+on regressions” is <code class="docutils literal notranslate"><span class="pre">regressions</span></code> and “the page on other measures”
+<code class="docutils literal notranslate"><span class="pre">other_measures</span></code>. Their theorems are used by their numbers there.</p>
+<section id="the-model-and-the-data">
+<h2>The model and the data<a class="headerlink" href="#the-model-and-the-data" title="Link to this heading"></a></h2>
+<p>There are <span class="math notranslate nohighlight">\(n_i \ge 1\)</span> units that failed at the known age <span class="math notranslate nohighlight">\(x_i &gt; 0\)</span>
+with the covariates <span class="math notranslate nohighlight">\(z_i\)</span>; nothing is censored and there is no window.
+<span class="math notranslate nohighlight">\(N = \sum n_i\)</span> and <span class="math notranslate nohighlight">\(u_i = (1, z_i)\)</span>. We ask that</p>
+<blockquote>
+<div><p><strong>(R)</strong> <em>no mix of 1 and the covariates is 0 at every row, but the mix with
+every factor 0.</em></p>
+</div></blockquote>
+<p>A covariate that breaks (R) is left out of the fit. The model is</p>
+<div class="math notranslate nohighlight">
+\[x = e^{\eta} \, r , \qquad \eta = u' \theta , \qquad
+E \, r = 1 ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(r\)</span> from one law for all units: <span class="math notranslate nohighlight">\(e^{\eta}\)</span> is the mean age at the
+covariates <span class="math notranslate nohighlight">\(z\)</span>. For <code class="docutils literal notranslate"><span class="pre">WeibullAFT</span></code> <span class="math notranslate nohighlight">\(r\)</span> is a Weibull with the shape
+<span class="math notranslate nohighlight">\(\beta\)</span> and the mean 1. SurPyval writes the model as
+<span class="math notranslate nohighlight">\(H = (e^{c' z} x / \alpha)^{\beta}\)</span>, so that</p>
+<div class="math notranslate nohighlight">
+\[c = -(\theta_1, \dots, \theta_p) , \qquad
+\alpha = \frac{e^{\theta_0}}{\Gamma(1 + 1 / \beta)} .\]</div>
+</section>
+<section id="the-coefficients">
+<h2>The coefficients<a class="headerlink" href="#the-coefficients" title="Link to this heading"></a></h2>
+<p>They are the <span class="math notranslate nohighlight">\(\theta\)</span> with</p>
+<div class="math notranslate nohighlight">
+\[\sum_i n_i \left( x_i e^{- \eta_i} - 1 \right) u_i = 0 . \qquad (1)\]</div>
+<p>With <span class="math notranslate nohighlight">\(r_i = x_i e^{- \eta_i}\)</span> the first line says that the mean of the
+<span class="math notranslate nohighlight">\(r_i\)</span> is 1, and each other one, with it, that they are uncorrelated with that
+covariate. At the true coefficients the left side has the expectation 0 for every
+law of <span class="math notranslate nohighlight">\(r\)</span> with the mean 1, and not only for a Weibull.</p>
+<p><strong>Theorem 1.</strong> (One answer.) <em>Equation (1) has exactly one solution. It is the
+lowest point of</em></p>
+<div class="math notranslate nohighlight">
+\[Q(\theta) = \sum_i n_i \left( x_i e^{- \eta_i} + \eta_i \right) ,\]</div>
+<p><em>which is strictly convex, and rises without limit in every direction.</em></p>
+<p><em>Proof.</em> The slope of <span class="math notranslate nohighlight">\(Q\)</span> is minus the left side of (1), and the matrix of its
+second slopes <span class="math notranslate nohighlight">\(A = \sum n_i r_i u_i u_i'\)</span>. For <span class="math notranslate nohighlight">\(v \ne 0\)</span>
+<span class="math notranslate nohighlight">\(v' A v = \sum n_i r_i (u_i' v)^2 &gt; 0\)</span>, as <span class="math notranslate nohighlight">\(r_i &gt; 0\)</span> and by (R) some
+<span class="math notranslate nohighlight">\(u_i' v \ne 0\)</span>. Along <span class="math notranslate nohighlight">\(\theta + t v\)</span>, <span class="math notranslate nohighlight">\(t \to \infty\)</span>, the term of
+row <span class="math notranslate nohighlight">\(i\)</span> is <span class="math notranslate nohighlight">\(n_i (r_i e^{-ts} + \eta_i + t s)\)</span>, <span class="math notranslate nohighlight">\(s = u_i' v\)</span>. It is
+constant if <span class="math notranslate nohighlight">\(s = 0\)</span> and goes to infinity if <span class="math notranslate nohighlight">\(s &gt; 0\)</span>, and also if
+<span class="math notranslate nohighlight">\(s &lt; 0\)</span>, as <span class="math notranslate nohighlight">\(e^{t |s|}\)</span> outgrows <span class="math notranslate nohighlight">\(t |s|\)</span>. A convex function that
+goes to infinity along every line from a point has a lowest point, and a strictly
+convex one has no second and no other place with the slope 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>This is known.</em> <span class="math notranslate nohighlight">\(-Q\)</span> is the log-likelihood of the Exponential regression,
+<code class="docutils literal notranslate"><span class="pre">ExponentialAFT</span></code>, on the same data, and that it has one highest point is Theorem 6
+of the page on regressions with the shape 1 known; there censored units are allowed
+too. What is new to it here is only the reading: these are equations of moments, and
+so they hold on average for every shape.</p>
+<p><strong>Theorem 2.</strong> (How far off.) <em>At any</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>let</em> <span class="math notranslate nohighlight">\(g\)</span> <em>be the slope of</em>
+<span class="math notranslate nohighlight">\(Q\)</span> <em>and</em></p>
+<div class="math notranslate nohighlight">
+\[\lambda = \sqrt{g' A^{-1} g} , \qquad
+K = \max_i \sqrt{u_i' A^{-1} u_i} , \qquad s = K \lambda .\]</div>
+<p><em>If</em> <span class="math notranslate nohighlight">\(s &lt; 1\)</span> <em>then at the solution</em> <span class="math notranslate nohighlight">\(\theta^*\)</span> <em>every</em> <span class="math notranslate nohighlight">\(\eta_i\)</span>
+<em>differs from that at</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>by at most</em> <span class="math notranslate nohighlight">\(- \log (1 - s)\)</span>: <em>each fitted
+mean is right to within a factor</em> <span class="math notranslate nohighlight">\(1 / (1 - s)\)</span>. <em>In the length</em>
+<span class="math notranslate nohighlight">\(|v|_A = \sqrt{v' A v}\)</span> <em>the distance is at most</em> <span class="math notranslate nohighlight">\(- \log(1 - s) / K\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(\theta^* = \theta + \tau v\)</span> with <span class="math notranslate nohighlight">\(|v|_A = 1\)</span>,
+<span class="math notranslate nohighlight">\(\tau &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(q(t) = Q(\theta + t v)\)</span>. By Schwarz’s inequality
+<span class="math notranslate nohighlight">\(|u_i' v| \le \sqrt{u_i' A^{-1} u_i} \, |v|_A \le K\)</span>. So <span class="math notranslate nohighlight">\(q''(t) = \sum n_i
+r_i e^{-t u_i' v} (u_i' v)^2 \ge e^{-Kt}\)</span> for <span class="math notranslate nohighlight">\(t \ge 0\)</span>, and <span class="math notranslate nohighlight">\(q'(0) = g' v
+\ge - \lambda\)</span>. Then <span class="math notranslate nohighlight">\(0 = q'(\tau) \ge - \lambda + (1 - e^{-K \tau}) / K\)</span>, that is
+<span class="math notranslate nohighlight">\(\tau \le - \log(1 - s) / K\)</span>. And <span class="math notranslate nohighlight">\(|u_i' (\theta^* - \theta)| \le K \tau\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Bounds such as this one and those of the next theorem are known for convex functions whose third
+slope is held by their second. They are written out here for this function, with its numbers.</p>
+<p><strong>Theorem 3.</strong> (Newton’s steps arrive.) <em>Take from any start the steps</em>
+<span class="math notranslate nohighlight">\(\theta + t d\)</span>, <span class="math notranslate nohighlight">\(d = - A^{-1} g\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(t = 1\)</span>, <em>halved until</em>
+<span class="math notranslate nohighlight">\(Q\)</span> <em>has gone down by at least</em> <span class="math notranslate nohighlight">\(\frac14 t \lambda^2\)</span>. <em>Then</em></p>
+<p><em>(a) a step with</em> <span class="math notranslate nohighlight">\(t \le \min(1, 1/s)\)</span> <em>is always taken, so</em> <span class="math notranslate nohighlight">\(t\)</span> <em>is never
+below</em> <span class="math notranslate nohighlight">\(\min(1, \frac{1}{2s})\)</span>;</p>
+<p><em>(b) once</em> <span class="math notranslate nohighlight">\(s \le \frac14\)</span> <em>all steps are whole, and the next</em> <span class="math notranslate nohighlight">\(s\)</span> <em>is at
+most</em> <span class="math notranslate nohighlight">\(e^{s} (e^{s} - 1 - s) \le 0.70 \, s^2\)</span>: <em>from</em> <span class="math notranslate nohighlight">\(\frac14\)</span> <em>at most</em>
+0.044, 1.1e-3, 5.2e-7, 1.9e-13 <em>and</em> 2.4e-26;</p>
+<p><em>(c)</em> <span class="math notranslate nohighlight">\(s \le \frac14\)</span> <em>is reached after a finite number of steps, at most</em>
+<span class="math notranslate nohighlight">\(64 \, \overline K^2 (Q(\theta_0) - Q(\theta^*))\)</span>, <em>where</em> <span class="math notranslate nohighlight">\(\overline K\)</span> <em>is
+the largest</em> <span class="math notranslate nohighlight">\(K\)</span> <em>at a place where</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>is not above its value at the start.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(a_i = u_i' d\)</span>. Then <span class="math notranslate nohighlight">\(\sum n_i r_i a_i^2 = d' A d = \lambda^2\)</span>,
+<span class="math notranslate nohighlight">\(g' d = - \lambda^2\)</span>, and <span class="math notranslate nohighlight">\(|a_i| \le K \lambda = s\)</span>. Let <span class="math notranslate nohighlight">\(\phi(a) =
+e^{-a} - 1 + a \ge 0\)</span> and <span class="math notranslate nohighlight">\(c(s) = (e^s - 1 - s) / s^2\)</span>, which rises. For
+<span class="math notranslate nohighlight">\(|a| \le s\)</span>, <span class="math notranslate nohighlight">\(\phi(a) \le c(s) a^2\)</span>, by the series.</p>
+<p>(a) <span class="math notranslate nohighlight">\(Q(\theta + t d) - Q(\theta) = - t \lambda^2 + \sum n_i r_i \phi(t a_i) \le - t
+\lambda^2 + c(t s) \, t^2 \lambda^2\)</span>. If <span class="math notranslate nohighlight">\(t s \le 1\)</span> and <span class="math notranslate nohighlight">\(t \le 1\)</span> then
+<span class="math notranslate nohighlight">\(c(ts) \, t \le c(1) = e - 2 &lt; \frac34\)</span>, so <span class="math notranslate nohighlight">\(Q\)</span> goes down by
+<span class="math notranslate nohighlight">\(\frac14 t \lambda^2\)</span> at least.</p>
+<ol class="loweralpha simple" start="2">
+<li><p>The whole step is taken by (a). As <span class="math notranslate nohighlight">\(A d = - g\)</span>, the slope after it is</p></li>
+</ol>
+<div class="math notranslate nohighlight">
+\[g^+ = \sum n_i \left( 1 - r_i e^{-a_i} \right) u_i = - \sum n_i r_i \phi(a_i) \, u_i .\]</div>
+<p>For any <span class="math notranslate nohighlight">\(v\)</span>, <span class="math notranslate nohighlight">\(|v' g^+| \le \sqrt{\sum n_i r_i \phi(a_i)^2} \; |v|_A \le s \,
+c(s) \lambda \, |v|_A\)</span>. The ratios have changed by factors of <span class="math notranslate nohighlight">\(e^{-s}\)</span> at least, so
+<span class="math notranslate nohighlight">\(A^+ \ge e^{-s} A\)</span>. So the new <span class="math notranslate nohighlight">\(\lambda\)</span> is at most <span class="math notranslate nohighlight">\(e^{s/2} s \, c(s)
+\lambda\)</span> and the new <span class="math notranslate nohighlight">\(K\)</span> at most <span class="math notranslate nohighlight">\(e^{s/2} K\)</span>. Multiply. <span class="math notranslate nohighlight">\(e^s c(s)\)</span> rises
+and is 0.699 at <span class="math notranslate nohighlight">\(\frac14\)</span>.</p>
+<p>(c) By Theorem 1 the places where <span class="math notranslate nohighlight">\(Q \le Q(\theta_0)\)</span> are a closed and bounded set,
+on which <span class="math notranslate nohighlight">\(K\)</span> is continuous. All steps stay in it. While <span class="math notranslate nohighlight">\(s &gt; \frac14\)</span>,
+<span class="math notranslate nohighlight">\(Q\)</span> goes down by at least <span class="math notranslate nohighlight">\(\frac14 \min(1, \frac1{2s}) \lambda^2 = \frac{1}{4
+K^2} \min(s^2, \frac s2) \ge \frac1{64 K^2}\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>By computation, on some 400 samples of 5 to 200 units with one to three covariates, seven steps
+in the median and nine at most lead from the start <span class="math notranslate nohighlight">\(\theta = (\log \bar x, 0, \dots, 0)\)</span>,
+the covariates taken about their means, to <span class="math notranslate nohighlight">\(s &lt; 10^{-8}\)</span> and one step beyond.
+<span class="math notranslate nohighlight">\(K^2\)</span> is at most one over the least <span class="math notranslate nohighlight">\(n_i r_i\)</span>, as <span class="math notranslate nohighlight">\(A \ge
+n_i r_i u_i u_i'\)</span>.</p>
+</section>
+<section id="the-shape-by-moments">
+<h2>The shape by moments<a class="headerlink" href="#the-shape-by-moments" title="Link to this heading"></a></h2>
+<p><strong>Theorem 4.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(r_i\)</span> <em>be the ratios at the solution of (1). Their mean is 1. Let</em>
+<span class="math notranslate nohighlight">\(V = \sum n_i (r_i - 1)^2 / N\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(V &gt; 0\)</span> <em>there is exactly one shape</em>
+<span class="math notranslate nohighlight">\(\beta\)</span> <em>for which the variance of</em> <span class="math notranslate nohighlight">\(r\)</span> <em>in the model is</em> <span class="math notranslate nohighlight">\(V\)</span>, <em>the one
+with</em> <span class="math notranslate nohighlight">\(\log (1 + V) = \log \Gamma(1 + 2 / \beta) - 2 \log \Gamma(1 + 1 / \beta)\)</span>, <em>and
+five steps give it.</em> <span class="math notranslate nohighlight">\(V = 0\)</span>, <em>and there is none, exactly if</em> <span class="math notranslate nohighlight">\(\log x_i = u_i'
+\theta_0\)</span> <em>for some</em> <span class="math notranslate nohighlight">\(\theta_0\)</span> <em>at every row: if the covariates explain every age.</em></p>
+<p><em>Proof.</em> The first line of (1) says that the mean is 1. The variance of a Weibull over the
+square of its mean is <span class="math notranslate nohighlight">\(\Gamma(1 + 2 / \beta) / \Gamma(1 + 1 / \beta)^2 - 1\)</span>, and
+Theorem 1 of the page on moments and spacings, with <span class="math notranslate nohighlight">\(m = 1\)</span> and <span class="math notranslate nohighlight">\(v = V\)</span>, has the
+one root and the steps. If <span class="math notranslate nohighlight">\(V = 0\)</span> every <span class="math notranslate nohighlight">\(r_i = 1\)</span>, that is <span class="math notranslate nohighlight">\(\log x_i =
+\eta_i\)</span>. If <span class="math notranslate nohighlight">\(\log x_i = u_i' \theta_0\)</span> at every row, <span class="math notranslate nohighlight">\(\theta_0\)</span> makes every
+<span class="math notranslate nohighlight">\(r_i = 1\)</span> and so solves (1), and by Theorem 1 it is the solution. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It is so whenever there are no more different rows of covariates than coefficients and the
+constant, with one age in each. Maximum likelihood has no answer for the same data and for
+no other (page on regressions, Theorem 1: with every age known a way out has <span class="math notranslate nohighlight">\(D_i(x_i)
+= 0\)</span> at every row, and by (R) <span class="math notranslate nohighlight">\(s &gt; 0\)</span>).</p>
+<p><em>Rounding.</em> <span class="math notranslate nohighlight">\(V\)</span> of such data does not come out as 0. A log of an age is off by some
+units in its last digit, and so is each <span class="math notranslate nohighlight">\(\eta_i\)</span>, by the sizes of its terms. If every
+<span class="math notranslate nohighlight">\(|\log r_i|\)</span> is within that, the ages are taken as explained.</p>
+<p><em>Few units for many covariates.</em> The <span class="math notranslate nohighlight">\(p + 1\)</span> equations (1) are solved by the data at
+hand, which one expects to make the <span class="math notranslate nohighlight">\(r_i\)</span> less spread than they are in the model, and the shape
+too high on average, as by maximum likelihood. This is not proven. By simulation (2,000 samples each, two
+covariates, true shape 2) the mean of the shape is 1.14 times the true one for 20 units, 1.04 for 60 and
+1.01 for 200, and 1.16, 1.05 and 1.01 by maximum likelihood; by spacings it is 1.00, 0.98 and 0.99. With
+ten covariates and 20 units it is 1.59 by moments, 1.38 by spacings and 1.79 by maximum likelihood.</p>
+</section>
+<section id="the-baseline-by-spacings">
+<h2>The baseline by spacings<a class="headerlink" href="#the-baseline-by-spacings" title="Link to this heading"></a></h2>
+<p>With the <span class="math notranslate nohighlight">\(\theta\)</span> of (1) let <span class="math notranslate nohighlight">\(y_i = x_i e^{- \theta_1 z_{i1} - \dots - \theta_p
+z_{ip}} = e^{\theta_0} r_i\)</span>, the age of unit <span class="math notranslate nohighlight">\(i\)</span> brought to the covariates 0. The
+baseline is the Weibull with the highest product of spacings of the <span class="math notranslate nohighlight">\(y_i\)</span>, where an age
+that several units have counts as on the page on moments and spacings.</p>
+<p><strong>Theorem 5.</strong> <em>It has one peak, which is its only highest point, and Newton’s steps of that
+page reach it from any start, exactly if the covariates do not explain every age (Theorem 4).
+If they do, there is no best answer, or, for one unit alone, a whole line of them.</em></p>
+<p><em>Proof.</em> The <span class="math notranslate nohighlight">\(y_i\)</span> are all the same exactly if the <span class="math notranslate nohighlight">\(r_i\)</span> are, which have the mean
+1, so exactly if <span class="math notranslate nohighlight">\(V = 0\)</span>. If two of them are different there are failures at two different
+ages. Then there is one highest point by Theorem 7 of the page on other measures, and
+Theorem 5 of the page on moments and spacings has the steps. If all are at one age, with the
+rows made of them (one unit found failed by it, one still running at it, and the others
+exact failures at it), the steeper the law with its median there the better if there is an
+exact failure, without limit. With one unit alone, which (R) allows only without a
+covariate, every law with its median at the age is as good. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Two units that agree but for rounding.</em> Two units with different covariates can have the same
+<span class="math notranslate nohighlight">\(y\)</span> in exact numbers, and a gap of <span class="math notranslate nohighlight">\(10^{-16}\)</span> in the computer. It hardly matters
+which of the two is believed: as that page shows, the chance of a narrow range is its width
+times the density at some point inside, so its log is a number that is the same for every law
+and what a tie adds. SurPyval takes ages that are closer than the rounding as tied, so that the
+value of the measure means something too.</p>
+</section>
+<section id="why-not-the-spacings-of-all-units-in-one-line">
+<h2>Why not the spacings of all units in one line<a class="headerlink" href="#why-not-the-spacings-of-all-units-in-one-line" title="Link to this heading"></a></h2>
+<p>One could think of choosing the coefficients too by the product of the spacings: for each
+<span class="math notranslate nohighlight">\(\gamma\)</span> bring the ages to the covariates 0, put them in order, and look for the
+<span class="math notranslate nohighlight">\((\gamma, \mu, b)\)</span> with the highest product.</p>
+<p><strong>Theorem 6.</strong> <em>Let there be one covariate and</em> <span class="math notranslate nohighlight">\(n \ge 2\)</span> <em>units, no two of which agree in both the
+covariate and the age, and let the covariate not explain every age. On the log scale let</em>
+<span class="math notranslate nohighlight">\(e_i(\gamma) = \log x_i - \gamma z_i\)</span>, <em>in order</em> <span class="math notranslate nohighlight">\(e_{(1)} \le \dots \le e_{(n)}\)</span>,
+<em>let</em> <span class="math notranslate nohighlight">\(F(w) = 1 - e^{-e^w}\)</span> <em>and</em></p>
+<div class="math notranslate nohighlight">
+\[M(\gamma, \mu, b) = \log F(b (e_{(1)} - \mu)) + \sum_{k=1}^{n-1} \log \left[ F(b (e_{(k+1)}
+- \mu)) - F(b (e_{(k)} - \mu)) \right] + \log \left[ 1 - F(b (e_{(n)} - \mu)) \right] .\]</div>
+<p><em>Let</em> <span class="math notranslate nohighlight">\(\gamma_1 &lt; \dots &lt; \gamma_m\)</span> <em>be the different values of</em> <span class="math notranslate nohighlight">\((\log x_i - \log
+x_j) / (z_i - z_j)\)</span> <em>over the pairs with</em> <span class="math notranslate nohighlight">\(z_i \ne z_j\)</span>. <em>At each of them</em> <span class="math notranslate nohighlight">\(M\)</span> <em>is
+minus infinity for every</em> <span class="math notranslate nohighlight">\(\mu\)</span> <em>and</em> <span class="math notranslate nohighlight">\(b\)</span>, <em>and between each two neighbours it has a peak: a
+place that is not lower than any other of that stretch. So there are at least</em> <span class="math notranslate nohighlight">\(m - 1\)</span> <em>peaks.</em></p>
+<p><em>Proof.</em> At <span class="math notranslate nohighlight">\(\gamma_k\)</span> two units are at one place, and the chance between them is 0. Between two
+neighbours no two are, as units with the same covariate never meet, and <span class="math notranslate nohighlight">\(M\)</span> is finite and
+continuous.</p>
+<p><em>A ceiling.</em> Let <span class="math notranslate nohighlight">\(S = e_{(n)} - e_{(1)}\)</span> and <span class="math notranslate nohighlight">\(w\)</span> the smallest of the <span class="math notranslate nohighlight">\(n - 1\)</span> gaps.
+<span class="math notranslate nohighlight">\(F(v) \le e^v\)</span> and <span class="math notranslate nohighlight">\(1 - F(v) \le e^{-v}\)</span>, as <span class="math notranslate nohighlight">\(e^v \ge v\)</span>. So the first and the last
+term together are at most <span class="math notranslate nohighlight">\(- b S\)</span>. The density of <span class="math notranslate nohighlight">\(F\)</span> is at most <span class="math notranslate nohighlight">\(1 / e\)</span>, so the
+term of the smallest gap is at most <span class="math notranslate nohighlight">\(\log (b w / e)\)</span>. No term is above 0. So</p>
+<div class="math notranslate nohighlight">
+\[M \le \log w + \log b - b S - 1 \le \log \frac wS - 2 .\]</div>
+<p><em>A peak.</em> Let <span class="math notranslate nohighlight">\(\gamma\)</span> go over the closed stretch between two neighbours. <span class="math notranslate nohighlight">\(S\)</span> is
+continuous and not 0 on it, as the covariate does not explain every age, so it is at least some
+<span class="math notranslate nohighlight">\(S_0 &gt; 0\)</span>. The first bound goes to minus infinity as <span class="math notranslate nohighlight">\(w \to 0\)</span>, which is where
+<span class="math notranslate nohighlight">\(\gamma\)</span> goes to an end, and as <span class="math notranslate nohighlight">\(b \to 0\)</span> or <span class="math notranslate nohighlight">\(b \to \infty\)</span>, whatever the others
+do. With <span class="math notranslate nohighlight">\(\gamma\)</span> and <span class="math notranslate nohighlight">\(b\)</span> held between bounds, <span class="math notranslate nohighlight">\(M\)</span> goes to minus infinity as
+<span class="math notranslate nohighlight">\(\mu \to \pm \infty\)</span>, by its first or its last term. So the places in the open stretch where
+<span class="math notranslate nohighlight">\(M\)</span> is at least some value that it has are a closed and bounded set, on which it reaches its
+highest value. That is a peak, as the stretch is open. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>If no two of the slopes in the theorem are the same and all units have different covariates,
+<span class="math notranslate nohighlight">\(m = n (n - 1) / 2\)</span>: 44 peaks at least for 10 units, 189 for 20 and 779 for 40. In one
+sample of 10 units with the true <span class="math notranslate nohighlight">\(\gamma = 0.5\)</span> a peak was found in each of the 44 cells, and the
+highest three, within 0.45 of each other in <span class="math notranslate nohighlight">\(M\)</span>, are at 0.99, 0.57 and -0.12. With several
+covariates it is the same in each bounded cell between the planes on which two units meet. If a tie is
+given the density in the place of the gap, the measure jumps there, and still has these peaks.</p>
+</section>
+<section id="proportional-hazards">
+<h2>Proportional hazards<a class="headerlink" href="#proportional-hazards" title="Link to this heading"></a></h2>
+<p><strong>Theorem 7.</strong> <em>Let</em> <span class="math notranslate nohighlight">\((\alpha, \beta, c)\)</span> <em>be the answer for</em> <code class="docutils literal notranslate"><span class="pre">WeibullAFT</span></code>, <em>by moments or by
+spacings. Then</em> <span class="math notranslate nohighlight">\((\alpha, \beta, \beta c)\)</span> <em>is that for</em> <code class="docutils literal notranslate"><span class="pre">WeibullPH</span></code>: <em>the same law at every</em>
+<span class="math notranslate nohighlight">\(z\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\((e^{c'z} x / \alpha)^\beta = e^{\beta c' z} (x / \alpha)^\beta\)</span>. The map is one to one, as
+<span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>. Both ways of fitting are stated by the law of the ages at given covariates: by its
+mean, its variance over the square of the mean, and its chances of failure. So what one member
+fulfils, or has as its measure, the same law under its other name does as well. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Both signs are SurPyval’s: a coefficient above 0 is a shorter life in either model.</p>
+</section>
+<section id="units">
+<h2>Units<a class="headerlink" href="#units" title="Link to this heading"></a></h2>
+<p><strong>Theorem 8.</strong> <em>(a) If all ages are multiplied by</em> <span class="math notranslate nohighlight">\(k &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\alpha\)</span> <em>is multiplied by</em>
+<span class="math notranslate nohighlight">\(k\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\beta\)</span> <em>and</em> <span class="math notranslate nohighlight">\(c\)</span> <em>do not change. (b) If</em> <span class="math notranslate nohighlight">\(z\)</span> <em>is replaced by</em>
+<span class="math notranslate nohighlight">\(\tilde z = B z + h\)</span> <em>with a matrix</em> <span class="math notranslate nohighlight">\(B\)</span> <em>that has an inverse, then</em> <span class="math notranslate nohighlight">\(\tilde c =
+B^{-\mathsf T} c\)</span>, <span class="math notranslate nohighlight">\(\beta\)</span> <em>does not change, and</em> <span class="math notranslate nohighlight">\(\tilde \alpha = \alpha \, e^{\tilde c' h}\)</span>.
+<em>Both hold by moments and by spacings.</em></p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\theta_0 + \log k\)</span> with the other coefficients leaves every <span class="math notranslate nohighlight">\(r_i\)</span> as it is, and
+so solves (1). The <span class="math notranslate nohighlight">\(r_i\)</span> give <span class="math notranslate nohighlight">\(\beta\)</span>. The <span class="math notranslate nohighlight">\(y_i\)</span> are multiplied by <span class="math notranslate nohighlight">\(k\)</span>, and the
+chances of all ranges of a Weibull stay the same if its scale is too; at a tie the density is
+divided by <span class="math notranslate nohighlight">\(k\)</span> for every member alike. (b) The mixes of 1 and the covariates are the same as before,
+so each <span class="math notranslate nohighlight">\(\eta_i\)</span> can be as it was, and (1) for all of them together says the same. With
+<span class="math notranslate nohighlight">\(\tilde c' \tilde z = c' z + \tilde c' h\)</span> the <span class="math notranslate nohighlight">\(r_i\)</span> and <span class="math notranslate nohighlight">\(\beta\)</span> are the same, and
+<span class="math notranslate nohighlight">\(H = (e^{\tilde c' \tilde z} x / \tilde \alpha)^\beta\)</span> at every <span class="math notranslate nohighlight">\(z\)</span> gives <span class="math notranslate nohighlight">\(\tilde \alpha\)</span>.
+The <span class="math notranslate nohighlight">\(y_i\)</span> are all multiplied by <span class="math notranslate nohighlight">\(e^{\tilde c' h}\)</span>, which is (a). <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="what-is-not-here">
+<h2>What is not here<a class="headerlink" href="#what-is-not-here" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><em>Units still running, or windows.</em> The mean of the ratios is then not known from the data.</p></li>
+<li><p><em>How good the estimates are.</em> That is for simulation. The page says that there is one answer and
+how to get to it.</p></li>
+<li><p><em>Rounding</em> of the coefficients and the shape: <strong>not proven</strong>, but for what Theorem 2 of the page on
+moments and spacings says of the shape.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="regressions.html" class="btn btn-neutral float-left" title="Proofs for the Parametric Regressions" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="regressions_by_moments_two_laws.html" class="btn btn-neutral float-right" title="LogNormal and LogLogistic Regressions by Moments and by Spacings" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

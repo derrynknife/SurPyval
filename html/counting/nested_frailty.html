@@ -1,0 +1,1294 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nested Frailty (Units That Differ Within Clusters That Differ) &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Trend Tests and Diagnostics" href="trend_tests.html" />
+    <link rel="prev" title="Shared Frailty (Poisson Processes Whose Units Differ)" href="shared_frailty.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="../surpyval.html">API</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.nonparametric.html">Non-Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.parametric.html">Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.bayes.html">Bayesian Fitting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.regression.html">Regression Modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.ml.html">Machine Learning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.competing_risks.html">Competing Risks</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../surpyval.counting.html">Recurrent Event Models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#recurrent-event-poisson-process-models">Recurrent Event (Poisson Process) Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#software-reliability-growth-models">Software Reliability Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#discrete-success-fail-reliability-growth">Discrete (Success/Fail) Reliability Growth</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#maturity-projection">Maturity Projection</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#models-of-the-times-between-failures">Models of the Times Between Failures</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#non-parametric-models">Non-Parametric Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#panel-counts">Panel Counts</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#renewal-models">Renewal Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#competing-risks-marked-models">Competing Risks (Marked) Models</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="../surpyval.counting.html#recurrent-event-regression-models">Recurrent Event Regression Models</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="proportional_intensity_models.html">Proportional Intensity Regression Model</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hpp_pi.html">HPP Regression</a></li>
+<li class="toctree-l4"><a class="reference internal" href="nhpp_pi.html">NHPP Regression</a></li>
+<li class="toctree-l4"><a class="reference internal" href="renewal_regression.html">Imperfect Repair with Covariates</a></li>
+<li class="toctree-l4"><a class="reference internal" href="recurrent_cox.html">Semi-Parametric Recurrent-Event Regression</a></li>
+<li class="toctree-l4"><a class="reference internal" href="recurrent_cox_frailty.html">Semi-Parametric Recurrent-Event Regression with a Frailty</a></li>
+<li class="toctree-l4"><a class="reference internal" href="ghosh_lin.html">Regression on the Mean with a Terminal Event</a></li>
+<li class="toctree-l4"><a class="reference internal" href="joint_frailty.html">Joint Frailty Model (Recurrent and Terminal Events)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="shared_frailty.html">Shared Frailty (Poisson Processes Whose Units Differ)</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">Nested Frailty (Units That Differ Within Clusters That Differ)</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#trend-tests-and-diagnostics">Trend Tests and Diagnostics</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../surpyval.counting.html#interventions">Interventions</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.degradation.html">Degradation Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.multivariate.html">Multivariate Modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.test_planning.html">Test Planning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../comparison_and_validation.html">Comparison Tests and Validation Metrics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.serialisation.html">Saving and Loading Models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.utilities.html">Utilities</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../surpyval.datasets.html">Datasets</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.html">API</a></li>
+          <li class="breadcrumb-item"><a href="../surpyval.counting.html">Recurrent Event Models</a></li>
+      <li class="breadcrumb-item active">Nested Frailty (Units That Differ Within Clusters That Differ)</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/counting/nested_frailty.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="nested-frailty-units-that-differ-within-clusters-that-differ">
+<h1>Nested Frailty (Units That Differ Within Clusters That Differ)<a class="headerlink" href="#nested-frailty-units-that-differ-within-clusters-that-differ" title="Link to this heading"></a></h1>
+<p>A fleet on several sites, or of several makes, differs at two levels: the
+sites differ, and so do the units of one site. A shared frailty
+(<a class="reference internal" href="shared_frailty.html"><span class="doc">Shared Frailty (Poisson Processes Whose Units Differ)</span></a>) describes one of the two. With
+<code class="docutils literal notranslate"><span class="pre">nested=True</span></code> each cluster has an unobserved gamma frailty, and each of its
+units one of its own that multiplies it; the variances <code class="docutils literal notranslate"><span class="pre">theta_cluster</span></code> and
+<code class="docutils literal notranslate"><span class="pre">theta_item</span></code> are estimated with the intensity and say how much of the
+spread is at each level. It is fitted with <code class="docutils literal notranslate"><span class="pre">frailty=&quot;gamma&quot;,</span> <span class="pre">cluster=...,</span>
+<span class="pre">nested=True</span></code> on <code class="docutils literal notranslate"><span class="pre">CrowAMSAA.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxLewis.fit</span></code>,
+<code class="docutils literal notranslate"><span class="pre">SplineNHPP(...).fit</span></code>, <code class="docutils literal notranslate"><span class="pre">ProportionalIntensityNHPP.fit</span></code> and the software
+reliability growth models; this is the model they return. A worked example is
+on <a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html"><span class="doc">Recurrent Event Modelling with SurPyval</span></a>.</p>
+<p>Both frailties are gamma: a unit’s then integrates out in closed form, and
+each cluster is left with one integral. Another family at both levels needs an
+integral within an integral, and is refused. The fit needs a cluster with at
+least two units, since a unit alone on its cluster does not tell its own
+frailty from its cluster’s.</p>
+<p>A variance estimated at 0 leaves the shared-frailty model of the other level
+(or, both at 0, the plain fit), and the fit says so. As with a shared frailty,
+its Wald bounds are then <code class="docutils literal notranslate"><span class="pre">nan</span></code>; the likelihood-ratio interval (<code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code>)
+starts at 0.</p>
+<section id="the-fitted-model">
+<h2>The fitted model<a class="headerlink" href="#the-fitted-model" title="Link to this heading"></a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.nested_frailty.</span></span><span class="sig-name descname"><span class="pre">NestedFrailtyModel</span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="shared_frailty.html#surpyval.recurrent.shared_frailty.SharedFrailtyModel" title="surpyval.recurrent.shared_frailty.SharedFrailtyModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">SharedFrailtyModel</span></code></a></p>
+<p>A fitted Poisson process with a frailty for each item within its
+cluster’s: the result of <code class="docutils literal notranslate"><span class="pre">fit(...,</span> <span class="pre">frailty=&quot;gamma&quot;,</span> <span class="pre">cluster=...,</span>
+<span class="pre">nested=True)</span></code> of <code class="docutils literal notranslate"><span class="pre">CrowAMSAA</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code>,
+<code class="docutils literal notranslate"><span class="pre">SplineNHPP</span></code> and <code class="docutils literal notranslate"><span class="pre">ProportionalIntensityNHPP</span></code>.</p>
+<p>An item’s intensity is <code class="docutils literal notranslate"><span class="pre">v</span> <span class="pre">w</span> <span class="pre">lambda_0(t)</span> <span class="pre">exp(beta'</span> <span class="pre">Z)</span></code>, <code class="docutils literal notranslate"><span class="pre">v</span></code> its
+cluster’s frailty and <code class="docutils literal notranslate"><span class="pre">w</span></code> its own, both gamma of mean 1:
+<code class="docutils literal notranslate"><span class="pre">theta_cluster</span></code> is the variance of <code class="docutils literal notranslate"><span class="pre">v</span></code> (between clusters) and
+<code class="docutils literal notranslate"><span class="pre">theta_item</span></code> that of <code class="docutils literal notranslate"><span class="pre">w</span></code> (between the items of one cluster).</p>
+<p>Predictions (<a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>, <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.iif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.iif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">iif()</span></code></a>, <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.mcf" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.mcf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">mcf()</span></code></a>) are for the
+population (<code class="docutils literal notranslate"><span class="pre">frailty=None</span></code>) or for an item whose frailties have the
+product <code class="docutils literal notranslate"><span class="pre">frailty=u</span></code>; <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailties" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailties"><code class="xref py py-meth docutils literal notranslate"><span class="pre">frailties()</span></code></a> estimates each cluster’s and
+each item’s. Bounds are those of
+<code class="xref py py-class docutils literal notranslate"><span class="pre">SharedFrailtyModel</span></code>, the bootstrap’s
+resampling whole clusters with their items. <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailty_test" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailty_test"><code class="xref py py-meth docutils literal notranslate"><span class="pre">frailty_test()</span></code></a> tests
+each variance, and both; <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.forecast" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.forecast"><code class="xref py py-meth docutils literal notranslate"><span class="pre">forecast()</span></code></a> counts the failures ahead,
+an item’s given its own history and its cluster’s.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.params">
+<span class="sig-name descname"><span class="pre">params</span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.params" title="Link to this definition"></a></dt>
+<dd><p>The parameters, named by <code class="docutils literal notranslate"><span class="pre">parameter_names</span></code>: the baseline’s,
+<code class="docutils literal notranslate"><span class="pre">theta_cluster</span></code>, <code class="docutils literal notranslate"><span class="pre">theta_item</span></code>, then the coefficients (<code class="docutils literal notranslate"><span class="pre">nan</span></code>
+where aliased).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">cluster_ids,</span> <span class="pre">item_ids</span></span></dt>
+<dd><p>The clusters and the items, in the order of <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailties" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailties"><code class="xref py py-meth docutils literal notranslate"><span class="pre">frailties()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.maximum">
+<span class="sig-name descname"><span class="pre">maximum</span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.maximum" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">proven&quot;</span></code> where the fit’s answer passed the checks of a
+maximum, otherwise <code class="docutils literal notranslate"><span class="pre">&quot;unverified&quot;</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p class="rubric">Examples</p>
+<p>Nine machines on three sites, watched to 60 hours:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">14</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mi">60</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">9</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">site</span> <span class="o">=</span> <span class="p">{</span><span class="n">j</span><span class="p">:</span> <span class="s2">"ABC"</span><span class="p">[</span><span class="n">j</span> <span class="o">//</span> <span class="mi">3</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">9</span><span class="p">)}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">,</span> <span class="n">cluster</span><span class="o">=</span><span class="n">site</span><span class="p">,</span> <span class="n">nested</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">parameter_names</span>
+<span class="go">['alpha', 'beta', 'theta_cluster', 'theta_item']</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">theta_cluster</span> <span class="o">&gt;</span> <span class="n">model</span><span class="o">.</span><span class="n">theta_item</span><span class="p">)</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.aic">
+<span class="sig-name descname"><span class="pre">aic</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.aic" title="Link to this definition"></a></dt>
+<dd><p>Akaike’s information criterion, <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">K</span> <span class="pre">+</span> <span class="pre">2</span> <span class="pre">neg_ll()</span></code> (<code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">K</span> <span class="pre">-</span> <span class="pre">2</span> <span class="pre">ln</span>
+<span class="pre">L</span></code>), with <code class="docutils literal notranslate"><span class="pre">K</span></code> the parameters estimated (over every cause or
+event type, for a model of several). Lower is better.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.aic_c">
+<span class="sig-name descname"><span class="pre">aic_c</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.aic_c" title="Link to this definition"></a></dt>
+<dd><p>The small-sample corrected AIC, <code class="docutils literal notranslate"><span class="pre">aic()</span> <span class="pre">+</span> <span class="pre">(2K^2</span> <span class="pre">+</span> <span class="pre">2K)</span> <span class="pre">/</span> <span class="pre">(n</span> <span class="pre">-</span> <span class="pre">K</span> <span class="pre">-</span>
+<span class="pre">1)</span></code>, with the <code class="docutils literal notranslate"><span class="pre">K</span></code> and <code class="docutils literal notranslate"><span class="pre">n</span></code> of <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.bic" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.bic"><code class="xref py py-meth docutils literal notranslate"><span class="pre">bic()</span></code></a>; <code class="docutils literal notranslate"><span class="pre">nan</span></code> where <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">&lt;=</span>
+<span class="pre">K</span> <span class="pre">+</span> <span class="pre">1</span></code> (<code class="xref py py-func docutils literal notranslate"><span class="pre">corrected_aic()</span></code>), as on every other model (#605).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.aliased">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">aliased</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">NDArray</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.aliased" title="Link to this definition"></a></dt>
+<dd><p>The columns of <code class="docutils literal notranslate"><span class="pre">Z</span></code> whose coefficients the data cannot
+determine: <code class="docutils literal notranslate"><span class="pre">nan</span></code> in <code class="docutils literal notranslate"><span class="pre">coeffs</span></code>, taken as 0 in predictions.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.baseline_params">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">baseline_params</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">NDArray</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.baseline_params" title="Link to this definition"></a></dt>
+<dd><p>The baseline intensity’s parameters.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.bic">
+<span class="sig-name descname"><span class="pre">bic</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.bic" title="Link to this definition"></a></dt>
+<dd><p>The Bayesian information criterion, <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">ln</span> <span class="pre">n</span> <span class="pre">+</span> <span class="pre">2</span> <span class="pre">neg_ll()</span></code>, with
+the <code class="docutils literal notranslate"><span class="pre">K</span></code> of <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.aic" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.aic"><code class="xref py py-meth docutils literal notranslate"><span class="pre">aic()</span></code></a> and <code class="docutils literal notranslate"><span class="pre">n</span></code> the sample size every SurPyval
+BIC uses (<code class="xref py py-func docutils literal notranslate"><span class="pre">ic_sample_size()</span></code>): the observed failures or events,
+weighted by their counts, exact, left- and interval-censored, the
+last two adding the events they hold; right-censored units and
+end-of-observation rows add nothing, and with none observed it is
+the number of rows. For a model of several causes it is counted on
+the whole data, the sum of the causes’ own counts: not the sum of
+the causes’ BICs, which would charge each cause’s parameters
+<code class="docutils literal notranslate"><span class="pre">ln</span></code> of its own cause’s failures, a smaller penalty (what
+<code class="docutils literal notranslate"><span class="pre">ParametricCompetingRisks.bic</span></code> returned before v0.21). Lower is
+better.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif">
+<span class="sig-name descname"><span class="pre">cif</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frailty</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="Link to this definition"></a></dt>
+<dd><p>The cumulative intensity at age <code class="docutils literal notranslate"><span class="pre">x</span></code>: the expected number of
+events by <code class="docutils literal notranslate"><span class="pre">x</span></code>. <code class="docutils literal notranslate"><span class="pre">frailty=None</span></code> averages over the frailty
+(<code class="docutils literal notranslate"><span class="pre">E[u]</span> <span class="pre">Lambda_0(x)</span> <span class="pre">exp(beta'</span> <span class="pre">Z)</span></code>, <code class="docutils literal notranslate"><span class="pre">E[u]</span></code> 1 for the gamma
+frailty and <code class="docutils literal notranslate"><span class="pre">exp(theta</span> <span class="pre">/</span> <span class="pre">2)</span></code> for the log-normal); <code class="docutils literal notranslate"><span class="pre">frailty=u</span></code>
+is that of a cluster of frailty <code class="docutils literal notranslate"><span class="pre">u</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array_like</em>) – Ages.</p></li>
+<li><p><strong>Z</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Covariates, for a model fitted with them: one row for every
+age, or one per age.</p></li>
+<li><p><strong>frailty</strong> (<em>float</em><em> or </em><em>array_like</em><em>, </em><em>optional</em>) – A cluster’s frailty; default the population average.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The cumulative intensity, of the shape of <code class="docutils literal notranslate"><span class="pre">x</span></code>; <code class="docutils literal notranslate"><span class="pre">nan</span></code>
+outside the baseline’s support.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">11</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># 26 failures over the six systems' 60 hours</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">cif</span><span class="p">(</span><span class="mf">60.0</span><span class="p">)),</span> <span class="mi">2</span><span class="p">)</span>
+<span class="go">4.33</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">cif</span><span class="p">(</span><span class="mf">60.0</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="mf">2.0</span><span class="p">)),</span> <span class="mi">2</span><span class="p">)</span>
+<span class="go">8.67</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif_cb">
+<span class="sig-name descname"><span class="pre">cif_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frailty</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'wald'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif_cb" title="Link to this definition"></a></dt>
+<dd><p>Confidence bounds on <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a> by the delta method on its log,
+from the parameters’ covariance (which carries the frailty: the
+bounds are wider than the plain fit’s where <code class="docutils literal notranslate"><span class="pre">theta</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array_like</em>) – Ages.</p></li>
+<li><p><strong>Z</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Covariates, as for <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p></li>
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – The total tail probability. Default 0.05.</p></li>
+<li><p><strong>bound</strong> (<em>{'two-sided'</em><em>, </em><em>'lower'</em><em>, </em><em>'upper'}</em><em>, </em><em>optional</em>) – Two-sided bounds add a last <code class="docutils literal notranslate"><span class="pre">[lower,</span> <span class="pre">upper]</span></code> axis.</p></li>
+<li><p><strong>frailty</strong> (<em>float</em><em>, </em><em>optional</em>) – As for <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p></li>
+<li><p><strong>method</strong> (<em>{'wald'</em><em>, </em><em>'lr'</em><em>, </em><em>'bootstrap'</em><em>, </em><em>'bca'}</em><em>, </em><em>optional</em>) – The kind of bound. <code class="docutils literal notranslate"><span class="pre">'wald'</span></code> (the default) is the delta-method
+(normal-approximation) interval described above. <code class="docutils literal notranslate"><span class="pre">'lr'</span></code>: the
+extreme of the function over the likelihood-ratio region of the
+parameters, <code class="docutils literal notranslate"><span class="pre">theta</span></code> on its range (Cox and Hinkley 1974,
+section 9.3), one search per time. <code class="docutils literal notranslate"><span class="pre">'bootstrap'</span></code> and
+<code class="docutils literal notranslate"><span class="pre">'bca'</span></code>: the percentile and BCa intervals of the function of
+the model refitted to resamples of the clusters, each copy a
+cluster with a frailty of its own (Davison and Hinkley 1997,
+section 3.8). The three last need the data, which a model
+restored from a dict does not keep.</p></li>
+<li><p><strong>n_boot</strong> (<em>int</em><em>, </em><em>optional</em>) – The bootstrap’s refits (<code class="docutils literal notranslate"><span class="pre">'bootstrap'</span></code> and <code class="docutils literal notranslate"><span class="pre">'bca'</span></code> only).
+Default 1000.</p></li>
+<li><p><strong>random_state</strong> (<em>optional</em>) – The bootstrap’s seed (see the conventions on seeds).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The bound(s).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">11</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">cif_cb</span><span class="p">(</span><span class="mf">60.0</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">lo</span> <span class="o">&lt;</span> <span class="n">model</span><span class="o">.</span><span class="n">cif</span><span class="p">(</span><span class="mf">60.0</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">hi</span><span class="p">)</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.coeffs">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">coeffs</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">NDArray</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.coeffs" title="Link to this definition"></a></dt>
+<dd><p>The covariates’ coefficients (<code class="docutils literal notranslate"><span class="pre">nan</span></code> where aliased); empty
+without covariates.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.covariance">
+<span class="sig-name descname"><span class="pre">covariance</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.covariance" title="Link to this definition"></a></dt>
+<dd><p>Approximate parameter covariance matrix, ordered to match
+<a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names"><code class="xref py py-attr docutils literal notranslate"><span class="pre">parameter_names</span></code></a>. Computed as the inverse of the numerical
+Hessian of the negative log-likelihood at the MLE. A parameter
+that was not estimated (an aliased coefficient, #502) has a <code class="docutils literal notranslate"><span class="pre">nan</span></code>
+row and column.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.data">
+<span class="sig-name descname"><span class="pre">data</span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.data" title="Link to this definition"></a></dt>
+<dd><p>The fitted histories as a SurpyvalData with units i
+(<code class="docutils literal notranslate"><span class="pre">_event_data</span></code> keeps what the fits work on).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.forecast">
+<span class="sig-name descname"><span class="pre">forecast</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">horizon</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">age</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cluster</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">units</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">uncertainty</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'fit'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.forecast" title="Link to this definition"></a></dt>
+<dd><p>Forecast the number of failures over the time ahead, with
+prediction intervals that carry both frailties and the fitted
+parameters’ uncertainty.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">age</span></code> left out the units are the items of the fitted data,
+each at the end of its observation, given its own history and its
+cluster’s; <code class="docutils literal notranslate"><span class="pre">units</span></code> picks some of them (one item, or those of one
+cluster). With <code class="docutils literal notranslate"><span class="pre">age</span></code> the units are new ones, each with a frailty
+of its own and that of its <code class="docutils literal notranslate"><span class="pre">cluster</span></code>: a label of a fitted cluster
+stands for that cluster with its history, and any other for a new
+one (each its own by default). The counts of one cluster’s items
+depend on each other, which the total’s interval allows for.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>horizon</strong> (<em>scalar</em><em> or </em><em>array_like</em>) – The time ahead, or several increasing times ahead.</p></li>
+<li><p><strong>age</strong> (<em>array_like</em><em>, </em><em>optional</em>) – The current age of each new unit; by default the fitted items at
+the ends of their observation.</p></li>
+<li><p><strong>Z</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Each unit’s covariates, with <code class="docutils literal notranslate"><span class="pre">age</span></code>, for a model that has them.</p></li>
+<li><p><strong>cluster</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Each new unit’s cluster, with <code class="docutils literal notranslate"><span class="pre">age</span></code>.</p></li>
+<li><p><strong>limit</strong> (<em>scalar</em><em> or </em><em>array_like</em><em>, </em><em>optional</em>) – An age past which a unit’s failures are not counted.</p></li>
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – The prediction intervals’ significance level. Default 0.05.</p></li>
+<li><p><strong>units</strong> (<em>list</em><em>, </em><em>optional</em>) – The fitted items to forecast (their ids); by default all.</p></li>
+<li><p><strong>uncertainty</strong> (<em>{'fit'</em><em>, </em><em>None}</em><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">'fit'</span></code> (the default): the intervals carry the fitted
+parameters’ uncertainty too; <code class="docutils literal notranslate"><span class="pre">None</span></code>: the parameters are taken
+as known (see <code class="xref py py-func docutils literal notranslate"><span class="pre">surpyval.forecast()</span></code>). Keyword only.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>As <code class="xref py py-func docutils literal notranslate"><span class="pre">surpyval.forecast()</span></code> returns.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="../comparison_and_validation.html#surpyval.forecasting.Forecast" title="surpyval.forecasting.Forecast">Forecast</a></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">14</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span>
+<span class="gp">... </span>        <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mi">60</span><span class="p">]</span>
+<span class="gp">... </span>        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span>
+<span class="gp">... </span>    <span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">9</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">site</span> <span class="o">=</span> <span class="p">{</span><span class="n">j</span><span class="p">:</span> <span class="s2">"ABC"</span><span class="p">[</span><span class="n">j</span> <span class="o">//</span> <span class="mi">3</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">9</span><span class="p">)}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">,</span> <span class="n">cluster</span><span class="o">=</span><span class="n">site</span><span class="p">,</span> <span class="n">nested</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># two items with no failure yet, on a bad site and on a good one</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">new</span> <span class="o">=</span> <span class="p">[</span><span class="n">model</span><span class="o">.</span><span class="n">forecast</span><span class="p">(</span><span class="mf">30.0</span><span class="p">,</span> <span class="n">age</span><span class="o">=</span><span class="p">[</span><span class="mf">0.0</span><span class="p">],</span> <span class="n">cluster</span><span class="o">=</span><span class="p">[</span><span class="n">s</span><span class="p">])</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="s2">"BA"</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">new</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">expected</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">new</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">expected</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailties">
+<span class="sig-name descname"><span class="pre">frailties</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">of</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'item'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailties" title="Link to this definition"></a></dt>
+<dd><p>The predicted frailties given the histories (empirical Bayes), with
+equal-tailed intervals of their distributions: of each item, what
+multiplies its intensity (its cluster’s frailty times its own), or
+of each cluster.</p>
+<p>An item’s prediction learns from its neighbours: one with little
+history of its own is drawn towards its cluster’s frailty, and that
+towards 1. The intervals are at the fitted parameters and do not
+carry their uncertainty.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – The intervals’ total tail probability. Default 0.05.</p></li>
+<li><p><strong>of</strong> (<em>{'item'</em><em>, </em><em>'cluster'}</em><em>, </em><em>optional</em>) – Which frailties. Default <code class="docutils literal notranslate"><span class="pre">'item'</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>One row per item or cluster: <code class="docutils literal notranslate"><span class="pre">events</span></code>, <code class="docutils literal notranslate"><span class="pre">expected</span></code> (the
+cumulative intensity at frailty 1), <code class="docutils literal notranslate"><span class="pre">frailty</span></code>, <code class="docutils literal notranslate"><span class="pre">lower</span>
+<span class="pre">&lt;level&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">upper</span> <span class="pre">&lt;level&gt;</span></code>; for the items also their
+<code class="docutils literal notranslate"><span class="pre">cluster</span></code> and <code class="docutils literal notranslate"><span class="pre">within</span></code>, the item’s own part of its frailty.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pandas.DataFrame</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">14</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span>
+<span class="gp">... </span>        <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mi">60</span><span class="p">]</span>
+<span class="gp">... </span>        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span>
+<span class="gp">... </span>    <span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">9</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">site</span> <span class="o">=</span> <span class="p">{</span><span class="n">j</span><span class="p">:</span> <span class="s2">"ABC"</span><span class="p">[</span><span class="n">j</span> <span class="o">//</span> <span class="mi">3</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">9</span><span class="p">)}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">,</span> <span class="n">cluster</span><span class="o">=</span><span class="n">site</span><span class="p">,</span> <span class="n">nested</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sites</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">frailties</span><span class="p">(</span><span class="n">of</span><span class="o">=</span><span class="s2">"cluster"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sites</span><span class="p">[</span><span class="s2">"events"</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<span class="go">[3.0, 29.0, 4.0]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">sites</span><span class="p">[</span><span class="s2">"frailty"</span><span class="p">][</span><span class="s2">"B"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="o">&gt;</span> <span class="n">sites</span><span class="p">[</span><span class="s2">"frailty"</span><span class="p">][</span><span class="s2">"A"</span><span class="p">])</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailty_test">
+<span class="sig-name descname"><span class="pre">frailty_test</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailty_test" title="Link to this definition"></a></dt>
+<dd><p>The likelihood-ratio tests of the two variances: each at 0 with the
+other estimated (is there a difference between clusters beyond their
+items’, and between the items of a cluster?), and both at 0 (do the
+items differ by more than Poisson counts would?).</p>
+<p>A variance at 0 is on the edge of its space, so for one the
+statistic is 0 half the time and <span class="math notranslate nohighlight">\(\chi^2_1\)</span> the other half
+(Self and Liang 1987). For both it is a mixture of 0,
+<span class="math notranslate nohighlight">\(\chi^2_1\)</span> (half the time) and <span class="math notranslate nohighlight">\(\chi^2_2\)</span>, whose
+weight is the angle between the two scores over <span class="math notranslate nohighlight">\(2 \pi\)</span>
+(their case 7), worked out from the exposures at the fit without
+frailty. Where neither variance is above 0 the first two p-values
+are too large rather than too small: each test allows for the other
+variance.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Three rows: <code class="docutils literal notranslate"><span class="pre">statistic</span></code>, <code class="docutils literal notranslate"><span class="pre">p</span></code> and <code class="docutils literal notranslate"><span class="pre">reference</span></code> (the null
+distribution).</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>pandas.DataFrame</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">14</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span>
+<span class="gp">... </span>        <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mi">60</span><span class="p">]</span>
+<span class="gp">... </span>        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span>
+<span class="gp">... </span>    <span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">9</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">site</span> <span class="o">=</span> <span class="p">{</span><span class="n">j</span><span class="p">:</span> <span class="s2">"ABC"</span><span class="p">[</span><span class="n">j</span> <span class="o">//</span> <span class="mi">3</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">9</span><span class="p">)}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">,</span> <span class="n">cluster</span><span class="o">=</span><span class="n">site</span><span class="p">,</span> <span class="n">nested</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">test</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">frailty_test</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">test</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<span class="go">['theta_cluster = 0', 'theta_item = 0', 'both = 0']</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">test</span><span class="p">[</span><span class="s2">"p"</span><span class="p">][</span><span class="s2">"both = 0"</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mf">0.001</span><span class="p">)</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.from_dict">
+<em class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_dict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel"><span class="pre">NestedFrailtyModel</span></a></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.from_dict" title="Link to this definition"></a></dt>
+<dd><p>Rebuild a model from <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_dict" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_dict"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_dict()</span></code></a>’s dict.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>model_dict</strong> (<em>dict</em>) – As <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_dict" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_dict"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_dict()</span></code></a> returns.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The model, without its data.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel">NestedFrailtyModel</a></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span><span class="p">,</span> <span class="n">NestedFrailtyModel</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">41</span><span class="p">,</span> <span class="mi">52</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">site</span> <span class="o">=</span> <span class="p">{</span><span class="mi">1</span><span class="p">:</span> <span class="s2">"A"</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="s2">"A"</span><span class="p">,</span> <span class="mi">3</span><span class="p">:</span> <span class="s2">"A"</span><span class="p">,</span> <span class="mi">4</span><span class="p">:</span> <span class="s2">"B"</span><span class="p">,</span> <span class="mi">5</span><span class="p">:</span> <span class="s2">"B"</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
+<span class="gp">... </span>    <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>        <span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">,</span> <span class="n">cluster</span><span class="o">=</span><span class="n">site</span><span class="p">,</span> <span class="n">nested</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">... </span>    <span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">again</span> <span class="o">=</span> <span class="n">NestedFrailtyModel</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">again</span><span class="o">.</span><span class="n">parameter_names</span> <span class="o">==</span> <span class="n">model</span><span class="o">.</span><span class="n">parameter_names</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.from_json">
+<em class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.from_json" title="Link to this definition"></a></dt>
+<dd><p>Load a model from a JSON file written by <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_json" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_json"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_json()</span></code></a>, or
+from the JSON text it returned (a string starting with <code class="docutils literal notranslate"><span class="pre">{</span></code>).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.iif">
+<span class="sig-name descname"><span class="pre">iif</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frailty</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.iif" title="Link to this definition"></a></dt>
+<dd><p>The intensity (rate of events) at age <code class="docutils literal notranslate"><span class="pre">x</span></code>, averaged over the
+frailty (<code class="docutils literal notranslate"><span class="pre">frailty=None</span></code>) or for a cluster of frailty <code class="docutils literal notranslate"><span class="pre">u</span></code>: the
+derivative of <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array_like</em>) – Ages.</p></li>
+<li><p><strong>Z</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Covariates, as for <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p></li>
+<li><p><strong>frailty</strong> (<em>float</em><em> or </em><em>array_like</em><em>, </em><em>optional</em>) – A cluster’s frailty; default the population average.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The intensity, of the shape of <code class="docutils literal notranslate"><span class="pre">x</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxLewis</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">11</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CoxLewis</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">iif</span><span class="p">(</span><span class="mf">30.0</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="mf">2.0</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">model</span><span class="o">.</span><span class="n">iif</span><span class="p">(</span><span class="mf">30.0</span><span class="p">))</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.iif_cb">
+<span class="sig-name descname"><span class="pre">iif_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frailty</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'wald'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.iif_cb" title="Link to this definition"></a></dt>
+<dd><p>Confidence bounds on <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.iif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.iif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">iif()</span></code></a>, as <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif_cb" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif_cb()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array_like</em>) – Ages.</p></li>
+<li><p><strong>Z</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Covariates, as for <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p></li>
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – The total tail probability. Default 0.05.</p></li>
+<li><p><strong>bound</strong> (<em>{'two-sided'</em><em>, </em><em>'lower'</em><em>, </em><em>'upper'}</em><em>, </em><em>optional</em>) – Two-sided bounds add a last <code class="docutils literal notranslate"><span class="pre">[lower,</span> <span class="pre">upper]</span></code> axis.</p></li>
+<li><p><strong>frailty</strong> (<em>float</em><em>, </em><em>optional</em>) – As for <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p></li>
+<li><p><strong>method</strong> (<em>{'wald'</em><em>, </em><em>'lr'</em><em>, </em><em>'bootstrap'</em><em>, </em><em>'bca'}</em><em>, </em><em>optional</em>) – The kind of bound. <code class="docutils literal notranslate"><span class="pre">'wald'</span></code> (the default) is the delta-method
+(normal-approximation) interval described above. <code class="docutils literal notranslate"><span class="pre">'lr'</span></code>: the
+extreme of the function over the likelihood-ratio region of the
+parameters, <code class="docutils literal notranslate"><span class="pre">theta</span></code> on its range (Cox and Hinkley 1974,
+section 9.3), one search per time. <code class="docutils literal notranslate"><span class="pre">'bootstrap'</span></code> and
+<code class="docutils literal notranslate"><span class="pre">'bca'</span></code>: the percentile and BCa intervals of the function of
+the model refitted to resamples of the clusters, each copy a
+cluster with a frailty of its own (Davison and Hinkley 1997,
+section 3.8). The three last need the data, which a model
+restored from a dict does not keep.</p></li>
+<li><p><strong>n_boot</strong> (<em>int</em><em>, </em><em>optional</em>) – The bootstrap’s refits (<code class="docutils literal notranslate"><span class="pre">'bootstrap'</span></code> and <code class="docutils literal notranslate"><span class="pre">'bca'</span></code> only).
+Default 1000.</p></li>
+<li><p><strong>random_state</strong> (<em>optional</em>) – The bootstrap’s seed (see the conventions on seeds).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The bound(s).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">11</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">iif_cb</span><span class="p">([</span><span class="mf">20.0</span><span class="p">,</span> <span class="mf">40.0</span><span class="p">])</span><span class="o">.</span><span class="n">shape</span>
+<span class="go">(2, 2)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.log_likelihood">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">log_likelihood</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.log_likelihood" title="Link to this definition"></a></dt>
+<dd><p>The maximised log-likelihood of the fit. Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for a
+model with no likelihood (built from parameters, or fitted by MSE).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.maximum_check">
+<span class="sig-name descname"><span class="pre">maximum_check</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../surpyval.utilities.html#surpyval.utils.maximum_check.MaximumCheck" title="surpyval.utils.maximum_check.MaximumCheck"><span class="pre">MaximumCheck</span></a></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.maximum_check" title="Link to this definition"></a></dt>
+<dd><p>Try to prove that the fit is the best there is, by an argument
+that is too slow to make at every fit, and say what came of it.</p>
+<p>The answer is one of: the best, within how much; at a peak, though it
+is not known to be the highest or there is no highest; that there is a
+best one, but not that the fit is it; beaten, with the better
+parameters where they can be named; that there is none; or not known,
+and why. Of a fit that solves equations it is whether the fit is a root
+of them. Printed, it says <em>proven</em> only with the written theorem that
+it rests on (<code class="docutils literal notranslate"><span class="pre">theorem</span></code>), and <em>argued</em> where there is none yet. A fit
+that is <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code> was checked when it was made, and is not again.
+The model is not changed: to use better parameters, fit again from
+them.</p>
+<p>For a distribution fitted to truncated data it takes about 0.1 s for
+tens of units, and seconds for a thousand. A Gamma or a Beta with few
+failures among many units still running, entered late, can take half
+a minute, and end in not known.</p>
+<p>The proofs are about SurPyval’s own formulas. A distribution, or a
+class of fitter, of your own derived from one of ours gets none of
+them; a class that writes its own <code class="docutils literal notranslate"><span class="pre">fit</span></code> answers for what that
+returns.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The answer (<code class="docutils literal notranslate"><span class="pre">status</span></code>), with <code class="docutils literal notranslate"><span class="pre">maximum_exists</span></code>, <code class="docutils literal notranslate"><span class="pre">gap</span></code>,
+<code class="docutils literal notranslate"><span class="pre">by</span></code>, <code class="docutils literal notranslate"><span class="pre">params</span></code>, <code class="docutils literal notranslate"><span class="pre">distance</span></code>, <code class="docutils literal notranslate"><span class="pre">region</span></code>, <code class="docutils literal notranslate"><span class="pre">theorem</span></code> and
+<code class="docutils literal notranslate"><span class="pre">why</span></code>.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../surpyval.utilities.html#surpyval.utils.maximum_check.MaximumCheck" title="surpyval.utils.maximum_check.MaximumCheck">MaximumCheck</a></p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – If the parameters do not come from a fit that looks for a best
+    value (given parameters, a posterior, a curve by a formula).</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surv</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">check</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">15</span><span class="p">])</span><span class="o">.</span><span class="n">maximum_check</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">check</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">check</span><span class="o">.</span><span class="n">why</span>
+<span class="go">('proven', 'worked out when the model was fitted')</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.maximum_exists">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">maximum_exists</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.maximum_exists" title="Link to this definition"></a></dt>
+<dd><p>Whether what the fit optimises (the likelihood, most often) has
+a best value at all: <code class="docutils literal notranslate"><span class="pre">True</span></code> where it is shown that some
+parameter values are the best, whether or not the fit is at them;
+<code class="docutils literal notranslate"><span class="pre">False</span></code> where it is shown that none are, as others are always
+better; <code class="docutils literal notranslate"><span class="pre">None</span></code> where neither is known, or where the parameters do
+not come from such a fit.</p>
+<p><code class="docutils literal notranslate"><span class="pre">maximum</span></code> says what the fit reached. For one that is
+<code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code> the most that any others can be better by was worked
+out, so there is one; one that is <code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">proven&quot;</span></code> can have <code class="docutils literal notranslate"><span class="pre">True</span></code>
+here all the same. <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.maximum_check" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.maximum_check"><code class="xref py py-meth docutils literal notranslate"><span class="pre">maximum_check()</span></code></a> gives the reason, and the
+written theorem where there is one.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surv</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">15</span><span class="p">])</span><span class="o">.</span><span class="n">maximum_exists</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+<p>With an offset, the Weibull’s likelihood rises without limit as the
+offset closes on the first failure:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mf">11.02</span><span class="p">,</span> <span class="mf">11.37</span><span class="p">,</span> <span class="mf">11.87</span><span class="p">,</span> <span class="mf">13.42</span><span class="p">,</span> <span class="mf">13.74</span><span class="p">,</span> <span class="mf">14.09</span><span class="p">,</span> <span class="mf">14.39</span><span class="p">,</span> <span class="mf">15.0</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">maximum_exists</span>
+<span class="go">False</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.mcf">
+<span class="sig-name descname"><span class="pre">mcf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frailty</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.mcf" title="Link to this definition"></a></dt>
+<dd><p>The mean cumulative function: the expected number of events by
+age <code class="docutils literal notranslate"><span class="pre">x</span></code>, for the population (<code class="docutils literal notranslate"><span class="pre">frailty=None</span></code>, the marginal
+mean) or for a cluster of frailty <code class="docutils literal notranslate"><span class="pre">u</span></code> (the conditional mean).
+Nothing stops the events in this model, so it is <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array_like</em>) – Ages.</p></li>
+<li><p><strong>Z</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Covariates, as for <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p></li>
+<li><p><strong>frailty</strong> (<em>float</em><em> or </em><em>array_like</em><em>, </em><em>optional</em>) – A cluster’s frailty; default the population average.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The mean number of events, of the shape of <code class="docutils literal notranslate"><span class="pre">x</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">11</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="c1"># the sixth system, at its own predicted frailty</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">u</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">frailties</span><span class="p">()[</span><span class="s2">"frailty"</span><span class="p">][</span><span class="mi">6</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">mcf</span><span class="p">(</span><span class="mf">60.0</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="n">u</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">model</span><span class="o">.</span><span class="n">mcf</span><span class="p">(</span><span class="mf">60.0</span><span class="p">))</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.mcf_cb">
+<span class="sig-name descname"><span class="pre">mcf_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frailty</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'wald'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.mcf_cb" title="Link to this definition"></a></dt>
+<dd><p>Confidence bounds on <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.mcf" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.mcf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">mcf()</span></code></a>, as <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif_cb" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif_cb()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>array_like</em>) – Ages.</p></li>
+<li><p><strong>Z</strong> (<em>array_like</em><em>, </em><em>optional</em>) – Covariates, as for <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p></li>
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – The total tail probability. Default 0.05.</p></li>
+<li><p><strong>bound</strong> (<em>{'two-sided'</em><em>, </em><em>'lower'</em><em>, </em><em>'upper'}</em><em>, </em><em>optional</em>) – Two-sided bounds add a last <code class="docutils literal notranslate"><span class="pre">[lower,</span> <span class="pre">upper]</span></code> axis.</p></li>
+<li><p><strong>frailty</strong> (<em>float</em><em>, </em><em>optional</em>) – As for <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.cif"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cif()</span></code></a>.</p></li>
+<li><p><strong>method</strong> (<em>{'wald'</em><em>, </em><em>'lr'</em><em>, </em><em>'bootstrap'</em><em>, </em><em>'bca'}</em><em>, </em><em>optional</em>) – The kind of bound. <code class="docutils literal notranslate"><span class="pre">'wald'</span></code> (the default) is the delta-method
+(normal-approximation) interval described above. <code class="docutils literal notranslate"><span class="pre">'lr'</span></code>: the
+extreme of the function over the likelihood-ratio region of the
+parameters, <code class="docutils literal notranslate"><span class="pre">theta</span></code> on its range (Cox and Hinkley 1974,
+section 9.3), one search per time. <code class="docutils literal notranslate"><span class="pre">'bootstrap'</span></code> and
+<code class="docutils literal notranslate"><span class="pre">'bca'</span></code>: the percentile and BCa intervals of the function of
+the model refitted to resamples of the clusters, each copy a
+cluster with a frailty of its own (Davison and Hinkley 1997,
+section 3.8). The three last need the data, which a model
+restored from a dict does not keep.</p></li>
+<li><p><strong>n_boot</strong> (<em>int</em><em>, </em><em>optional</em>) – The bootstrap’s refits (<code class="docutils literal notranslate"><span class="pre">'bootstrap'</span></code> and <code class="docutils literal notranslate"><span class="pre">'bca'</span></code> only).
+Default 1000.</p></li>
+<li><p><strong>random_state</strong> (<em>optional</em>) – The bootstrap’s seed (see the conventions on seeds).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The bound(s).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">11</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">mcf_cb</span><span class="p">(</span><span class="mf">60.0</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="s2">"upper"</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">model</span><span class="o">.</span><span class="n">mcf</span><span class="p">(</span><span class="mf">60.0</span><span class="p">))</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.mean_frailty">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">mean_frailty</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.mean_frailty" title="Link to this definition"></a></dt>
+<dd><p>1 for the gamma and the
+inverse Gaussian, <code class="docutils literal notranslate"><span class="pre">exp(theta</span> <span class="pre">/</span> <span class="pre">2)</span></code> for the log-normal, <code class="docutils literal notranslate"><span class="pre">inf</span></code>
+for the positive stable (<code class="docutils literal notranslate"><span class="pre">theta</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The mean of the frailty distribution</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.neg_ll">
+<span class="sig-name descname"><span class="pre">neg_ll</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.neg_ll" title="Link to this definition"></a></dt>
+<dd><p>The negative of the maximised log-likelihood, <code class="docutils literal notranslate"><span class="pre">-log_likelihood</span></code>,
+as on every other fitted model (#572).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.notes">
+<span class="sig-name descname"><span class="pre">notes</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.notes" title="Link to this definition"></a></dt>
+<dd><p>What <code class="docutils literal notranslate"><span class="pre">fit(data)</span></code> made of the data’s terminal flags <code class="docutils literal notranslate"><span class="pre">a</span></code> (empty
+from arrays); not serialised.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.param_cb">
+<span class="sig-name descname"><span class="pre">param_cb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'two-sided'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'wald'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_boot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.param_cb" title="Link to this definition"></a></dt>
+<dd><p>Confidence bound(s) on a named parameter.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;wald&quot;</span></code> (the default) – from the covariance, on the log
+scale for the positive parameters (<code class="docutils literal notranslate"><span class="pre">theta</span></code> among them) and
+the natural scale for the others. Where <code class="docutils literal notranslate"><span class="pre">theta</span></code> is estimated
+at 0 its bounds are <code class="docutils literal notranslate"><span class="pre">nan</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;lr&quot;</span></code> – the profile-likelihood interval: the values whose
+deviance, every other parameter re-fitted, stays below the
+<span class="math notranslate nohighlight">\(\chi^2_1\)</span> critical value. Where it stays below it down
+to <code class="docutils literal notranslate"><span class="pre">theta</span> <span class="pre">=</span> <span class="pre">0</span></code> the lower bound on <code class="docutils literal notranslate"><span class="pre">theta</span></code> is 0. It needs
+the data, which a model restored from a dict does not keep. The
+interval inverts the likelihood-ratio test: a <code class="docutils literal notranslate"><span class="pre">theta</span></code> inside
+the space against <span class="math notranslate nohighlight">\(\chi^2_1\)</span>, <code class="docutils literal notranslate"><span class="pre">theta</span> <span class="pre">=</span> <span class="pre">0</span></code> against the
+even mixture of a point mass at 0 and <span class="math notranslate nohighlight">\(\chi^2_1\)</span> (Self
+and Liang 1987); the deviance being continuous at 0, the lower
+end is 0 where the deviance at 0 is at most
+<span class="math notranslate nohighlight">\(\chi^2_1(1 - \alpha)\)</span>, and 0 itself is in the set
+where it is at most <span class="math notranslate nohighlight">\(\chi^2_1(1 - 2\alpha)\)</span>.
+The region holds <code class="docutils literal notranslate"><span class="pre">theta</span></code> on its range from 0, estimated at 0 or
+not.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;bootstrap&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;bca&quot;</span></code> – the percentile and BCa
+intervals of the parameter refitted to resamples of the
+clusters, each copy a cluster with a frailty of its own
+(Davison and Hinkley 1997, section 3.8); BCa’s acceleration from
+the jackknife over the clusters. A refit in which the parameter
+is not determined (a coefficient aliased in the resample) is
+left out and counted.</p></li>
+</ul>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> (<em>str</em>) – One of <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names"><code class="xref py py-attr docutils literal notranslate"><span class="pre">parameter_names</span></code></a>.</p></li>
+<li><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – Total tail probability. Default 0.05.</p></li>
+<li><p><strong>bound</strong> (<em>{'two-sided'</em><em>, </em><em>'lower'</em><em>, </em><em>'upper'}</em><em>, </em><em>optional</em>) – Two-sided bounds are <code class="docutils literal notranslate"><span class="pre">[lower,</span> <span class="pre">upper]</span></code>.</p></li>
+<li><p><strong>method</strong> (<em>{'wald'</em><em>, </em><em>'lr'</em><em>, </em><em>'bootstrap'</em><em>, </em><em>'bca'}</em><em>, </em><em>optional</em>) – As above.</p></li>
+<li><p><strong>n_boot</strong> (<em>int</em><em>, </em><em>optional</em>) – The bootstrap’s refits (<code class="docutils literal notranslate"><span class="pre">'bootstrap'</span></code> and <code class="docutils literal notranslate"><span class="pre">'bca'</span></code> only).
+Default 1000.</p></li>
+<li><p><strong>random_state</strong> (<em>optional</em>) – The bootstrap’s seed (see the conventions on seeds).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The bound(s).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">11</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">60</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">]</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span> <span class="n">counts</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">==</span> <span class="mi">60</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">param_cb</span><span class="p">(</span><span class="s2">"beta"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">lo</span> <span class="o">&lt;</span> <span class="n">model</span><span class="o">.</span><span class="n">params</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">hi</span><span class="p">)</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">parameter_names</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names" title="Link to this definition"></a></dt>
+<dd><p>The names of the model’s parameters, in the order used by
+<a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.covariance" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.covariance"><code class="xref py py-meth docutils literal notranslate"><span class="pre">covariance()</span></code></a>, <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.standard_errors" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.standard_errors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">standard_errors()</span></code></a> and <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.param_cb" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.param_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">param_cb()</span></code></a>.
+A model built from parameters has them too.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.solution">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">solution</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="../surpyval.utilities.html#surpyval.utils.solution.Solution" title="surpyval.utils.solution.Solution"><span class="pre">Solution</span></a></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.solution" title="Link to this definition"></a></dt>
+<dd><p>its <code class="docutils literal notranslate"><span class="pre">status</span></code>,
+whether a best answer <code class="docutils literal notranslate"><span class="pre">exists</span></code>, how many optima are known
+(<code class="docutils literal notranslate"><span class="pre">n_optima</span></code>), and <code class="docutils literal notranslate"><span class="pre">compare()</span></code>, which sets them side by side. See
+<a class="reference internal" href="../surpyval.utilities.html#surpyval.utils.solution.Solution" title="surpyval.utils.solution.Solution"><code class="xref py py-class docutils literal notranslate"><span class="pre">Solution</span></code></a>.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surv</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">15</span><span class="p">])</span><span class="o">.</span><span class="n">solution</span><span class="p">)</span>
+<span class="go">Solution of a fit by likelihood</span>
+<span class="go">  Status             : verified</span>
+<span class="go">  Best answer exists : yes, proven</span>
+<span class="go">  Within             : 1e-06 of the best log-likelihood</span>
+<span class="go">  Optima             : 1, and no more by a theorem</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The answer that the fit found, as one object</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.standard_errors">
+<span class="sig-name descname"><span class="pre">standard_errors</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.standard_errors" title="Link to this definition"></a></dt>
+<dd><p>Standard errors of the fitted parameters (the square roots of the
+diagonal of <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.covariance" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.covariance"><code class="xref py py-meth docutils literal notranslate"><span class="pre">covariance()</span></code></a>), ordered to match
+<a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names"><code class="xref py py-attr docutils literal notranslate"><span class="pre">parameter_names</span></code></a>. Entries are NaN where the variance is
+non-positive, which typically indicates a boundary optimum, and for
+a parameter that was not estimated (an aliased coefficient).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.summary">
+<span class="sig-name descname"><span class="pre">summary</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha_ci</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.summary" title="Link to this definition"></a></dt>
+<dd><p>The fitted parameters with their standard errors and Wald
+intervals, one row per entry of <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.parameter_names"><code class="xref py py-attr docutils literal notranslate"><span class="pre">parameter_names</span></code></a>, as the
+renewal models’ <code class="docutils literal notranslate"><span class="pre">summary</span></code> (#666).</p>
+<p>The intervals are those of <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.param_cb" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.param_cb"><code class="xref py py-meth docutils literal notranslate"><span class="pre">param_cb()</span></code></a>: on the log scale for
+a positive parameter, on its own scale for an unbounded one (a
+regression coefficient). A parameter whose variance is not
+positive (an estimate on a boundary), or that was not estimated
+(an aliased coefficient), has <code class="docutils literal notranslate"><span class="pre">nan</span></code> for its standard error and
+interval.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>alpha_ci</strong> (<em>float</em><em>, </em><em>optional</em>) – The intervals’ total tail probability. Default 0.05.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Columns <code class="docutils literal notranslate"><span class="pre">estimate</span></code>, <code class="docutils literal notranslate"><span class="pre">se</span></code>, <code class="docutils literal notranslate"><span class="pre">lower</span> <span class="pre">&lt;level&gt;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">upper</span> <span class="pre">&lt;level&gt;</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>pandas.DataFrame</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mi">6</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">summary</span><span class="p">()</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="go">       estimate     se  lower 95%  upper 95%</span>
+<span class="go">alpha     3.272  1.632      1.231      8.695</span>
+<span class="go">beta      0.995  0.367      0.483      2.052</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.theta">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">theta</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.theta" title="Link to this definition"></a></dt>
+<dd><p>The variance of the product of an item’s two frailties,
+<code class="docutils literal notranslate"><span class="pre">theta_cluster</span> <span class="pre">+</span> <span class="pre">theta_item</span> <span class="pre">+</span> <span class="pre">theta_cluster</span> <span class="pre">theta_item</span></code>: what a
+shared frailty per item has as its <code class="docutils literal notranslate"><span class="pre">theta</span></code>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.theta_cluster">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">theta_cluster</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.theta_cluster" title="Link to this definition"></a></dt>
+<dd><p>The variance of the clusters’ frailties; 0 where the clusters
+differ no more than their items make them.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.theta_item">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">theta_item</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.theta_item" title="Link to this definition"></a></dt>
+<dd><p>The variance of the items’ frailties within a cluster; 0 where
+they differ no more than Poisson counts do.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_dict" title="Link to this definition"></a></dt>
+<dd><p>A plain, JSON-safe dict of the model: its baseline, parameters, the
+covariance (so that the Wald bounds survive) and each item’s
+cluster, events and cumulative intensity (so that <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailties" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.frailties"><code class="xref py py-meth docutils literal notranslate"><span class="pre">frailties()</span></code></a>
+does). The data are not stored: the likelihood, the likelihood-ratio
+bounds, the tests and a forecast of the fitted items need a refit.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The model, for <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.from_dict" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.from_dict"><code class="xref py py-meth docutils literal notranslate"><span class="pre">from_dict()</span></code></a>.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>dict</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="o">,</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrowAMSAA</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">41</span><span class="p">,</span> <span class="mi">52</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">i</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">site</span> <span class="o">=</span> <span class="p">{</span><span class="mi">1</span><span class="p">:</span> <span class="s2">"A"</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="s2">"A"</span><span class="p">,</span> <span class="mi">3</span><span class="p">:</span> <span class="s2">"A"</span><span class="p">,</span> <span class="mi">4</span><span class="p">:</span> <span class="s2">"B"</span><span class="p">,</span> <span class="mi">5</span><span class="p">:</span> <span class="s2">"B"</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
+<span class="gp">... </span>    <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">model</span> <span class="o">=</span> <span class="n">CrowAMSAA</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+<span class="gp">... </span>        <span class="n">x</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">frailty</span><span class="o">=</span><span class="s2">"gamma"</span><span class="p">,</span> <span class="n">cluster</span><span class="o">=</span><span class="n">site</span><span class="p">,</span> <span class="n">nested</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">... </span>    <span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">again</span> <span class="o">=</span> <span class="n">surpyval</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">again</span><span class="o">.</span><span class="n">cif</span><span class="p">(</span><span class="mf">30.0</span><span class="p">)</span> <span class="o">==</span> <span class="n">model</span><span class="o">.</span><span class="n">cif</span><span class="p">(</span><span class="mf">30.0</span><span class="p">))</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_json">
+<span class="sig-name descname"><span class="pre">to_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">with_data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_json" title="Link to this definition"></a></dt>
+<dd><p>Write <a class="reference internal" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_dict" title="surpyval.recurrent.nested_frailty.NestedFrailtyModel.to_dict"><code class="xref py py-meth docutils literal notranslate"><span class="pre">to_dict()</span></code></a> to <code class="docutils literal notranslate"><span class="pre">fp</span></code> as strict JSON, or return it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>fp</strong> (<em>str</em><em> or </em><em>os.PathLike</em><em>, </em><em>optional</em>) – The file to write. Without it the JSON is returned as a
+string (as <code class="docutils literal notranslate"><span class="pre">pandas.DataFrame.to_json</span></code> does), which
+<code class="docutils literal notranslate"><span class="pre">from_json</span></code> also reads.</p></li>
+<li><p><strong>with_data</strong> (<em>bool</em><em>, </em><em>optional</em>) – Write <code class="docutils literal notranslate"><span class="pre">to_dict(with_data=True)</span></code>, which also stores the fitted
+data, for the models whose <code class="docutils literal notranslate"><span class="pre">to_dict</span></code> takes <code class="docutils literal notranslate"><span class="pre">with_data</span></code>
+(the univariate <code class="docutils literal notranslate"><span class="pre">Parametric</span></code> and <code class="docutils literal notranslate"><span class="pre">NonParametric</span></code>); a
+<code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for any other model. Defaults to <code class="code docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.NestedFrailtyModel.unit">
+<span class="sig-name descname"><span class="pre">unit</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#surpyval.recurrent.nested_frailty.NestedFrailtyModel.unit" title="Link to this definition"></a></dt>
+<dd><p>a label, set by
+<code class="docutils literal notranslate"><span class="pre">unit=</span></code> on <code class="docutils literal notranslate"><span class="pre">fit</span></code>, <code class="docutils literal notranslate"><span class="pre">fit_from_df</span></code> and <code class="docutils literal notranslate"><span class="pre">from_params</span></code>, shown
+in the <code class="docutils literal notranslate"><span class="pre">repr</span></code> and on plots and saved by <code class="docutils literal notranslate"><span class="pre">to_dict</span></code>. None is
+unknown. See <code class="xref py py-mod docutils literal notranslate"><span class="pre">surpyval.utils.units</span></code>. (Not <code class="docutils literal notranslate"><span class="pre">units</span></code>, which
+names the items measured: a degradation model’s unit ids.)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The unit of the data the model describes (#845)</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="a-cluster-s-likelihood">
+<h2>A cluster’s likelihood<a class="headerlink" href="#a-cluster-s-likelihood" title="Link to this heading"></a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="surpyval.recurrent.nested_frailty.nested_log_moment">
+<span class="sig-prename descclassname"><span class="pre">surpyval.recurrent.nested_frailty.</span></span><span class="sig-name descname"><span class="pre">nested_log_moment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">A</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cluster</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">theta_cluster</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">theta_item</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NDArray</span></span></span><a class="headerlink" href="#surpyval.recurrent.nested_frailty.nested_log_moment" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">log</span> <span class="pre">E[prod_j</span> <span class="pre">u_j^{n_j}</span> <span class="pre">e^{-u_j</span> <span class="pre">A_j}]</span></code> of each cluster, <code class="docutils literal notranslate"><span class="pre">u_j</span> <span class="pre">=</span> <span class="pre">v</span> <span class="pre">w_j</span></code>
+the product of the cluster’s gamma frailty and the item’s: what its
+items, with <code class="docutils literal notranslate"><span class="pre">n_j</span></code> events and cumulative intensities <code class="docutils literal notranslate"><span class="pre">A_j</span></code> (at
+frailty 1), contribute to the marginal likelihood beside their events’
+intensities.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>n</strong> (<em>array_like</em><em> of </em><em>int</em>) – Each item’s events.</p></li>
+<li><p><strong>A</strong> (<em>array_like</em>) – Each item’s cumulative intensity.</p></li>
+<li><p><strong>cluster</strong> (<em>array_like</em>) – Each item’s cluster.</p></li>
+<li><p><strong>theta_cluster</strong> (<em>float</em>) – The variances of the clusters’ and the items’ frailties, at least 0.</p></li>
+<li><p><strong>theta_item</strong> (<em>float</em>) – The variances of the clusters’ and the items’ frailties, at least 0.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>One value per cluster, in the sorted order of their labels.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<p>With one of the variances at 0 it is the shared frailty’s:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent.nested_frailty</span><span class="w"> </span><span class="kn">import</span> <span class="n">nested_log_moment</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.recurrent.shared_frailty</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+<span class="gp">... </span>    <span class="n">mixed_poisson_log_moment</span><span class="p">,</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">n</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">site</span> <span class="o">=</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">],</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"a"</span><span class="p">,</span> <span class="s2">"a"</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">nested</span> <span class="o">=</span> <span class="n">nested_log_moment</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">site</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">shared</span> <span class="o">=</span> <span class="n">mixed_poisson_log_moment</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mf">4.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">bool</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">nested</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">shared</span><span class="p">,</span> <span class="n">rtol</span><span class="o">=</span><span class="mf">1e-12</span><span class="p">))</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="shared_frailty.html" class="btn btn-neutral float-left" title="Shared Frailty (Poisson Processes Whose Units Differ)" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="trend_tests.html" class="btn btn-neutral float-right" title="Trend Tests and Diagnostics" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

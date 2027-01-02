@@ -1,0 +1,1104 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proofs: the Larger Families &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proofs: A Limited Share That Can Fail" href="limited_share.html" />
+    <link rel="prev" title="Growth Models With Covariates" href="growth_covariates.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Proofs: the Larger Families</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-data-and-three-facts">The data and three facts</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#when-there-is-a-best-answer-one-theorem-for-three-families">When there is a best answer: one theorem for three families</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#tools-for-a-ceiling">Tools for a ceiling</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-generalizedgamma">The GeneralizedGamma</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-expoweibull">The ExpoWeibull</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-generalizedf">The GeneralizedF</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-beta4">The Beta4</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-the-code-assumes">What the code assumes</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-proven-here">What is not proven here</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">Proofs: the Larger Families</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/larger_families.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="proofs-the-larger-families">
+<h1>Proofs: the Larger Families<a class="headerlink" href="#proofs-the-larger-families" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>What is proven of the maximum likelihood fits of the <code class="docutils literal notranslate"><span class="pre">GeneralizedGamma</span></code>, the
+<code class="docutils literal notranslate"><span class="pre">ExpoWeibull</span></code>, the <code class="docutils literal notranslate"><span class="pre">GeneralizedF</span></code> and the <code class="docutils literal notranslate"><span class="pre">Beta4</span></code>, on data without
+truncation and with every parameter free. For each: whether there is a best
+answer, how many peaks there can be, whether a climb finds the best, and how the
+fit in hand is proven to be it. A step that is not proven says so in its place,
+and the last section lists them.</p>
+<nav class="contents local" id="contents">
+<ul class="simple">
+<li><p><a class="reference internal" href="#the-data-and-three-facts" id="id1">The data and three facts</a></p></li>
+<li><p><a class="reference internal" href="#when-there-is-a-best-answer-one-theorem-for-three-families" id="id2">When there is a best answer: one theorem for three families</a></p></li>
+<li><p><a class="reference internal" href="#tools-for-a-ceiling" id="id3">Tools for a ceiling</a></p></li>
+<li><p><a class="reference internal" href="#the-generalizedgamma" id="id4">The GeneralizedGamma</a></p></li>
+<li><p><a class="reference internal" href="#the-expoweibull" id="id5">The ExpoWeibull</a></p></li>
+<li><p><a class="reference internal" href="#the-generalizedf" id="id6">The GeneralizedF</a></p></li>
+<li><p><a class="reference internal" href="#the-beta4" id="id7">The Beta4</a></p></li>
+<li><p><a class="reference internal" href="#what-the-code-assumes" id="id8">What the code assumes</a></p></li>
+<li><p><a class="reference internal" href="#what-is-not-proven-here" id="id9">What is not proven here</a></p></li>
+</ul>
+</nav>
+<section id="the-data-and-three-facts">
+<h2><a class="toc-backref" href="#id1" role="doc-backlink">The data and three facts</a><a class="headerlink" href="#the-data-and-three-facts" title="Link to this heading"></a></h2>
+<p><span class="math notranslate nohighlight">\(y\)</span> is the log of the age. A row with the count or weight <span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>
+is a range <span class="math notranslate nohighlight">\([l_i, r_i]\)</span> of <span class="math notranslate nohighlight">\(y\)</span>: a failure at a known age
+(<span class="math notranslate nohighlight">\(l_i = r_i\)</span>), a unit still running (<span class="math notranslate nohighlight">\(r_i = \infty\)</span>), one found
+failed (<span class="math notranslate nohighlight">\(l_i = -\infty\)</span>), or an interval with two finite ends. A row that
+allows every age is left out. A failure adds <span class="math notranslate nohighlight">\(n_i\)</span> times the log of the
+density of <span class="math notranslate nohighlight">\(y\)</span>, any other row <span class="math notranslate nohighlight">\(n_i\)</span> times the log of the chance of
+its range. (Densities of the age itself add a constant.) <span class="math notranslate nohighlight">\(N\)</span> is the sum of
+the <span class="math notranslate nohighlight">\(n_i\)</span> and <span class="math notranslate nohighlight">\(E\)</span> that of the failures at known ages. <em>One age
+explains every row</em> if it is in every range. If none does,</p>
+<div class="math notranslate nohighlight">
+\[d = \max_i l_i - \min_i r_i &gt; 0 .\]</div>
+<p><em>Log-concave</em> means that the log is concave.</p>
+<p><strong>Fact 1</strong> (Prekopa 1973). <em>If</em> <span class="math notranslate nohighlight">\(g(x, t)\)</span> <em>is log-concave in both together,
+then</em> <span class="math notranslate nohighlight">\(\int g(x, t) \, dt\)</span> <em>is log-concave in</em> <span class="math notranslate nohighlight">\(x\)</span>. In particular the
+log of the chance that a log-concave density gives to <span class="math notranslate nohighlight">\([p, q]\)</span> is concave in
+<span class="math notranslate nohighlight">\((p, q)\)</span>, and strictly where the density is strictly log-concave (Lemma 1 of
+the page <em>Proofs That a Fit Has a Solution</em>, “the first page” below).</p>
+<p><strong>Fact 2</strong> (convergence of types). <em>If the laws of</em> <span class="math notranslate nohighlight">\(X_n\)</span> <em>tend to that of</em>
+<span class="math notranslate nohighlight">\(X\)</span>, <em>and those of</em> <span class="math notranslate nohighlight">\((X_n + a_n) / \rho_n\)</span> <em>to a law</em> <span class="math notranslate nohighlight">\(F\)</span>, <em>and
+neither limit is a single point, then</em> <span class="math notranslate nohighlight">\(F\)</span> <em>is the law of</em>
+<span class="math notranslate nohighlight">\((X + a) / \rho\)</span> <em>with</em> <span class="math notranslate nohighlight">\(a_n \to a\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\rho_n \to \rho &gt; 0\)</span>.</p>
+<p><strong>Fact 3.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(f\)</span> <em>be a log-concave density with the highest value</em>
+<span class="math notranslate nohighlight">\(M\)</span>, <em>at</em> <span class="math notranslate nohighlight">\(t\)</span>. <em>Where</em> <span class="math notranslate nohighlight">\(|y - t| = D &gt; 2 / M\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[f(y) \le M e^{-D M / 2} , \qquad \text{and the chance past } y \text{ is at
+most } 2 e^{-D M / 2} .\]</div>
+<p><em>Proof.</em> If <span class="math notranslate nohighlight">\(f(y) &gt; M / 2\)</span>, the density is above <span class="math notranslate nohighlight">\(M / 2\)</span> all the way
+from <span class="math notranslate nohighlight">\(t\)</span> to <span class="math notranslate nohighlight">\(y\)</span>, whose chance is then above <span class="math notranslate nohighlight">\(D M / 2 &gt; 1\)</span>. So
+<span class="math notranslate nohighlight">\(f(y) \le M / 2\)</span>. Between the two <span class="math notranslate nohighlight">\(\log f\)</span> is above its chord, whose
+exponential has the integral <span class="math notranslate nohighlight">\(D (M - f(y)) / \log(M / f(y))\)</span>. That is at most
+1, so <span class="math notranslate nohighlight">\(\log (M / f(y)) \ge D M / 2\)</span>. Past <span class="math notranslate nohighlight">\(y\)</span> the log falls at least as
+fast as the chord, at <span class="math notranslate nohighlight">\(M / 2\)</span> or more, which gives the chance.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="when-there-is-a-best-answer-one-theorem-for-three-families">
+<h2><a class="toc-backref" href="#id2" role="doc-backlink">When there is a best answer: one theorem for three families</a><a class="headerlink" href="#when-there-is-a-best-answer-one-theorem-for-three-families" title="Link to this heading"></a></h2>
+<p>The GeneralizedGamma, the ExpoWeibull and the GeneralizedF have strictly
+log-concave densities of <span class="math notranslate nohighlight">\(y\)</span> (shown for each below). A <em>limit law</em> is one
+that is not a member, is not a single point, and is the limit of members.</p>
+<p><strong>Theorem 1.</strong> <em>Let no age explain every row, and let some row be a failure at a
+known age or an interval. Let</em> <span class="math notranslate nohighlight">\(B\)</span> <em>be the highest log-likelihood among the
+limit laws, a density that jumps counted at its higher side. Suppose that members
+come as near as one likes to each limit law’s log-likelihood. Then there is a best
+answer if and only if some member’s log-likelihood is at least</em> <span class="math notranslate nohighlight">\(B\)</span>.</p>
+<p><em>Proof.</em> Take members whose log-likelihood tends to its least upper bound.
+Let <span class="math notranslate nohighlight">\(M_n\)</span> be the highest value of the density of each and <span class="math notranslate nohighlight">\(t_n\)</span> its
+place.</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(M_n\)</span> <em>stays bounded.</em> One of the rows with the latest start and the
+earliest end is at least <span class="math notranslate nohighlight">\(d / 2\)</span> from <span class="math notranslate nohighlight">\(t_n\)</span>. By Fact 3 it adds at
+most its weight times <span class="math notranslate nohighlight">\(\log M_n + \log 2 - d M_n / 4\)</span>. The others add at
+most <span class="math notranslate nohighlight">\(E \log^+ M_n\)</span>. The sum falls without end as <span class="math notranslate nohighlight">\(M_n\)</span> grows.</p></li>
+<li><p><span class="math notranslate nohighlight">\(M_n\)</span> <em>stays above some positive number.</em> A failure adds at most
+<span class="math notranslate nohighlight">\(n_i \log M_n\)</span>, an interval <span class="math notranslate nohighlight">\(n_i \log (M_n (r_i - l_i))\)</span>, and no
+other row more than 0.</p></li>
+<li><p><span class="math notranslate nohighlight">\(t_n\)</span> <em>stays bounded.</em> Else by Fact 3 the failure or the interval has a
+density or a chance that falls to 0.</p></li>
+</ul>
+<p>So by Fact 3 the laws are tight, and some of them converge to a law. It is
+log-concave (a property that limits keep), and as the densities are bounded it has
+a density <span class="math notranslate nohighlight">\(f\)</span>. Chances of ranges converge. Log-concave densities converge at
+every inner point of the support of <span class="math notranslate nohighlight">\(f\)</span>, and to 0 outside. At an end
+<span class="math notranslate nohighlight">\(c\)</span> of the support take <span class="math notranslate nohighlight">\(y_1 &lt; y_2 &lt; c\)</span> inside: by concavity
+<span class="math notranslate nohighlight">\(f_n(c) \le f_n(y_2) (f_n(y_2) / f_n(y_1))^{(c - y_2) / (y_2 - y_1)}\)</span>. Let
+<span class="math notranslate nohighlight">\(n\)</span> grow, and then <span class="math notranslate nohighlight">\(y_2 \to c\)</span>: the limit is at most <span class="math notranslate nohighlight">\(f(c-)\)</span>. So
+the least upper bound is at most the log-likelihood of <span class="math notranslate nohighlight">\(f\)</span>, a member or a
+limit law. If <span class="math notranslate nohighlight">\(f\)</span> is a member, it is a best answer, and it is at least
+<span class="math notranslate nohighlight">\(B\)</span>, to which members come near. If <span class="math notranslate nohighlight">\(f\)</span> is a limit law, the least
+upper bound is <span class="math notranslate nohighlight">\(B\)</span>, and it is reached exactly by the members that have
+<span class="math notranslate nohighlight">\(B\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 2.</strong> <em>If one age explains every row there is no best answer, but where
+every finite end is that one age and there are both units found failed and units
+still running: then a whole curve of laws is the best.</em></p>
+<p><em>Proof.</em> For the age <span class="math notranslate nohighlight">\(t\)</span> go from a member at <span class="math notranslate nohighlight">\(Y\)</span> to the law of
+<span class="math notranslate nohighlight">\(t + (Y - t) / s\)</span>, <span class="math notranslate nohighlight">\(s &gt; 1\)</span>, a member too. No range that holds
+<span class="math notranslate nohighlight">\(t\)</span> loses chance, and one with a finite end other than <span class="math notranslate nohighlight">\(t\)</span> gains. A
+failure at <span class="math notranslate nohighlight">\(t\)</span> gains <span class="math notranslate nohighlight">\(n_i \log s\)</span>. So no member is the best if there is
+a failure or such an end. If every end is <span class="math notranslate nohighlight">\(t\)</span>, only <span class="math notranslate nohighlight">\(F(t)\)</span> counts: with
+both kinds of row every member with <span class="math notranslate nohighlight">\(F(t) = n_F / N\)</span> is best
+(<span class="math notranslate nohighlight">\(n_F\)</span> the units found failed), with one kind <span class="math notranslate nohighlight">\(F(t)\)</span> can be brought
+nearer to 0 or 1 without end. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 3.</strong> <em>Let every row be a unit found failed, at the ages</em> <span class="math notranslate nohighlight">\(u_i\)</span>, <em>or
+one still running, at the ages</em> <span class="math notranslate nohighlight">\(v_j\)</span>, <em>and let no age explain them all. If
+the mean of the</em> <span class="math notranslate nohighlight">\(u_i\)</span> <em>(by weight) is not above that of the</em> <span class="math notranslate nohighlight">\(v_j\)</span>,
+<em>there is no best answer. If it is, Theorem 1 holds, with the laws that give the same
+chance of failure at every age among the limits; the best of them has the
+log-likelihood</em> <span class="math notranslate nohighlight">\(V = n_F \log(n_F / N) + n_R \log(n_R / N)\)</span>.</p>
+<p><em>Proof.</em> Let a member have <span class="math notranslate nohighlight">\(F(y_0) = n_F / N\)</span> and the density <span class="math notranslate nohighlight">\(f_0\)</span>
+there. <span class="math notranslate nohighlight">\(\log F\)</span> and <span class="math notranslate nohighlight">\(\log (1 - F)\)</span> are strictly concave (Fact 1), so
+they lie below their tangents at <span class="math notranslate nohighlight">\(y_0\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[\sum_F n_i \log F(u_i) + \sum_R n_j \log (1 - F(v_j)) \le V + N f_0 \,
+(\bar u - \bar v) ,\]</div>
+<p>with equality only if every age is <span class="math notranslate nohighlight">\(y_0\)</span>, which would explain every row. So
+where <span class="math notranslate nohighlight">\(\bar u \le \bar v\)</span> every member is below <span class="math notranslate nohighlight">\(V\)</span>, which the members
+with an ever larger spread and that <span class="math notranslate nohighlight">\(F(y_0)\)</span> come near.</p>
+<p>For the other half go through the proof of Theorem 1. <span class="math notranslate nohighlight">\(M_n\)</span> stays bounded as
+before. If <span class="math notranslate nohighlight">\(M_n \to 0\)</span>, <span class="math notranslate nohighlight">\(F\)</span> changes by at most <span class="math notranslate nohighlight">\(M_n\)</span> times the
+range of the ages between any two of them, and the limit of the log-likelihood is at
+most <span class="math notranslate nohighlight">\(V\)</span>. If not, <span class="math notranslate nohighlight">\(t_n\)</span> stays bounded, as a law that leaves on either
+side brings the chance of one of the two kinds of row to 0. The rest is as there.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="tools-for-a-ceiling">
+<h2><a class="toc-backref" href="#id3" role="doc-backlink">Tools for a ceiling</a><a class="headerlink" href="#tools-for-a-ceiling" title="Link to this heading"></a></h2>
+<p>All three families have, beside their one or two shapes, a place and a spread.
+Write a member as <span class="math notranslate nohighlight">\(w = \rho y - a\)</span>, <span class="math notranslate nohighlight">\(\rho &gt; 0\)</span>, with a density of
+<span class="math notranslate nohighlight">\(w\)</span> that depends on the shapes only. A failure adds
+<span class="math notranslate nohighlight">\(n_i (\log \rho + \log g(w_i))\)</span>.</p>
+<p><strong>Lemma 1.</strong> <em>At fixed shapes the log-likelihood is concave in</em>
+<span class="math notranslate nohighlight">\((\rho, a)\)</span>, <em>and strictly where the rows have two different finite ends or a
+failure at a known age.</em></p>
+<p><em>Proof.</em> Fact 1, as Theorem 1 of the first page.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 2.</strong> (One shape.) <em>Let</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>be concave in the plane. Let</em>
+<span class="math notranslate nohighlight">\(p_j = r v_j\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(v_1, v_2, v_3\)</span> <em>of length 1 and 120 degrees
+apart, and let the slope of</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>at</em> <span class="math notranslate nohighlight">\(p_j\)</span> <em>be</em>
+<span class="math notranslate nohighlight">\(-r v_j + e_j\)</span> <em>with</em> <span class="math notranslate nohighlight">\(|e_j| \le \eta r\)</span>, <span class="math notranslate nohighlight">\(\eta \le 1/2\)</span>. <em>Then
+everywhere</em> <span class="math notranslate nohighlight">\(\ell \le \max_j \ell(p_j) + r^2 (1 + \eta)\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(x = \tau u\)</span>, <span class="math notranslate nohighlight">\(|u| = 1\)</span>, <span class="math notranslate nohighlight">\(\tau \ge 0\)</span>. Some
+<span class="math notranslate nohighlight">\(v_j\)</span> is within 60 degrees of <span class="math notranslate nohighlight">\(u\)</span>, so <span class="math notranslate nohighlight">\(u \cdot v_j \ge 1/2\)</span>. By
+the tangent plane at <span class="math notranslate nohighlight">\(p_j\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell(x) - \ell(p_j) \le \tau (-r u \cdot v_j + u \cdot e_j) + r^2 - r v_j \cdot
+e_j \le \tau r (\eta - \tfrac12) + r^2 (1 + \eta) . \quad \blacksquare\]</div>
+<p>It is used in coordinates in which the curvature at the best point found is about
+<span class="math notranslate nohighlight">\(-1\)</span>. It holds in any that are linear in <span class="math notranslate nohighlight">\((\rho, a)\)</span>, however the point
+was found.</p>
+<p><strong>Lemma 3.</strong> (Between shapes.) <em>Let the best log-likelihood over</em> <span class="math notranslate nohighlight">\(\rho\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(a\)</span> <em>at the shape</em> <span class="math notranslate nohighlight">\(k\)</span> <em>be</em> <span class="math notranslate nohighlight">\(\Lambda(k) = C(k) + \Phi(k)\)</span>, <em>with</em>
+<span class="math notranslate nohighlight">\(\Phi\)</span> <em>concave and</em> <span class="math notranslate nohighlight">\(C\)</span> <em>convex. Between two shapes</em> <span class="math notranslate nohighlight">\(k_1 &lt; k_2\)</span>
+<span class="math notranslate nohighlight">\(\Phi\)</span> <em>is below the line through its values at two shapes up to</em>
+<span class="math notranslate nohighlight">\(k_1\)</span>, <em>and below the line through those at two shapes from</em> <span class="math notranslate nohighlight">\(k_2\)</span> <em>on.
+So</em> <span class="math notranslate nohighlight">\(\Lambda\)</span> <em>is at most</em> <span class="math notranslate nohighlight">\(C\)</span> <em>plus the lower of the two lines, whose
+highest value is at</em> <span class="math notranslate nohighlight">\(k_1\)</span>, <em>at</em> <span class="math notranslate nohighlight">\(k_2\)</span> <em>or where the lines cross.</em></p>
+<p><em>Proof.</em> A concave function is below a chord’s line outside the chord. On either
+side of the crossing <span class="math notranslate nohighlight">\(C\)</span> plus one line is convex, and highest at an end.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The values of <span class="math notranslate nohighlight">\(\Phi\)</span> are known from below (a member) and from above (Lemma
+2), and each line is taken with the ends that make it highest.</p>
+<p><strong>Lemma 4.</strong> (A range whose law changes.) <em>Let</em> <span class="math notranslate nohighlight">\(h(x, t)\)</span> <em>be twice continuously
+differentiable, with</em> <span class="math notranslate nohighlight">\(h_{tt} &lt; 0\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(t_1(x) &lt; t_2(x)\)</span> <em>be
+linear in the number</em> <span class="math notranslate nohighlight">\(x\)</span>. <em>Then</em></p>
+<div class="math notranslate nohighlight">
+\[\frac{d^2}{dx^2} \log \int_{t_1}^{t_2} e^{h} \, dt \;\le\; \text{the mean of }
+\; \sup_v \left[ h_{xx} + 2 h_{xt} v + h_{tt} v^2 \right] = h_{xx} -
+\frac{h_{xt}^2}{h_{tt}} ,\]</div>
+<p><em>the mean by the density</em> <span class="math notranslate nohighlight">\(e^h\)</span> <em>on the range. It holds with an open end too
+where the integrals of</em> <span class="math notranslate nohighlight">\(h_x^2\)</span>, <span class="math notranslate nohighlight">\(h_{xx}\)</span> <em>and the right side against</em>
+<span class="math notranslate nohighlight">\(e^h\)</span> <em>converge, evenly for</em> <span class="math notranslate nohighlight">\(x\)</span> <em>near the one in question.</em></p>
+<p><em>Proof.</em> Take the derivative at <span class="math notranslate nohighlight">\(x = 0\)</span>. Choose <span class="math notranslate nohighlight">\(v\)</span> on
+<span class="math notranslate nohighlight">\([t_1(0), t_2(0)]\)</span> with</p>
+<div class="math notranslate nohighlight">
+\[(v e^{h})' = (c - h_x) e^{h} , \qquad v(t_1) = t_1' , \quad v(t_2) = t_2' :\]</div>
+<p>the first two fix <span class="math notranslate nohighlight">\(v\)</span>, and the constant <span class="math notranslate nohighlight">\(c\)</span> the last. For small
+<span class="math notranslate nohighlight">\(x\)</span> the map <span class="math notranslate nohighlight">\(t \mapsto t + x v(t)\)</span> takes the range at 0 onto the one at
+<span class="math notranslate nohighlight">\(x\)</span>. So the integral is that of <span class="math notranslate nohighlight">\(e^{H}\)</span> over the fixed range, with
+<span class="math notranslate nohighlight">\(H(x, t) = h(x, t + x v) + \log (1 + x v')\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[H_x = h_x + h_t v + v' = c , \qquad H_{xx} = h_{xx} + 2 h_{xt} v + h_{tt} v^2 -
+(v')^2 \quad \text{at } x = 0 .\]</div>
+<p>The second derivative of the log of the integral is the mean of <span class="math notranslate nohighlight">\(H_{xx}\)</span>
+plus the variance of <span class="math notranslate nohighlight">\(H_x\)</span>. That is a constant, and has none. For an open end
+take a finite one that does not move, and let it run off: the second derivatives
+converge. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="the-generalizedgamma">
+<h2><a class="toc-backref" href="#id4" role="doc-backlink">The GeneralizedGamma</a><a class="headerlink" href="#the-generalizedgamma" title="Link to this heading"></a></h2>
+<p>With <span class="math notranslate nohighlight">\(Q &gt; 0\)</span>, <span class="math notranslate nohighlight">\(k = 1 / Q^2\)</span> and <span class="math notranslate nohighlight">\(G\)</span> a Gamma variable of shape
+<span class="math notranslate nohighlight">\(k\)</span>, a member is <span class="math notranslate nohighlight">\(y = \mu + \sigma w\)</span>, <span class="math notranslate nohighlight">\(Q w = \log(G / k)\)</span>.
+<span class="math notranslate nohighlight">\(Q = 0\)</span> is the Normal, and <span class="math notranslate nohighlight">\(Q &lt; 0\)</span> is the member with <span class="math notranslate nohighlight">\(-Q\)</span> for
+<span class="math notranslate nohighlight">\(-y\)</span>. So all that is said for <span class="math notranslate nohighlight">\(Q &gt; 0\)</span> holds for <span class="math notranslate nohighlight">\(Q &lt; 0\)</span> with the
+ages reversed. The density of <span class="math notranslate nohighlight">\(\log G\)</span> is
+<span class="math notranslate nohighlight">\(e^{k z - e^z} / \Gamma(k)\)</span>, strictly log-concave.</p>
+<p><strong>Its limit laws</strong> are the power law that stops at an age, <span class="math notranslate nohighlight">\(F = e^{r (y -
+m)}\)</span> for <span class="math notranslate nohighlight">\(y \le m\)</span>, and the Pareto law that begins at one,
+<span class="math notranslate nohighlight">\(1 - F = e^{-r (y - m)}\)</span> for <span class="math notranslate nohighlight">\(y \ge m\)</span>. <em>Proof.</em> Let members tend to a
+law that is not a single point. If their <span class="math notranslate nohighlight">\(k\)</span> has a finite positive limit, or
+runs off (<span class="math notranslate nohighlight">\(w\)</span> tends to the Normal), the limit is a member by Fact 2. If
+<span class="math notranslate nohighlight">\(k \to 0\)</span>, take <span class="math notranslate nohighlight">\(u = k \log(G / k)\)</span>, whose log density is</p>
+<div class="math notranslate nohighlight" id="equation-ggu">
+<span class="eqno">(1)<a class="headerlink" href="#equation-ggu" title="Link to this equation"></a></span>\[c(k) + u - k (e^{u / k} - 1) , \qquad c(k) = k \log k - k - \log \Gamma(k + 1) .\]</div>
+<p>It tends to <span class="math notranslate nohighlight">\(u\)</span> for <span class="math notranslate nohighlight">\(u &lt; 0\)</span> and to <span class="math notranslate nohighlight">\(-\infty\)</span> for <span class="math notranslate nohighlight">\(u &gt; 0\)</span>, and
+Fact 2 gives the power law. Members come near its log-likelihood: with
+<span class="math notranslate nohighlight">\(u = r (y - m) - \sqrt k\)</span> every chance and every density converges, that at
+<span class="math notranslate nohighlight">\(m\)</span> included, as <span class="math notranslate nohighlight">\(k e^{-1 / \sqrt k} \to 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<section id="existence-the-generalizedgamma">
+<h3>1. Existence: the GeneralizedGamma<a class="headerlink" href="#existence-the-generalizedgamma" title="Link to this heading"></a></h3>
+<p>Theorems 1, 2 and 3. There is a best answer <em>exactly when</em> some age does not explain
+every row, the rise of Theorem 3 is there if every row is one-sided, and some member
+is as likely as each of the two limit laws and, for one-sided rows, as <span class="math notranslate nohighlight">\(V\)</span>.
+There is no shorter condition known: a member has to be found or ruled out, which
+the ceiling below does.</p>
+<p>The best limit law is worked out from a finite list, and no such law is above the
+number that the slopes at the best one give: at fixed <span class="math notranslate nohighlight">\(m\)</span> the log-likelihood
+is concave in <span class="math notranslate nohighlight">\(r\)</span>, and the bound is the one of Theorem 5 for <span class="math notranslate nohighlight">\(k = 0\)</span>.</p>
+</section>
+<section id="how-many-peaks-the-generalizedgamma">
+<h3>2. How many peaks: the GeneralizedGamma<a class="headerlink" href="#how-many-peaks-the-generalizedgamma" title="Link to this heading"></a></h3>
+<p><em>More than one, the most not known.</em> Three intervals of one unit each, from 1/4 to
+1/2, from 1/2 to 2 and from 2 to 4, have a peak near each of <span class="math notranslate nohighlight">\(Q = -3.2\)</span>, 0 and
+3.2. The best log-likelihoods at <span class="math notranslate nohighlight">\(Q = 3.2\)</span>, 1.4 and 0.1 are -4.26293, -4.29036
+and -4.25265 (densities do not enter), and the best limit law’s is -4.26319, which
+is what remains as <span class="math notranslate nohighlight">\(Q\)</span> grows. So there is a peak on either side of 1.4. The
+numbers are bounds by Lemma 2, to the digits given.</p>
+<p><em>What is proven of their number.</em> At each shape there is one peak (Lemma 1), so the
+peaks of the log-likelihood are those of <span class="math notranslate nohighlight">\(\Lambda\)</span>, a function of the shape alone.
+By Theorem 4 below <span class="math notranslate nohighlight">\(\Lambda'' \le N c''\)</span> in <span class="math notranslate nohighlight">\(k\)</span>. So a peak that stands
+<span class="math notranslate nohighlight">\(\delta\)</span> above a valley is at least <span class="math notranslate nohighlight">\(\sqrt{2 \delta / (N \max c'')}\)</span> from
+it, with the largest <span class="math notranslate nohighlight">\(c''\)</span> between the two: at the valley the slope is 0, and
+from there <span class="math notranslate nohighlight">\(\Lambda\)</span> rises by at most <span class="math notranslate nohighlight">\(N \max c'' \, (k - k_0)^2 / 2\)</span>.
+On a closed range of <span class="math notranslate nohighlight">\(k &gt; 0\)</span> there are finitely many, or <span class="math notranslate nohighlight">\(\Lambda\)</span> is
+constant there: it is analytic, as the best place and spread are where an analytic function
+has the slope 0 and a second derivative below 0 in every direction. (For a failure that is
+plain. For a range, Lemma 4 with <span class="math notranslate nohighlight">\(h = \log g\)</span> bounds it by the mean of
+<span class="math notranslate nohighlight">\(h_{tt} v^2\)</span>, and <span class="math notranslate nohighlight">\(v\)</span> is not 0 where an end moves.) For a range of <span class="math notranslate nohighlight">\(Q\)</span>
+that holds 0 this is <em>not proven</em>: there <span class="math notranslate nohighlight">\(\Lambda\)</span> is smooth, but <span class="math notranslate nohighlight">\(c_w\)</span> is
+not analytic. The same holds for the ExpoWeibull by Theorems 8 and 9.</p>
+<p><em>Two can be equally good.</em> On ages whose logs lie evenly about a middle,
+<span class="math notranslate nohighlight">\(Q\)</span> and <span class="math notranslate nohighlight">\(-Q\)</span> are equally likely, so a best answer with
+<span class="math notranslate nohighlight">\(Q \ne 0\)</span> has a twin. There are such data: 5 failures at each of 1/2 and 2, one
+unit in each of the intervals from 1/8 to 1/4 and from 4 to 8, two in the one from 1/2
+to 2, ten running at 2 and ten found failed at 1/2. The member with the best place and
+spread at <span class="math notranslate nohighlight">\(Q = 2.572\)</span> is above the best Normal by 0.111 and above the best limit
+law by 0.0599.</p>
+</section>
+<section id="convergence-the-generalizedgamma">
+<h3>3. Convergence: the GeneralizedGamma<a class="headerlink" href="#convergence-the-generalizedgamma" title="Link to this heading"></a></h3>
+<p>False: there can be lower peaks. At a fixed <span class="math notranslate nohighlight">\(Q\)</span> it is true, by Lemma 1 and
+the proof of Theorem 4 of the first page.</p>
+</section>
+<section id="the-fit-in-hand-the-generalizedgamma">
+<h3>4. The fit in hand: the GeneralizedGamma<a class="headerlink" href="#the-fit-in-hand-the-generalizedgamma" title="Link to this heading"></a></h3>
+<p><strong>Theorem 4.</strong> <em>For</em> <span class="math notranslate nohighlight">\(Q &gt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(u = \rho y - a\)</span> <em>the log-likelihood is</em>
+<span class="math notranslate nohighlight">\(N c(k)\)</span> <em>plus a jointly concave function of</em> <span class="math notranslate nohighlight">\((k, \rho, a)\)</span>, <em>for
+failures, running units, units found failed and intervals.</em> <span class="math notranslate nohighlight">\(c\)</span> <em>is convex.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(k (e^{u / k} - 1)\)</span> is the perspective of the convex
+<span class="math notranslate nohighlight">\(e^x - 1\)</span>, so jointly convex in <span class="math notranslate nohighlight">\(k &gt; 0\)</span> and <span class="math notranslate nohighlight">\(u\)</span>. A failure’s term
+less <span class="math notranslate nohighlight">\(c(k)\)</span> is <span class="math notranslate nohighlight">\(\log \rho + u - k (e^{u/k} - 1)\)</span> with <span class="math notranslate nohighlight">\(u\)</span> linear in
+<span class="math notranslate nohighlight">\((\rho, a)\)</span>. Any other row’s less <span class="math notranslate nohighlight">\(c(k)\)</span> is the log of the integral over
+<span class="math notranslate nohighlight">\(u\)</span> of a log-concave function of <span class="math notranslate nohighlight">\((k, u)\)</span> on the convex set
+<span class="math notranslate nohighlight">\(\rho l - a \le u \le \rho r - a\)</span>: Fact 1. And
+<span class="math notranslate nohighlight">\(c'' = 1 / k - \psi'(k + 1) &gt; 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(With late entry or a window this is false: such a row takes off the log of a
+chance.)</p>
+<p>So Lemma 3 holds with <span class="math notranslate nohighlight">\(C = N c\)</span>. <span class="math notranslate nohighlight">\(c(0) = 0\)</span>, and <span class="math notranslate nohighlight">\(\Phi\)</span> has a limit
+at 0 from above, which is the best limit law’s log-likelihood or more. Below the
+least shape looked at, <span class="math notranslate nohighlight">\(\Phi\)</span> is below the line through it and the next one,
+which covers all of <span class="math notranslate nohighlight">\(0 &lt; k \le k_1\)</span>. That leaves <span class="math notranslate nohighlight">\(|Q| \le Q_0 = 1/4\)</span>,
+where <span class="math notranslate nohighlight">\(N c(k)\)</span> bends without end in <span class="math notranslate nohighlight">\(\log k\)</span>.</p>
+<p><strong>Lemma 5.</strong> <em>The log of the highest density of</em> <span class="math notranslate nohighlight">\(w\)</span> <em>is</em> <span class="math notranslate nohighlight">\(c_w(Q) = \log
+|Q| + k \log k - k - \log \Gamma(k)\)</span>. <em>For</em> <span class="math notranslate nohighlight">\(|Q| \le 1/4\)</span> <em>its second
+derivative in</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>is</em> <span class="math notranslate nohighlight">\(c_w'' \le -1/6 + Q^4 / 12\)</span>.</p>
+<p><em>Proof.</em> By Binet’s formula <span class="math notranslate nohighlight">\(c_w = -\frac12 \log 2 \pi - J\)</span>,
+<span class="math notranslate nohighlight">\(J = \int_0^\infty \varphi(t) e^{-k t} dt\)</span>, with
+<span class="math notranslate nohighlight">\(\varphi(t) = (1 / (e^t - 1) - 1 / t + 1/2) / t\)</span>. The second derivative of
+<span class="math notranslate nohighlight">\(e^{-t / Q^2}\)</span> in <span class="math notranslate nohighlight">\(Q\)</span> is <span class="math notranslate nohighlight">\((4 t^2 / Q^6 - 6 t / Q^4) e^{-t / Q^2}\)</span>.
+With <span class="math notranslate nohighlight">\(t = Q^2 s\)</span></p>
+<div class="math notranslate nohighlight">
+\[J'' = \int_0^\infty \varphi(Q^2 s) \, (4 s^2 - 6 s) \, e^{-s} ds .\]</div>
+<p>The partial fractions of <span class="math notranslate nohighlight">\(1 / (e^t - 1)\)</span> give, with <span class="math notranslate nohighlight">\(b_n = 2 \pi n\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\varphi(t) = \sum_{n \ge 1} \frac{2}{t^2 + b_n^2}
+= \frac{1}{12} - \frac{t^2}{720} + t^4 q(t) , \qquad
+q(t) = \sum_{n \ge 1} \frac{2}{b_n^4 (t^2 + b_n^2)} .\]</div>
+<p>The first two terms give <span class="math notranslate nohighlight">\((8 - 6) / 12 = 1/6\)</span> and
+<span class="math notranslate nohighlight">\(-Q^4 (96 - 36) / 720 = -Q^4 / 12\)</span>. What is left is
+<span class="math notranslate nohighlight">\(Q^8 \int s^4 q(Q^2 s) (4 s^2 - 6 s) e^{-s} ds\)</span>, and has to be at least 0.
+<span class="math notranslate nohighlight">\(q\)</span> is above 0 and falls, and <span class="math notranslate nohighlight">\(q(t) \ge q(0) \, 4 \pi^2 / (t^2 + 4
+\pi^2)\)</span>, as <span class="math notranslate nohighlight">\(b_n^2 / (t^2 + b_n^2)\)</span> rises with <span class="math notranslate nohighlight">\(n\)</span>. The part with
+<span class="math notranslate nohighlight">\(s &lt; 3/2\)</span> is at least</p>
+<div class="math notranslate nohighlight">
+\[-q(0) \int_0^{3/2} (6 - 4 s) s^5 ds = -q(0) \left( \frac{3^6}{2^6} -
+\frac{4}{7} \cdot \frac{3^7}{2^7} \right) &gt; -1.63 \, q(0) .\]</div>
+<p>On <span class="math notranslate nohighlight">\(3 \le s \le 5\)</span>, <span class="math notranslate nohighlight">\(s^5 e^{-s}\)</span> rises and is at least <span class="math notranslate nohighlight">\(243 e^{-3}
+&gt; 12\)</span>, <span class="math notranslate nohighlight">\(4 s - 6 \ge 6\)</span>, and <span class="math notranslate nohighlight">\(Q^2 s \le 5/16\)</span>, so that <span class="math notranslate nohighlight">\(q \ge 0.99 \,
+q(0)\)</span>. That part alone is above <span class="math notranslate nohighlight">\(2 \cdot 6 \cdot 12 \cdot 0.99 \, q(0) &gt; 142 \,
+q(0)\)</span>, and the rest with <span class="math notranslate nohighlight">\(s &gt; 3/2\)</span> is above 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 6.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(f_Q\)</span> <em>be the log density of</em> <span class="math notranslate nohighlight">\(w\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\lambda
+= f_Q'(w) = (1 - e^{Q w}) / Q\)</span>. <em>The highest value over</em> <span class="math notranslate nohighlight">\(w\)</span> <em>of</em>
+<span class="math notranslate nohighlight">\(f_Q(w) - m w\)</span> <em>is</em> <span class="math notranslate nohighlight">\(c_w(Q) + m^2 g(m Q)\)</span>, <em>for</em> <span class="math notranslate nohighlight">\(m Q &lt; 1\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[g(x) = \sum_{j \ge 2} \frac{x^{j - 2}}{j (j - 1)} = \int_0^1 \frac{1 - t}{1 - x
+t} \, dt , \qquad g''(x) \le \tfrac16 \max \left( 1, (1 - x)^{-2} \right) .\]</div>
+<p><em>So its second derivative in</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>is</em> <span class="math notranslate nohighlight">\(c_w'' + m^4 g''(m Q)\)</span>.</p>
+<p><em>Proof.</em> At the best <span class="math notranslate nohighlight">\(w\)</span>, <span class="math notranslate nohighlight">\(e^{Q w} = 1 - m Q\)</span>, and the value is
+<span class="math notranslate nohighlight">\(c_w + (x + (1 - x) \log (1 - x)) / Q^2\)</span> with <span class="math notranslate nohighlight">\(x = m Q\)</span>, whose series is
+the one above. <span class="math notranslate nohighlight">\(g''(x) = \int_0^1 2 t^2 (1 - t) / (1 - x t)^3 dt\)</span> rises on
+<span class="math notranslate nohighlight">\(x &lt; 1\)</span> and is 1/6 at 0. For <span class="math notranslate nohighlight">\(0 \le x &lt; 1\)</span> compare series:
+<span class="math notranslate nohighlight">\(g'' = \sum_{j \ge 0} \frac{(j + 2)(j + 1)}{(j + 4)(j + 3)} x^j\)</span> and
+<span class="math notranslate nohighlight">\((1 - x)^{-2} / 6 = \sum_j (j + 1) x^j / 6\)</span>, and <span class="math notranslate nohighlight">\(6 (j + 2) \le (j + 4)
+(j + 3)\)</span>, that is <span class="math notranslate nohighlight">\(j^2 + j \ge 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 5.</strong> (Next to the Normal.) <em>Take a cell</em> <span class="math notranslate nohighlight">\([Q_a, Q_b]\)</span> <em>on one side of 0
+within</em> <span class="math notranslate nohighlight">\(|Q| \le 1/4\)</span>, <em>its middle</em> <span class="math notranslate nohighlight">\(Q_m\)</span>, <em>and the three points</em>
+<span class="math notranslate nohighlight">\(x_j\)</span> <em>of Lemma 2 at</em> <span class="math notranslate nohighlight">\(Q_m\)</span>. <em>Hold the slope</em> <span class="math notranslate nohighlight">\(m\)</span> <em>of each row in
+each finite end of its range, in</em> <span class="math notranslate nohighlight">\(w\)</span>, <em>as it is at</em> <span class="math notranslate nohighlight">\(x_j\)</span>. <em>Let</em>
+<span class="math notranslate nohighlight">\(s_i(Q)\)</span> <em>be the highest value over its ends of the row’s term less</em> <span class="math notranslate nohighlight">\(m\)</span>
+<em>times the ends. Then with</em></p>
+<div class="math notranslate nohighlight">
+\[D_j(Q) = \sum_i n_i s_i(Q) + (\text{terms that do not depend on } Q) , \qquad
+D_j(Q_m) = \ell(Q_m, x_j) ,\]</div>
+<p><em>the best log-likelihood at every</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>of the cell is at most</em>
+<span class="math notranslate nohighlight">\(\max_j D_j(Q) + r^2 (1 + \eta)\)</span>. <em>Also</em> <span class="math notranslate nohighlight">\(D_j(Q) \ge \ell(Q, x_j)\)</span>, <em>and</em>
+<span class="math notranslate nohighlight">\(s_i''\)</span> <em>is at most the mean over the row’s range, at the best ends, of</em>
+<span class="math notranslate nohighlight">\(c_w'' + \lambda^4 g''(\lambda Q)\)</span>.</p>
+<p><em>Proof.</em> A row’s term is concave in its ends, so at every <span class="math notranslate nohighlight">\(Q\)</span> it is at most
+<span class="math notranslate nohighlight">\(s_i(Q)\)</span> plus <span class="math notranslate nohighlight">\(m\)</span> times the ends, with equality at <span class="math notranslate nohighlight">\(Q_m\)</span> and
+<span class="math notranslate nohighlight">\(x_j\)</span>. For the failures <span class="math notranslate nohighlight">\(\log \rho \le \log \rho_j + \rho / \rho_j - 1\)</span>.
+The sum is <span class="math notranslate nohighlight">\(D_j(Q)\)</span> plus the slope of <span class="math notranslate nohighlight">\(\ell(Q_m, \cdot)\)</span> at <span class="math notranslate nohighlight">\(x_j\)</span>
+times <span class="math notranslate nohighlight">\(x - x_j\)</span>. For any <span class="math notranslate nohighlight">\(x\)</span> the proof of Lemma 2 has a <span class="math notranslate nohighlight">\(j\)</span> for
+which that is at most <span class="math notranslate nohighlight">\(r^2 (1 + \eta)\)</span>. At <span class="math notranslate nohighlight">\(x = x_j\)</span> it is 0, which gives
+the second claim.</p>
+<p>For a failure <span class="math notranslate nohighlight">\(s_i''\)</span> is Lemma 6. For another row <span class="math notranslate nohighlight">\(s_i\)</span> is the highest
+value over the ends of a function that is strictly concave in them, so
+<span class="math notranslate nohighlight">\(s_i''\)</span> is the highest value, over the velocities of the ends, of the second
+derivative of the term along a line. Lemma 4 bounds each of those by the same
+number, with <span class="math notranslate nohighlight">\(h = f_Q(t)\)</span>. And <span class="math notranslate nohighlight">\(h_{QQ} - h_{Qt}^2 / h_{tt}\)</span> is the second
+derivative of <span class="math notranslate nohighlight">\(\sup_t (f_Q(t) - \lambda t)\)</span> at the slope <span class="math notranslate nohighlight">\(\lambda\)</span> held,
+Lemma 6. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>If <span class="math notranslate nohighlight">\(D_j'' \le K\)</span> on the cell, then for <span class="math notranslate nohighlight">\(e &gt; 0\)</span> and <span class="math notranslate nohighlight">\(0 \le \tau\)</span></p>
+<div class="math notranslate nohighlight">
+\[D_j(Q_m + \tau) \le D_j(Q_m) + \frac{\tau}{e} \left( D_j(Q_m) - D_j(Q_m - e) \right)
++ \frac{K}{2} \tau (\tau + e) ,\]</div>
+<p>as <span class="math notranslate nohighlight">\(D_j - K Q^2 / 2\)</span> is concave, and there <span class="math notranslate nohighlight">\(D_j(Q_m - e)\)</span> may be replaced
+by <span class="math notranslate nohighlight">\(\ell(Q_m - e, x_j)\)</span>, which is no higher. The other side is the same.</p>
+<p><strong>Lemma 7.</strong> (The number <span class="math notranslate nohighlight">\(K\)</span>.) <em>For a row with the slopes</em> <span class="math notranslate nohighlight">\(m\)</span> <em>held, the
+mean of</em> <span class="math notranslate nohighlight">\(\lambda^4 \max(1, (1 - \lambda Q)^{-2})\)</span> <em>over its range is, at every
+shape from 0 to</em> <span class="math notranslate nohighlight">\(Q \le 1/4\)</span>, <em>at most the following.</em></p>
+<ul>
+<li><p><em>A failure:</em> <span class="math notranslate nohighlight">\(m^4 / \min(1, 1 - m Q)^2\)</span>.</p></li>
+<li><p><em>A range that begins at</em> <span class="math notranslate nohighlight">\(w_0 \ge 0\)</span> <em>and has no end, with</em> <span class="math notranslate nohighlight">\(h = |m|\)</span>:
+<span class="math notranslate nohighlight">\(R(h) = 3 Q e_3 + 3 e_2 + h^4\)</span>, <span class="math notranslate nohighlight">\(e_2 = 1 + h Q + h^2\)</span>, <span class="math notranslate nohighlight">\(e_3 = 2 Q
+e_2 + 2 h + h^3\)</span>.</p></li>
+<li><p><em>One that ends at</em> <span class="math notranslate nohighlight">\(w_0 \le 0\)</span> <em>and has no beginning, with</em> <span class="math notranslate nohighlight">\(h = |m|\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(p = 1 - h Q &gt; 0\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[L(h) = \frac{3 + 2 Q^2}{(1 - Q^2)(1 - 2 Q^2)} \left( 1 + \frac{h Q}{p} + \frac{h
+Q}{p^2} \right) + \frac{h Q + 3 h^2 + h^4}{p^2} .\]</div>
+</li>
+<li><p><em>One that</em> <span class="math notranslate nohighlight">\(w = 0\)</span> <em>is in: the larger of</em> <span class="math notranslate nohighlight">\(3 + 9 a Q + 6 Q^2 + 6 a Q^3\)</span>
+<em>and</em> <span class="math notranslate nohighlight">\([(3 + 2 Q^2)(1 + 4 b Q) + 2 b Q] / [(1 - Q^2)(1 - 2 Q^2)]\)</span>, <em>with</em>
+<span class="math notranslate nohighlight">\(a\)</span> <em>the hazard of</em> <span class="math notranslate nohighlight">\(w\)</span> <em>at 0 for</em> <span class="math notranslate nohighlight">\(Q = 1/4\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(b = 1 / \sqrt{2 \pi}\)</span>.</p></li>
+<li><p><em>An interval on one side of 0: the least of the bounds above for the range without
+the end that is further from 0, and the largest value of the function that its two
+slopes allow.</em></p></li>
+</ul>
+<p><em>Proof.</em> With <span class="math notranslate nohighlight">\(G = k e^{Q w}\)</span>, <span class="math notranslate nohighlight">\(\lambda = (k - G) / \sqrt k\)</span> and
+<span class="math notranslate nohighlight">\(1 - \lambda Q = G / k\)</span>. The function is <span class="math notranslate nohighlight">\((G - k)^4 / k^2\)</span> for
+<span class="math notranslate nohighlight">\(G &gt; k\)</span> and <span class="math notranslate nohighlight">\((k - G)^4 / G^2\)</span> for <span class="math notranslate nohighlight">\(G &lt; k\)</span>, and grows both ways from
+<span class="math notranslate nohighlight">\(G = k\)</span>.</p>
+<p><em>To the right.</em> Let <span class="math notranslate nohighlight">\(H = h \sqrt k\)</span> be the hazard of <span class="math notranslate nohighlight">\(\log G\)</span> at
+<span class="math notranslate nohighlight">\(g\)</span>. Integrating the derivative of <span class="math notranslate nohighlight">\(G^k e^{-G} p(G)\)</span> gives, over
+<span class="math notranslate nohighlight">\(G &gt; g\)</span>, that the mean of <span class="math notranslate nohighlight">\((G - k) p(G)\)</span> is that of <span class="math notranslate nohighlight">\(G p'(G)\)</span> plus
+<span class="math notranslate nohighlight">\(H p(g)\)</span>. So the means <span class="math notranslate nohighlight">\(E_j\)</span> of <span class="math notranslate nohighlight">\((G - k)^j\)</span> have</p>
+<div class="math notranslate nohighlight">
+\[E_1 = H , \qquad E_j = (j - 1)(E_{j - 1} + k E_{j - 2}) + H (g - k)^{j - 1} .\]</div>
+<p>The hazard of a log-concave density is at least minus the slope of its log, so
+<span class="math notranslate nohighlight">\(g - k \le H\)</span>. That gives <span class="math notranslate nohighlight">\(E_4 / k^2 \le R(h)\)</span>, which rises with
+<span class="math notranslate nohighlight">\(h\)</span> and <span class="math notranslate nohighlight">\(Q\)</span>.</p>
+<p><em>To the left</em> the weight <span class="math notranslate nohighlight">\(G^{-2}\)</span> turns the shape <span class="math notranslate nohighlight">\(k\)</span> into <span class="math notranslate nohighlight">\(k - 2\)</span>.
+Let <span class="math notranslate nohighlight">\(J_j\)</span> be the integral of <span class="math notranslate nohighlight">\(q^j\)</span>, <span class="math notranslate nohighlight">\(q = k - G\)</span>, over
+<span class="math notranslate nohighlight">\(G &lt; g\)</span> by that density, <span class="math notranslate nohighlight">\(\Delta = g^{k - 2} e^{-g} / \Gamma(k - 2)\)</span> and
+<span class="math notranslate nohighlight">\(q_g = k - g\)</span>. In the same way</p>
+<div class="math notranslate nohighlight">
+\[ \begin{align}\begin{aligned}J_1 = 2 J_0 + \Delta , \qquad J_{j + 1} = j (k J_{j - 1} - J_j) + 2 J_j + \Delta
+q_g^j ,\\J_4 = (3 k^2 + 2 k) J_0 + \Delta \left( 3 k (1 + q_g) - 2 k - q_g^2 + q_g^3 \right) .\end{aligned}\end{align} \]</div>
+<p>The mean is <span class="math notranslate nohighlight">\(J_4 / ((k - 1)(k - 2) F_k(g))\)</span>. By parts <span class="math notranslate nohighlight">\(J_0 = F_{k - 2}(g)
+= F_k(g) (1 + H / g + H (k - 1) / g^2)\)</span>, with <span class="math notranslate nohighlight">\(H\)</span> now the reversed hazard, and
+<span class="math notranslate nohighlight">\(\Delta = (k - 1)(k - 2) F_k(g) H / g^2\)</span>. With <span class="math notranslate nohighlight">\(0 \le q_g \le H\)</span>, and so
+<span class="math notranslate nohighlight">\(g \ge k (1 - h Q)\)</span>, that is <span class="math notranslate nohighlight">\(L(h)\)</span>.</p>
+<p><em>Both sides of 0.</em> The mean over the range is at most the larger of those over its two
+parts, and each rises as its part grows. So it is at most the larger of the means over
+all <span class="math notranslate nohighlight">\(w &gt; 0\)</span> and all <span class="math notranslate nohighlight">\(w &lt; 0\)</span>: the same formulas at <span class="math notranslate nohighlight">\(g = k\)</span>. The hazard
+at 0 is <span class="math notranslate nohighlight">\(f(0)\)</span> over the integral to the right, which rises with <span class="math notranslate nohighlight">\(Q\)</span>, as
+the density over its value at 0 is <span class="math notranslate nohighlight">\(\exp(-(e^{Q w} - 1 - Q w) / Q^2)\)</span> and
+<span class="math notranslate nohighlight">\((e^x - 1 - x) / x^2\)</span> rises. The reversed one is at most <span class="math notranslate nohighlight">\(2 b\)</span>: the
+density at 0 is at most <span class="math notranslate nohighlight">\(b\)</span> (Lemma 5: <span class="math notranslate nohighlight">\(J &gt; 0\)</span>), and <span class="math notranslate nohighlight">\(G \le k\)</span> has a
+chance of at least 1/2, as the median of a Gamma law is below its mean.</p>
+<p><em>An interval</em> <span class="math notranslate nohighlight">\(0 \le w_1 &lt; w_2\)</span> with the slopes <span class="math notranslate nohighlight">\(m_1 &lt; 0 &lt; m_2\)</span>. The mean
+rises with <span class="math notranslate nohighlight">\(w_2\)</span>, and the hazard at <span class="math notranslate nohighlight">\(w_1\)</span> for the range without an end is at
+most <span class="math notranslate nohighlight">\(|m_1|\)</span>: that is <span class="math notranslate nohighlight">\(R(|m_1|)\)</span>. Also, the slopes are minus and plus the
+densities at the ends over the chance, so <span class="math notranslate nohighlight">\(m_1 + m_2\)</span> is the mean of
+<span class="math notranslate nohighlight">\(\lambda\)</span>, which is at most 0 here. The density falls, so the width is at most
+<span class="math notranslate nohighlight">\(1 / m_2\)</span>, and <span class="math notranslate nohighlight">\(|\lambda|\)</span>, whose derivative is <span class="math notranslate nohighlight">\(e^{Q w} = 1 + Q
+|\lambda|\)</span>, is at <span class="math notranslate nohighlight">\(w_2\)</span> at most <span class="math notranslate nohighlight">\(x\)</span> with <span class="math notranslate nohighlight">\(x \le |m_1 + m_2| + (1 + Q
+x) / m_2\)</span>. <span class="math notranslate nohighlight">\(w_1 &lt; w_2 \le 0\)</span> is the same from the other side, with
+<span class="math notranslate nohighlight">\(e^{Q w} \le 1\)</span>. The sign of <span class="math notranslate nohighlight">\(m_1 + m_2\)</span> tells the two apart.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 6.</strong> (The ceiling.) <em>If the bounds of Lemma 3 on</em> <span class="math notranslate nohighlight">\(|Q| \ge 1/4\)</span>,
+<em>down to</em> <span class="math notranslate nohighlight">\(k = 0\)</span> <em>on both sides, and those of Theorem 5 on a cover of</em>
+<span class="math notranslate nohighlight">\(|Q| \le 1/4\)</span>, <em>are all at most</em> <span class="math notranslate nohighlight">\(\ell(\text{fit}) + \epsilon\)</span>, <em>then no
+parameter values are above the fit by more than</em> <span class="math notranslate nohighlight">\(\epsilon\)</span>. <em>If the fit is
+also above both limit laws, and above</em> <span class="math notranslate nohighlight">\(V\)</span> <em>for one-sided rows, there is a best
+answer.</em></p>
+<p><em>Proof.</em> Theorem 4 and Lemma 3 bound every member with <span class="math notranslate nohighlight">\(|Q| \ge 1/4\)</span>, and Theorem 5
+those with <span class="math notranslate nohighlight">\(|Q| \le 1/4\)</span>, 0 included, as it is an end of two cells. The rest is
+Theorems 1 and 3. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 7.</strong> (There is none.) <em>Let the best power law that stops at an age,</em> <span class="math notranslate nohighlight">\(F =
+e^{r (y - m)}\)</span>, <em>stop at the last failure</em> <span class="math notranslate nohighlight">\(m = y_T\)</span>, <em>let every range that is
+not a failure begin before</em> <span class="math notranslate nohighlight">\(m\)</span>, <em>and let it be at least as likely as the other
+limit laws. There is a</em> <span class="math notranslate nohighlight">\(k_0 &gt; 0\)</span>, <em>given in the proof, such that every member
+with</em> <span class="math notranslate nohighlight">\(0 &lt; k &lt; k_0\)</span> <em>is less likely. So if the ceiling over the other members is
+below it, there is no best answer.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(n_T\)</span> be the failures at <span class="math notranslate nohighlight">\(m\)</span>. For the ends of the rows take
+the slopes that the log-likelihood of the law has, on the scale <span class="math notranslate nohighlight">\(v = r (y - m)\)</span>:
+1 for a failure or a unit found failed before <span class="math notranslate nohighlight">\(m\)</span>; <span class="math notranslate nohighlight">\(-t\)</span>,
+<span class="math notranslate nohighlight">\(t = e^v / (1 - e^v)\)</span>, at the beginning <span class="math notranslate nohighlight">\(v\)</span> of a range that <span class="math notranslate nohighlight">\(m\)</span> is in;
+<span class="math notranslate nohighlight">\(-t\)</span> and <span class="math notranslate nohighlight">\(1 + t\)</span> at the ends of an interval before <span class="math notranslate nohighlight">\(m\)</span>, <span class="math notranslate nohighlight">\(v\)</span> now
+the difference of its ends; and one number <span class="math notranslate nohighlight">\(\lambda_T\)</span> for the failures at
+<span class="math notranslate nohighlight">\(m\)</span> that makes the sum, by weight, 0. That <span class="math notranslate nohighlight">\(m\)</span> is the best place to stop
+is <span class="math notranslate nohighlight">\(\lambda_T \le 1\)</span>. That <span class="math notranslate nohighlight">\(r\)</span> is the best rate says that the slopes times
+the places add up to <span class="math notranslate nohighlight">\(-E\)</span>.</p>
+<p>For a member <span class="math notranslate nohighlight">\(u = \rho y - a\)</span> the slopes times <span class="math notranslate nohighlight">\(u\)</span> add up to
+<span class="math notranslate nohighlight">\(\rho / r\)</span> times that, as the slopes add up to 0. So its log-likelihood is at
+most the sum of the highest values of each row’s term less its slopes times
+<span class="math notranslate nohighlight">\(u\)</span>, plus <span class="math notranslate nohighlight">\(E \log \rho - E \rho / r\)</span>, which is highest at
+<span class="math notranslate nohighlight">\(\rho = r\)</span>. For the law itself (<span class="math notranslate nohighlight">\(k = 0\)</span>) there is equality. Now compare
+the rows. For <span class="math notranslate nohighlight">\(0 &lt; k \le 1\)</span> the density of <span class="math notranslate nohighlight">\(u\)</span> is at most
+<span class="math notranslate nohighlight">\(e^{\gamma k + u - e^{u/k}}\)</span>, as <span class="math notranslate nohighlight">\(-\log \Gamma(1 + k) \le \gamma k\)</span>
+(Euler’s constant), and the chance past 0 is at most <span class="math notranslate nohighlight">\(e^{\gamma k} k / e\)</span>. So
+over its value for the law a row’s highest value is higher by at most</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(\gamma k\)</span> for a failure or a unit found failed before <span class="math notranslate nohighlight">\(m\)</span>;</p></li>
+<li><p><span class="math notranslate nohighlight">\(\gamma k + k \bar h (\log (k \bar h) - 1)\)</span>, <span class="math notranslate nohighlight">\(\bar h = 1 - \lambda_T\)</span>,
+for one at <span class="math notranslate nohighlight">\(m\)</span>: the highest value of <span class="math notranslate nohighlight">\(\bar h u - e^{u / k}\)</span>;</p></li>
+<li><p><span class="math notranslate nohighlight">\(\gamma k + (1 + t) k / e\)</span> for any other row with a beginning, where
+<span class="math notranslate nohighlight">\(k t \le 1\)</span> and <span class="math notranslate nohighlight">\(k / e \le e^{s}\)</span>, <span class="math notranslate nohighlight">\(s = t \log t - (1 + t) \log (1
++ t)\)</span>. For a beginning <span class="math notranslate nohighlight">\(v &lt; 0\)</span> the chance is at most <span class="math notranslate nohighlight">\(e^{\gamma k} (1 +
+k / e - e^v)\)</span>, and the log of that less <span class="math notranslate nohighlight">\(-t v\)</span> is highest at <span class="math notranslate nohighlight">\(s + (1 + t)
+\log (1 + k / e)\)</span>. For one past 0 the chance is at most <span class="math notranslate nohighlight">\(k / e\)</span> and falls at a
+rate of at least <span class="math notranslate nohighlight">\(1 / k \ge t\)</span>.</p></li>
+</ul>
+<p>With <span class="math notranslate nohighlight">\(A = n_T \bar h\)</span> and <span class="math notranslate nohighlight">\(C\)</span> the sum by weight of the <span class="math notranslate nohighlight">\(\gamma\)</span> and
+the <span class="math notranslate nohighlight">\((1 + t) / e\)</span>, the member is above the law by at most
+<span class="math notranslate nohighlight">\(k (A \log (k A / n_T) - A + C)\)</span>, which is below 0 for <span class="math notranslate nohighlight">\(k &lt; k_0 = (n_T /
+A) e^{1 - C / A}\)</span> (and within the two conditions). <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The best rate is known to within a part in <span class="math notranslate nohighlight">\(10^7\)</span> (the slope in <span class="math notranslate nohighlight">\(r\)</span>
+changes sign there). <span class="math notranslate nohighlight">\(A\)</span> rises and <span class="math notranslate nohighlight">\(C\)</span> falls with the rate, and
+<span class="math notranslate nohighlight">\(d \log k_0 / dA = (C / A - 1) / A\)</span>. Where <span class="math notranslate nohighlight">\(C &gt; A\)</span> the lower end of that
+stretch gives the least <span class="math notranslate nohighlight">\(k_0\)</span>; where <span class="math notranslate nohighlight">\(C &lt; A\)</span> the difference is far less than
+the hundredth that is taken off.</p>
+</section>
+</section>
+<section id="the-expoweibull">
+<h2><a class="toc-backref" href="#id5" role="doc-backlink">The ExpoWeibull</a><a class="headerlink" href="#the-expoweibull" title="Link to this heading"></a></h2>
+<p><span class="math notranslate nohighlight">\(F = (1 - e^{-v})^\mu\)</span>, <span class="math notranslate nohighlight">\(v = (x / \alpha)^\beta = e^z\)</span>. The log density of
+<span class="math notranslate nohighlight">\(z\)</span> is</p>
+<div class="math notranslate nohighlight">
+\[f(z) = \log \mu + (\mu - 1) l + z - v , \qquad l = \log (1 - e^{-v}) .\]</div>
+<p>Let <span class="math notranslate nohighlight">\(\kappa = l' = v / (e^v - 1)\)</span> and <span class="math notranslate nohighlight">\(c = v - 1 + \kappa\)</span>, both above 0.
+Then <span class="math notranslate nohighlight">\(l'' = -\kappa c\)</span>, <span class="math notranslate nohighlight">\(f' = (\mu - 1) \kappa + 1 - v\)</span> and <span class="math notranslate nohighlight">\(V := -f''
+= (\mu - 1) \kappa c + v\)</span>. As <span class="math notranslate nohighlight">\(2 v \le e^v - e^{-v}\)</span>, <span class="math notranslate nohighlight">\(\kappa c \le v / 2\)</span>
+and also <span class="math notranslate nohighlight">\(\kappa c \le v - c\)</span>, so <span class="math notranslate nohighlight">\(V \ge (1 + \min(\mu, 1)) v / 2 &gt; 0\)</span>:
+strictly log-concave. (<span class="math notranslate nohighlight">\(\kappa c \le 1 - \kappa\)</span> is <span class="math notranslate nohighlight">\(v^2 e^v \le (e^v -
+1)^2\)</span>, that is <span class="math notranslate nohighlight">\(\sinh (v / 2) \ge v / 2\)</span>, and <span class="math notranslate nohighlight">\(1 - \kappa = v - c\)</span>.)</p>
+<p><strong>Its limit laws</strong> are the power law that stops at an age, as <span class="math notranslate nohighlight">\(\mu \to 0\)</span>, and
+the Frechet law, <span class="math notranslate nohighlight">\(F = \exp(-e^{-w})\)</span>, <span class="math notranslate nohighlight">\(w = \rho y - a\)</span>, as
+<span class="math notranslate nohighlight">\(\mu \to \infty\)</span>. <em>Proof.</em> For <span class="math notranslate nohighlight">\(\mu \to 0\)</span> let <span class="math notranslate nohighlight">\(z = u / \mu\)</span>. The
+density of <span class="math notranslate nohighlight">\(u\)</span> is <span class="math notranslate nohighlight">\((1 - e^{-v})^{\mu - 1} v e^{-v}\)</span>, <span class="math notranslate nohighlight">\(v = e^{u /
+\mu}\)</span>, which tends to <span class="math notranslate nohighlight">\(e^u\)</span> for <span class="math notranslate nohighlight">\(u &lt; 0\)</span> and to 0 past it. For
+<span class="math notranslate nohighlight">\(\mu \to \infty\)</span>, with <span class="math notranslate nohighlight">\(\lambda = \log \mu\)</span> and <span class="math notranslate nohighlight">\(w = \lambda (z - \log
+\lambda)\)</span>, it tends to the Frechet law’s by <a class="reference internal" href="#equation-eww">(2)</a> below. Fact 2 does the rest, and
+members come near each as for the GeneralizedGamma. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<section id="existence-the-expoweibull">
+<h3>1. Existence: the ExpoWeibull<a class="headerlink" href="#existence-the-expoweibull" title="Link to this heading"></a></h3>
+<p>Theorems 1, 2 and 3 with these two laws: <em>exactly when</em> some member is as likely as
+both, and as <span class="math notranslate nohighlight">\(V\)</span> for one-sided rows. <em>Left open in practice:</em> where the Frechet
+law is the best limit and no member is found above it. Members with ever larger
+<span class="math notranslate nohighlight">\(\mu\)</span> are then as near to it as one likes, from above or below, and which of the
+two is not proven. So “none” is never said there.</p>
+</section>
+<section id="how-many-peaks-the-expoweibull">
+<h3>2. How many peaks: the ExpoWeibull<a class="headerlink" href="#how-many-peaks-the-expoweibull" title="Link to this heading"></a></h3>
+<p><em>More than one, the most not known.</em> A failure at 1/4, a unit in the interval from 1/2 to
+1, five running at 1/2 and five found failed at 1/2 have a peak on either side of
+<span class="math notranslate nohighlight">\(\mu = 0.5\)</span>: the best log-likelihoods at <span class="math notranslate nohighlight">\(\mu\)</span> = 1/64, 0.2, 0.5, 2.5 and 16
+are -7.56496, -7.56384, -7.56536, -7.56358 and -7.56523, bounds by Lemma 2 to the digits
+given. Whether two can be equally good is not known.</p>
+</section>
+<section id="convergence-the-expoweibull">
+<h3>3. Convergence: the ExpoWeibull<a class="headerlink" href="#convergence-the-expoweibull" title="Link to this heading"></a></h3>
+<p>False: there can be lower peaks. At a fixed <span class="math notranslate nohighlight">\(\mu\)</span> it is true, by Lemma 1.</p>
+</section>
+<section id="the-fit-in-hand-the-expoweibull">
+<h3>4. The fit in hand: the ExpoWeibull<a class="headerlink" href="#the-fit-in-hand-the-expoweibull" title="Link to this heading"></a></h3>
+<p><strong>Theorem 8.</strong> <em>Put</em> <span class="math notranslate nohighlight">\(z = u / \mu + \log \mu\)</span>, <span class="math notranslate nohighlight">\(u = \rho y - a\)</span>. <em>The
+log-likelihood is</em> <span class="math notranslate nohighlight">\(N (\mu \log \mu - \mu)\)</span> <em>plus a jointly concave function of</em>
+<span class="math notranslate nohighlight">\((\mu, \rho, a)\)</span>, <em>for every kind of row.</em></p>
+<p><em>Proof.</em> The log density of <span class="math notranslate nohighlight">\(u\)</span> is <span class="math notranslate nohighlight">\(f(z) - \log \mu\)</span>. By Fact 1, as in
+Theorem 4, it is enough that its second derivative along every line in
+<span class="math notranslate nohighlight">\((\mu, u)\)</span> is at most <span class="math notranslate nohighlight">\(1 / \mu\)</span>. With <span class="math notranslate nohighlight">\(\mu' = 1\)</span> and <span class="math notranslate nohighlight">\(u'' = 0\)</span>,
+<span class="math notranslate nohighlight">\(z'' = -2 z' / \mu + 1 / \mu^2\)</span>, and as <span class="math notranslate nohighlight">\(f_{\mu \mu} = -1 / \mu^2\)</span> and
+<span class="math notranslate nohighlight">\(f_{\mu z} = \kappa\)</span> the second derivative is</p>
+<div class="math notranslate nohighlight">
+\[2 (\kappa - f' / \mu) z' - V z'^2 + f' / \mu^2 \;\le\; \frac{1}{\mu^2} \left(
+\frac{c^2}{V} + f' \right) ,\]</div>
+<p>as <span class="math notranslate nohighlight">\(\kappa - f' / \mu = c / \mu\)</span>. So it is to be shown that <span class="math notranslate nohighlight">\(c^2 \le V (\mu
+- f')\)</span>. Let <span class="math notranslate nohighlight">\(m = \mu - 1 &gt; -1\)</span> and <span class="math notranslate nohighlight">\(s = 1 - \kappa = v - c\)</span>. The right side
+is <span class="math notranslate nohighlight">\((m \kappa c + v)(m s + v)\)</span>. At <span class="math notranslate nohighlight">\(m = -1\)</span> it is <span class="math notranslate nohighlight">\((v - \kappa c) c\)</span>,
+at least <span class="math notranslate nohighlight">\(c^2\)</span> as <span class="math notranslate nohighlight">\(\kappa c \le s\)</span>. Its derivative in <span class="math notranslate nohighlight">\(m\)</span> rises, and
+at <span class="math notranslate nohighlight">\(m = -1\)</span> is <span class="math notranslate nohighlight">\(\kappa c (v - s) + s (v - \kappa c) \ge 0\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 9.</strong> <em>For</em> <span class="math notranslate nohighlight">\(\mu \ge 1\)</span> <em>the best log-likelihood</em> <span class="math notranslate nohighlight">\(\Lambda(\mu)\)</span>
+<em>over</em> <span class="math notranslate nohighlight">\(\rho\)</span> <em>and</em> <span class="math notranslate nohighlight">\(a\)</span> <em>has</em> <span class="math notranslate nohighlight">\(\Lambda'' \le N (1.5 + 0.25 \log \mu) /
+\mu^2\)</span> <em>for</em> <span class="math notranslate nohighlight">\(\log \mu \le 160\)</span>.</p>
+<p><em>Proof.</em> Fix <span class="math notranslate nohighlight">\(\mu_0\)</span>, and let <span class="math notranslate nohighlight">\(p = 0.5 + 0.25 \log \mu_0\)</span> and <span class="math notranslate nohighlight">\(z_0\)</span>
+the peak of <span class="math notranslate nohighlight">\(f\)</span> at <span class="math notranslate nohighlight">\(\mu_0\)</span>. Write <span class="math notranslate nohighlight">\(z = A(\mu) t + b(\mu)\)</span>, with
+<span class="math notranslate nohighlight">\(A = 1\)</span>, <span class="math notranslate nohighlight">\(b = 0\)</span>, <span class="math notranslate nohighlight">\(A' = -1 / \mu_0\)</span>, <span class="math notranslate nohighlight">\(A'' = (p + 2) / \mu_0^2\)</span>,
+<span class="math notranslate nohighlight">\(b' = 0\)</span> and <span class="math notranslate nohighlight">\(b'' = (1 - p z_0) / \mu_0^2\)</span> at <span class="math notranslate nohighlight">\(\mu_0\)</span>, and
+<span class="math notranslate nohighlight">\(t = \hat \rho y - \hat a\)</span>. <span class="math notranslate nohighlight">\(\Lambda\)</span> is the highest value over
+<span class="math notranslate nohighlight">\((\hat \rho, \hat a)\)</span> as well. The log-likelihood is smooth and strictly concave in
+them, so <span class="math notranslate nohighlight">\(\Lambda''(\mu_0)\)</span> is the highest value, over the velocities of
+<span class="math notranslate nohighlight">\((\hat \rho, \hat a)\)</span>, of its second derivative along a line through the best
+point. Along a line the ends of the ranges in <span class="math notranslate nohighlight">\(t\)</span> are linear, and
+<span class="math notranslate nohighlight">\(\log \hat \rho\)</span> is concave. The log density of <span class="math notranslate nohighlight">\(t\)</span> is
+<span class="math notranslate nohighlight">\(h(\mu, t) = \log A + f(A t + b; \mu)\)</span>. With <span class="math notranslate nohighlight">\(t' = \tau\)</span></p>
+<div class="math notranslate nohighlight">
+\[z' = -\frac{z}{\mu_0} + \tau , \qquad
+z'' = A'' z + b'' + 2 A' \tau = -\frac{2 z'}{\mu_0} + \frac{1 + p (z -
+z_0)}{\mu_0^2} , \qquad (\log A)'' = \frac{p + 1}{\mu_0^2} .\]</div>
+<p>So the second derivative of <span class="math notranslate nohighlight">\(h\)</span> along a line, at its highest over <span class="math notranslate nohighlight">\(\tau\)</span>,
+is as in the proof of Theorem 8 with these additions:</p>
+<div class="math notranslate nohighlight">
+\[\frac{1}{\mu_0^2} \left( \frac{c^2}{V} + f' + p (z - z_0) f' + p \right) .\]</div>
+<p>By Lemma 4 each row adds at most the mean of this over its range (a failure, its value).
+At the best point the slope in <span class="math notranslate nohighlight">\(\hat a\)</span> is 0: the means of <span class="math notranslate nohighlight">\(f'\)</span> over the rows’
+ranges add up, by weight, to 0, and the term <span class="math notranslate nohighlight">\(f'\)</span> drops out. It remains that
+<span class="math notranslate nohighlight">\(c^2 / V + p (z - z_0) f' \le 1\)</span> at every <span class="math notranslate nohighlight">\(z\)</span>. <em>Below</em> <span class="math notranslate nohighlight">\(z_0\)</span>,
+<span class="math notranslate nohighlight">\(f' \ge 0\)</span>, so the second term is at most 0, and it is to be shown that
+<span class="math notranslate nohighlight">\(c^2 \le V\)</span>: <span class="math notranslate nohighlight">\(V \ge v \ge c\)</span> for <span class="math notranslate nohighlight">\(\mu \ge 1\)</span>, and <span class="math notranslate nohighlight">\(V = (\mu - 1)
+\kappa c + v \ge c v\)</span> as <span class="math notranslate nohighlight">\((\mu - 1) \kappa \ge v - 1\)</span> there and <span class="math notranslate nohighlight">\(v \ge c\)</span>.
+So <span class="math notranslate nohighlight">\(c^2 / V \le c / v &lt; 1\)</span>.
+<em>Above it</em> let <span class="math notranslate nohighlight">\(D = z - z_0\)</span> and <span class="math notranslate nohighlight">\(g = -f' = v - 1 - (\mu - 1) \kappa \ge 0\)</span>.
+With <span class="math notranslate nohighlight">\((\mu - 1) \kappa = v - 1 - g\)</span> it is to be shown that <span class="math notranslate nohighlight">\(V - c^2 + p D g V
+= v - c \kappa + g (p D V - c) \ge 0\)</span>. It is where <span class="math notranslate nohighlight">\(p D \ge
+1\)</span>, as <span class="math notranslate nohighlight">\(V \ge v \ge c\)</span> and <span class="math notranslate nohighlight">\(c \kappa \le v - c \le v\)</span>. The rest,
+<span class="math notranslate nohighlight">\(0 \le p D \le 1\)</span> and <span class="math notranslate nohighlight">\(1 \le v_0 = e^{z_0} \le 162\)</span>, which is
+<span class="math notranslate nohighlight">\(0 \le \log \mu \le 160\)</span>, is a bounded set of two numbers.
+<em>This step rests on a computation:</em> that set is covered by rectangles in
+<span class="math notranslate nohighlight">\((v_0, p D)\)</span>, and on each the expression is bounded from below with every part
+taken at the end that makes it least. <span class="math notranslate nohighlight">\(p\)</span> rises with <span class="math notranslate nohighlight">\(v_0\)</span>, so <span class="math notranslate nohighlight">\(D\)</span> goes
+from the least <span class="math notranslate nohighlight">\(p D\)</span> over the largest <span class="math notranslate nohighlight">\(p\)</span> to the largest over the least.
+<span class="math notranslate nohighlight">\(c\)</span> rises with <span class="math notranslate nohighlight">\(v\)</span> and <span class="math notranslate nohighlight">\(\kappa\)</span> falls. <span class="math notranslate nohighlight">\(V\)</span> is taken as <span class="math notranslate nohighlight">\(c
+\, (\mu - 1) \kappa + v\)</span>, with <span class="math notranslate nohighlight">\((\mu - 1) \kappa(v) = (v_0 - 1) \kappa(v) /
+\kappa(v_0)\)</span> at its own least end: that ratio falls with <span class="math notranslate nohighlight">\(D\)</span>, and with
+<span class="math notranslate nohighlight">\(v_0\)</span> at a fixed <span class="math notranslate nohighlight">\(D\)</span>. Every rectangle has a bound above
+<span class="math notranslate nohighlight">\(10^{-3}\)</span>, in double precision (<code class="docutils literal notranslate"><span class="pre">test_the_second_bound_holds_in_every_cell</span></code>).
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So Lemma 3 holds with <span class="math notranslate nohighlight">\(C = N (\mu \log \mu - \mu)\)</span> on <span class="math notranslate nohighlight">\(\mu &gt; 0\)</span>, from
+<span class="math notranslate nohighlight">\(\mu = 0\)</span> on, and with <span class="math notranslate nohighlight">\(C = -N (1.75 \log \mu + \frac18 \log^2 \mu)\)</span>, whose
+second derivative is the bound of Theorem 9, on <span class="math notranslate nohighlight">\(\mu \ge 1\)</span>.</p>
+<p><strong>Theorem 10.</strong> (Beyond a large <span class="math notranslate nohighlight">\(\mu\)</span>.) <em>Let</em> <span class="math notranslate nohighlight">\(L \ge 15\)</span>, <span class="math notranslate nohighlight">\(K = e^{L -
+1} / 2\)</span> <em>and</em> <span class="math notranslate nohighlight">\(s_1(w) = L (e^{w / L} - 1)\)</span>. <em>Put</em></p>
+<div class="math notranslate nohighlight">
+\[ \begin{align}\begin{aligned}\log \bar g(w) = -(1 - e^{-L}) e^{-s} - s + \tfrac1L \log(1 + e^w) , \quad s = w \;
+(w \ge 0) , \; s_1(w) \; (w &lt; 0) ,\\\log \bar F(w) = -e^{-s_1(w)} , \qquad \log \bar S(w) = \log \left( 1 - (1 - e^{-w -
+L})^{e^L} \right) \; (0 \text{ for } w \le -L) .\end{aligned}\end{align} \]</div>
+<p><em>Every member with</em> <span class="math notranslate nohighlight">\(\mu \ge e^L\)</span> <em>has a log-likelihood of at most the larger of two
+numbers. One is</em> <span class="math notranslate nohighlight">\(N e^{-K}\)</span> <em>above the highest value over</em> <span class="math notranslate nohighlight">\((\rho, a)\)</span> <em>of the
+log-likelihood with</em> <span class="math notranslate nohighlight">\(\bar g\)</span>, <span class="math notranslate nohighlight">\(\bar F\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\bar S\)</span> <em>in place of the
+member’s density, chance up to</em> <span class="math notranslate nohighlight">\(w\)</span> <em>and chance past it, and the integral of</em>
+<span class="math notranslate nohighlight">\(\bar g\)</span> <em>for an interval; that is concave in</em> <span class="math notranslate nohighlight">\((\rho, a)\)</span> <em>where every failure,
+every unit found failed and every beginning of an interval has</em> <span class="math notranslate nohighlight">\(w \ge -L \log L\)</span>.
+<em>The other is</em> <span class="math notranslate nohighlight">\(E \log \rho_0 - \nu (K - 1)\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(\nu\)</span> <em>the least weight of a
+row and</em> <span class="math notranslate nohighlight">\(\rho_0 = 15 (K + 3) / (14 d)\)</span>, <em>provided that</em> <span class="math notranslate nohighlight">\(E \le \nu (K + 3)\)</span>.</p>
+<p><em>Proof.</em> The member’s own law. Let <span class="math notranslate nohighlight">\(\lambda = \log \mu \ge L\)</span>, <span class="math notranslate nohighlight">\(w =
+\lambda (z - \log \lambda)\)</span> and <span class="math notranslate nohighlight">\(s = v - \lambda = \lambda (e^{w / \lambda} - 1)\)</span>.
+The density of <span class="math notranslate nohighlight">\(w\)</span> and its chances are</p>
+<div class="math notranslate nohighlight" id="equation-eww">
+<span class="eqno">(2)<a class="headerlink" href="#equation-eww" title="Link to this equation"></a></span>\[g(w) = \left( 1 - \frac{e^{-s}}{\mu} \right)^{\mu - 1} e^{-s + w / \lambda} , \qquad
+F(w) = \left( 1 - \frac{e^{-s}}{\mu} \right)^{\mu} .\]</div>
+<p><span class="math notranslate nohighlight">\(s\)</span> falls to <span class="math notranslate nohighlight">\(w\)</span> as <span class="math notranslate nohighlight">\(\lambda\)</span> grows, so <span class="math notranslate nohighlight">\(w \le s \le s_1(w)\)</span>,
+all of one sign.</p>
+<p><em>The bounds.</em> <span class="math notranslate nohighlight">\(\chi(s) = (\mu - 1) \log (1 - e^{-s} / \mu) - s\)</span> has the derivative
+<span class="math notranslate nohighlight">\((\mu - 1) e^{-s} / (\mu - e^{-s}) - 1\)</span>, which is above 0 for <span class="math notranslate nohighlight">\(s &lt; 0\)</span> and
+below 0 for <span class="math notranslate nohighlight">\(s &gt; 0\)</span>. So <span class="math notranslate nohighlight">\(\chi(s) \le \chi(s_1(w))\)</span> for <span class="math notranslate nohighlight">\(w &lt; 0\)</span> and
+<span class="math notranslate nohighlight">\(\chi(s) \le \chi(w)\)</span> for <span class="math notranslate nohighlight">\(w \ge 0\)</span>. After that <span class="math notranslate nohighlight">\((1 - x)^{\mu - 1} \le
+e^{-(\mu - 1) x}\)</span>, <span class="math notranslate nohighlight">\((\mu - 1) / \mu \ge 1 - e^{-L}\)</span>, and <span class="math notranslate nohighlight">\(e^{w / \lambda} \le
+(1 + e^w)^{1 / L}\)</span>: <span class="math notranslate nohighlight">\(g \le \bar g\)</span>. <span class="math notranslate nohighlight">\(F \le \exp(-e^{-s}) \le \bar F\)</span>. And
+<span class="math notranslate nohighlight">\(F \ge (1 - e^{-w} / \mu)^\mu\)</span> for <span class="math notranslate nohighlight">\(w &gt; -L\)</span>, which rises with <span class="math notranslate nohighlight">\(\mu\)</span>:
+<span class="math notranslate nohighlight">\(1 - F \le \bar S\)</span>.</p>
+<p><em>They are log-concave.</em> <span class="math notranslate nohighlight">\(\bar S\)</span> is the chance that the largest of <span class="math notranslate nohighlight">\(e^L\)</span>
+exponential variables is past <span class="math notranslate nohighlight">\(w + L\)</span> (with a power that need not be whole), whose
+density <span class="math notranslate nohighlight">\(e^L (1 - e^{-x})^{e^L - 1} e^{-x}\)</span> is log-concave: so for every
+<span class="math notranslate nohighlight">\(w\)</span>. Let <span class="math notranslate nohighlight">\(\delta = s_1' = e^{w / L}\)</span>, so <span class="math notranslate nohighlight">\(s_1'' = \delta / L\)</span>.
+<span class="math notranslate nohighlight">\((\log \bar F)'' = e^{-s_1} \delta (1 / L - \delta) \le 0\)</span> where
+<span class="math notranslate nohighlight">\(\delta \ge 1 / L\)</span>, that is <span class="math notranslate nohighlight">\(w \ge -L \log L\)</span>. With <span class="math notranslate nohighlight">\(q = 1 - e^{-L}\)</span> and
+<span class="math notranslate nohighlight">\(\pi = e^w / (1 + e^w)\)</span>, for <span class="math notranslate nohighlight">\(w &lt; 0\)</span></p>
+<div class="math notranslate nohighlight">
+\[(\log \bar g)'' = -q e^{-s_1} \delta (\delta - 1 / L) - \delta / L + \pi (1 - \pi) / L
+\le 0\]</div>
+<p>there, as <span class="math notranslate nohighlight">\(\pi (1 - \pi) \le e^w \le \delta\)</span>. For <span class="math notranslate nohighlight">\(w &gt; 0\)</span> it is <span class="math notranslate nohighlight">\(-q
+e^{-w} + \pi (1 - \pi) / L &lt; 0\)</span>, as <span class="math notranslate nohighlight">\(\pi (1 - \pi) \le e^{-w}\)</span>. At 0 the slope does
+not jump. Cut off below <span class="math notranslate nohighlight">\(-L \log L\)</span>, <span class="math notranslate nohighlight">\(\bar g\)</span> stays log-concave, and Fact 1
+gives the intervals.</p>
+<p><em>Two bounds from the member’s own concavity.</em> For <span class="math notranslate nohighlight">\(w \ge 0\)</span>, <span class="math notranslate nohighlight">\(\log g \le -s +
+w / \lambda \le -\frac{14}{15} w\)</span> and <span class="math notranslate nohighlight">\(1 - F \le e^{-s} \le e^{-w}\)</span> (Bernoulli’s
+inequality). For <span class="math notranslate nohighlight">\(w \le 0\)</span>, <span class="math notranslate nohighlight">\(\log g \le 0\)</span>; and at <span class="math notranslate nohighlight">\(w = -2\)</span>, <span class="math notranslate nohighlight">\(s
+\le s_1(-2) &lt; -1.86\)</span>, so the slope of <span class="math notranslate nohighlight">\(\log g\)</span> is at least <span class="math notranslate nohighlight">\(((1 - e^{-L})
+e^{1.86} - 1) e^{-2 / 15} &gt; 1\)</span>. As <span class="math notranslate nohighlight">\(\log g\)</span> is concave, it is at most <span class="math notranslate nohighlight">\(w + 2\)</span>
+for <span class="math notranslate nohighlight">\(w \le -2\)</span>, and so for <span class="math notranslate nohighlight">\(w \le 0\)</span>. And <span class="math notranslate nohighlight">\(\log F\)</span> is concave, at 0 it
+is <span class="math notranslate nohighlight">\(\mu \log (1 - 1 / \mu) \le -1\)</span> with the slope <span class="math notranslate nohighlight">\(1 / (1 - 1 / \mu) \ge 1\)</span>:
+<span class="math notranslate nohighlight">\(\log F \le w - 1\)</span> for <span class="math notranslate nohighlight">\(w \le 0\)</span>. (<span class="math notranslate nohighlight">\(\log g \le 0\)</span> everywhere:
+<span class="math notranslate nohighlight">\(\chi \le \chi(0) = (\mu - 1) \log (1 - 1 / \mu) \le -1 + 1/\mu\)</span> and
+<span class="math notranslate nohighlight">\(w / \lambda \le 0\)</span> for <span class="math notranslate nohighlight">\(w \le 0\)</span>; and for <span class="math notranslate nohighlight">\(w \ge 0\)</span> it is above.)</p>
+<p>So no row adds more than 0 beside <span class="math notranslate nohighlight">\(E \log \rho\)</span>, and a row whose range ends at
+<span class="math notranslate nohighlight">\(w &lt; 0\)</span>, or begins at <span class="math notranslate nohighlight">\(w &gt; 0\)</span>, adds at most
+<span class="math notranslate nohighlight">\(n_i \min(0, 2 - \frac{14}{15} |w|)\)</span>, which is at most <span class="math notranslate nohighlight">\(\nu\)</span> times the same.
+Take the row with the earliest end and the one with the latest beginning. In <span class="math notranslate nohighlight">\(w\)</span>
+the second is <span class="math notranslate nohighlight">\(\rho d\)</span> past the first, so the parts of the two that count add up
+to at least <span class="math notranslate nohighlight">\(\rho d\)</span>, and</p>
+<div class="math notranslate nohighlight" id="equation-ewspread">
+<span class="eqno">(3)<a class="headerlink" href="#equation-ewspread" title="Link to this equation"></a></span>\[\ell \le E \log \rho + 4 \nu - \tfrac{14}{15} \nu \rho d .\]</div>
+<p><em>Members with a costly row.</em> Say that a failure or a unit found failed is costly if its
+<span class="math notranslate nohighlight">\(w\)</span> is below <span class="math notranslate nohighlight">\(-L \log L\)</span>, and an interval if the integral of <span class="math notranslate nohighlight">\(\bar g\)</span>,
+cut off there, over it is below <span class="math notranslate nohighlight">\(e^{-K}\)</span>. At <span class="math notranslate nohighlight">\(w = -L \log L\)</span>, <span class="math notranslate nohighlight">\(s_1 =
+1 - L\)</span>. So below it <span class="math notranslate nohighlight">\(F \le e^{-2 K}\)</span>, and <span class="math notranslate nohighlight">\(\log g \le -(1 - e^{-L}) e^{L - 1}
++ L \le -K\)</span>; the chance of an interval is at most the integral of the cut-off
+<span class="math notranslate nohighlight">\(\bar g\)</span> plus <span class="math notranslate nohighlight">\(e^{-2 K}\)</span>. A costly row therefore adds at most <span class="math notranslate nohighlight">\(-n_i
+(K - 1)\)</span>, and <span class="math notranslate nohighlight">\(\ell \le E \log \rho - \nu (K - 1)\)</span>. For <span class="math notranslate nohighlight">\(\rho \le \rho_0\)</span> that
+is at most the second number. For <span class="math notranslate nohighlight">\(\rho \ge \rho_0\)</span>
+<a class="reference internal" href="#equation-ewspread">(3)</a> holds, which at <span class="math notranslate nohighlight">\(\rho_0\)</span> is that number, and falls from there on,
+as <span class="math notranslate nohighlight">\(E \le \frac{14}{15} \nu d \rho_0\)</span>.</p>
+<p><em>The others.</em> Their failures, units found failed and running units are below the
+functions of the theorem. For an interval with the integral <span class="math notranslate nohighlight">\(I \ge e^{-K}\)</span>,
+<span class="math notranslate nohighlight">\(\log (I + e^{-2 K}) \le \log I + e^{-K}\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The highest value is bounded by Lemma 2, whose three points have to lie where the
+functions are concave. As <span class="math notranslate nohighlight">\(L\)</span> grows it tends to the best Frechet law’s value.</p>
+<p><strong>Theorem 11.</strong> (The ceiling.) <em>If the bounds of Lemma 3 with Theorem 8 or Theorem 9 on</em>
+<span class="math notranslate nohighlight">\(0 &lt; \mu \le e^L\)</span>, <em>and that of Theorem 10 past it, are at most</em>
+<span class="math notranslate nohighlight">\(\ell(\text{fit}) + \epsilon\)</span>, <em>no parameter values are above the fit by more
+than</em> <span class="math notranslate nohighlight">\(\epsilon\)</span>; <em>and if the fit is above both limit laws, and</em> <span class="math notranslate nohighlight">\(V\)</span> <em>for
+one-sided rows, there is a best answer.</em></p>
+<p><em>Proof.</em> Every <span class="math notranslate nohighlight">\(\mu\)</span> is in one of the two regions. In the first Lemma 3 holds with
+<span class="math notranslate nohighlight">\(C = N (\mu \log \mu - \mu)\)</span> by Theorem 8, down to <span class="math notranslate nohighlight">\(\mu = 0\)</span>, and for
+<span class="math notranslate nohighlight">\(\mu \ge 1\)</span> with the other <span class="math notranslate nohighlight">\(C\)</span> by Theorem 9. The rest is Theorems 1 and 3.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It needs the fit to be above the Frechet law: close to it no <span class="math notranslate nohighlight">\(L\)</span> is large enough,
+and the answer is “not proven”.</p>
+<p><strong>Theorem 12.</strong> (There is none.) <em>Theorem 7 holds for the ExpoWeibull with</em> <span class="math notranslate nohighlight">\(\mu\)</span> <em>in
+the place of</em> <span class="math notranslate nohighlight">\(k\)</span>, <em>with</em> 0 <em>in the place of</em> <span class="math notranslate nohighlight">\(\gamma\)</span>,
+<span class="math notranslate nohighlight">\(2 / \sqrt e\)</span> <em>in that of</em> <span class="math notranslate nohighlight">\(1 / e\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(e^{-e^{u / k} / 2}\)</span> <em>in that of</em>
+<span class="math notranslate nohighlight">\(e^{-e^{u / k}}\)</span>: <em>so</em> <span class="math notranslate nohighlight">\(k_0 = \frac{n_T}{2 A} e^{1 - C / A}\)</span>, <em>with</em>
+<span class="math notranslate nohighlight">\(2 k t \le 1\)</span>.</p>
+<p><em>Proof.</em> With <span class="math notranslate nohighlight">\(u = \mu z\)</span> the density is <span class="math notranslate nohighlight">\((1 - e^{-v})^{\mu - 1} v e^{-v}\)</span>,
+<span class="math notranslate nohighlight">\(v = e^{u / \mu}\)</span>. For <span class="math notranslate nohighlight">\(\mu \le 1\)</span>, as <span class="math notranslate nohighlight">\(1 - e^{-v} \ge v e^{-v / 2}\)</span>
+(<span class="math notranslate nohighlight">\(2 \sinh (v / 2) \ge v\)</span>), it is at most <span class="math notranslate nohighlight">\(v^\mu e^{-(1 + \mu) v / 2} \le e^{u
+- e^{u / \mu} / 2}\)</span>. Its integral past 0 is at most <span class="math notranslate nohighlight">\(\mu \int_1^\infty v^{\mu - 1}
+e^{-v / 2} dv \le 2 \mu / \sqrt e\)</span>. The rest of the proof is the same, with the highest
+value of <span class="math notranslate nohighlight">\(\bar h u - e^{u / \mu} / 2\)</span>, <span class="math notranslate nohighlight">\(\mu \bar h (\log (2 \mu \bar h) -
+1)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+</section>
+<section id="the-generalizedf">
+<h2><a class="toc-backref" href="#id6" role="doc-backlink">The GeneralizedF</a><a class="headerlink" href="#the-generalizedf" title="Link to this heading"></a></h2>
+<p>On the log age a member is <span class="math notranslate nohighlight">\(z = \log (G_1 / G_2)\)</span>, placed and spread, with Gamma
+variables of the shapes <span class="math notranslate nohighlight">\(s_1\)</span> and <span class="math notranslate nohighlight">\(s_2\)</span>: a log density of <span class="math notranslate nohighlight">\(s_1 z - (s_1
++ s_2) \log (1 + e^z) - \log B(s_1, s_2)\)</span>, strictly concave.</p>
+<p><strong>Its limit laws</strong> are every GeneralizedGamma (<span class="math notranslate nohighlight">\(s_2 \to \infty\)</span> for <span class="math notranslate nohighlight">\(Q &gt; 0\)</span>,
+<span class="math notranslate nohighlight">\(s_1 \to \infty\)</span> for <span class="math notranslate nohighlight">\(Q &lt; 0\)</span>, both for the Normal) with that family’s own
+limit laws, and the laws with two exponential tails, <span class="math notranslate nohighlight">\(y = m - X_1 / r_1 + X_2 /
+r_2\)</span> with exponential variables <span class="math notranslate nohighlight">\(X_1\)</span> and <span class="math notranslate nohighlight">\(X_2\)</span> (both shapes to 0).
+<em>Proof.</em> If one shape has a positive limit and the other runs off, <span class="math notranslate nohighlight">\(\log G_2 -
+\log s_2 \to 0\)</span>, and the law tends to that of <span class="math notranslate nohighlight">\(\log G_1\)</span>. If one tends to 0 and the
+other does not, <span class="math notranslate nohighlight">\(s_1 \log G_1\)</span> tends to minus an exponential variable and the
+other part, times <span class="math notranslate nohighlight">\(s_1\)</span>, to 0. If both tend to 0, both parts do so. Fact 2 does
+the rest. Members come near each as before; at a corner of the two-tailed law, or at
+an end, the place is moved by the square root of the spread. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<section id="existence-the-generalizedf">
+<h3>1. Existence: the GeneralizedF<a class="headerlink" href="#existence-the-generalizedf" title="Link to this heading"></a></h3>
+<p>Theorems 1, 2 and 3 with these laws. In the code “there is one” is shown where the fit is
+above every GeneralizedGamma (Theorem 6, whose ceiling takes in that family’s limit
+laws) and above every law with two tails (Theorem 13). “There is none” is shown only by
+Theorems 2 and 3.</p>
+<p><strong>Theorem 13.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(p = s_1 / (s_1 + s_2)\)</span>, <span class="math notranslate nohighlight">\(s = s_1 + s_2\)</span>. <em>With</em>
+<span class="math notranslate nohighlight">\(p\)</span> <em>held, the log-likelihood in</em> <span class="math notranslate nohighlight">\(u = s z = \rho y - a\)</span> <em>is</em> <span class="math notranslate nohighlight">\(N C(s)\)</span>
+<em>plus a jointly concave function of</em> <span class="math notranslate nohighlight">\((s, \rho, a)\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(C = -\log B(s_1,
+s_2) - \log s\)</span> <em>convex. As</em> <span class="math notranslate nohighlight">\(s \to 0\)</span> <em>it tends to that of the laws with two tails,
+whose best</em> <span class="math notranslate nohighlight">\(T(p)\)</span> <em>at</em> <span class="math notranslate nohighlight">\(p\)</span> <em>has:</em> <span class="math notranslate nohighlight">\(T - N \log p\)</span> <em>never rises, and</em>
+<span class="math notranslate nohighlight">\(T - N \log (1 - p)\)</span> <em>never falls.</em></p>
+<p><em>Proof.</em> The log density of <span class="math notranslate nohighlight">\(u\)</span> is <span class="math notranslate nohighlight">\(C(s) + p u - s \log (1 + e^{u / s})\)</span>, a
+perspective again, so the first claim is as Theorem 4. <span class="math notranslate nohighlight">\(s^2 C'' = G(s) - G(s_1) -
+G(s_2)\)</span>, <span class="math notranslate nohighlight">\(G(x) = x^2 \psi'(x + 1)\)</span>. With <span class="math notranslate nohighlight">\(q = 1 / x\)</span></p>
+<div class="math notranslate nohighlight">
+\[\frac{G(x)}{x} = x \int_0^\infty \frac{\tau e^{-(x + 1) \tau}}{1 - e^{-\tau}} d\tau =
+\int_0^\infty y e^{-y} \, \frac{q}{e^{q y} - 1} \, dy ,\]</div>
+<p>and <span class="math notranslate nohighlight">\(q / (e^{q y} - 1)\)</span> falls with <span class="math notranslate nohighlight">\(q\)</span>. So <span class="math notranslate nohighlight">\(G(x) / x\)</span> rises, and
+<span class="math notranslate nohighlight">\(G(s) = (s_1 + s_2) G(s) / s \ge G(s_1) + G(s_2)\)</span>.</p>
+<p>On the scale on which its tails are <span class="math notranslate nohighlight">\(e^{p z}\)</span> and <span class="math notranslate nohighlight">\(e^{-(1 - p) z}\)</span>, the
+two-tailed law has the density <span class="math notranslate nohighlight">\(p (1 - p)\)</span> at its peak, <span class="math notranslate nohighlight">\(z = 0\)</span>. Its log is
+concave with a corner there. At the best place and spread 0 is among the slopes: every
+row has a mean slope, where a failure at the corner may take any value from
+<span class="math notranslate nohighlight">\(-(1 - p)\)</span> to <span class="math notranslate nohighlight">\(p\)</span>, such that they add up to 0 in both directions. For the
+spread that says <span class="math notranslate nohighlight">\(p A + (1 - p) A' = 1\)</span>, with <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(A'\)</span> the means,
+over the units and each one’s range, of <span class="math notranslate nohighlight">\(\max(-z, 0)\)</span> and <span class="math notranslate nohighlight">\(\max(z, 0)\)</span>; a
+row at the corner has <span class="math notranslate nohighlight">\(z = 0\)</span> and adds nothing. The slope of the log-likelihood in
+<span class="math notranslate nohighlight">\(p\)</span> at a held place and spread is <span class="math notranslate nohighlight">\(N (1 / p - 1 / (1 - p) - A + A')\)</span>. It is
+highest at <span class="math notranslate nohighlight">\(A = 0\)</span>, where it is <span class="math notranslate nohighlight">\(N / p\)</span>, and least at <span class="math notranslate nohighlight">\(A' = 0\)</span>, where it
+is <span class="math notranslate nohighlight">\(-N / (1 - p)\)</span>. The one-sided slopes of <span class="math notranslate nohighlight">\(T\)</span> are the highest and the least
+of these over the best places and spreads at <span class="math notranslate nohighlight">\(p\)</span>, all of which obey the identity.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So from two values of <span class="math notranslate nohighlight">\(s\)</span> Lemma 3 bounds <span class="math notranslate nohighlight">\(T(p)\)</span>. Between two <span class="math notranslate nohighlight">\(p\)</span> the
+lower of the two bounds of Theorem 13 is highest where they cross, and past the last on
+either side <span class="math notranslate nohighlight">\(T\)</span> is at most its bound there less <span class="math notranslate nohighlight">\(N\)</span> times the log of what is
+left.</p>
+</section>
+<section id="how-many-peaks-3-convergence-4-the-fit-in-hand-the-generalizedf">
+<h3>2. How many peaks, 3. Convergence, 4. The fit in hand: the GeneralizedF<a class="headerlink" href="#how-many-peaks-3-convergence-4-the-fit-in-hand-the-generalizedf" title="Link to this heading"></a></h3>
+<p><em>How many peaks:</em> not known. For ages even about a middle, on the log scale, a best answer
+with <span class="math notranslate nohighlight">\(s_1 \ne s_2\)</span> has a twin. <em>Convergence:</em> not proven; at fixed shapes it is
+true, by Lemma 1. <em>The fit in hand: not proven.</em> What is missing is a ceiling next to the
+GeneralizedGammas (one shape running off). Their tails are the lighter there, so no
+multiple of a GeneralizedGamma’s density is above the members near it, as in Theorem 10;
+and no change of coordinates holds the slopes of both tails still, as in Theorem 4.</p>
+</section>
+</section>
+<section id="the-beta4">
+<h2><a class="toc-backref" href="#id7" role="doc-backlink">The Beta4</a><a class="headerlink" href="#the-beta4" title="Link to this heading"></a></h2>
+<p>The density of the age is that of <span class="math notranslate nohighlight">\(a + (b - a) X\)</span>, <span class="math notranslate nohighlight">\(X\)</span> a Beta variable of
+shapes <span class="math notranslate nohighlight">\(\alpha\)</span> and <span class="math notranslate nohighlight">\(\beta\)</span>, with all four numbers free. Ranges are of the age
+itself here.</p>
+<section id="existence-the-beta4">
+<h3>1. Existence: the Beta4<a class="headerlink" href="#existence-the-beta4" title="Link to this heading"></a></h3>
+<p><strong>Theorem 14.</strong> <em>The likelihood has no upper limit if and only if some failure is at a known
+age and either no row’s range ends before the first such age</em> <span class="math notranslate nohighlight">\(x_1\)</span>, <em>or none
+begins after the last.</em></p>
+<p><em>Proof that it has none.</em> In the first case let <span class="math notranslate nohighlight">\(n_1\)</span> be the failures at
+<span class="math notranslate nohighlight">\(x_1\)</span> and <span class="math notranslate nohighlight">\(m\)</span> the other rows whose range ends there. Take <span class="math notranslate nohighlight">\(0 &lt;
+\alpha &lt; \min(1, n_1 / (n_1 + m))\)</span>, <span class="math notranslate nohighlight">\(\beta = 1\)</span>, <span class="math notranslate nohighlight">\(b\)</span> past every age and <span class="math notranslate nohighlight">\(a = x_1 -
+\delta\)</span>. As <span class="math notranslate nohighlight">\(\delta \to 0\)</span> each of the <span class="math notranslate nohighlight">\(n_1\)</span> adds <span class="math notranslate nohighlight">\((\alpha - 1) \log
+\delta\)</span> and a number that stays bounded, each of the <span class="math notranslate nohighlight">\(m\)</span> adds <span class="math notranslate nohighlight">\(\alpha \log
+\delta\)</span> and such a number, and every other row tends to a finite one, as its range holds
+ages between <span class="math notranslate nohighlight">\(x_1\)</span> and <span class="math notranslate nohighlight">\(b\)</span>. The sum is <span class="math notranslate nohighlight">\(((\alpha - 1) n_1 + \alpha m)
+\log \delta\)</span> and a bounded number, which grows without end. The second case is the
+mirror image.</p>
+<p><em>Proof that it has one otherwise.</em> If no failure is at a known age every row adds at most
+0. Else some row’s range ends at an age <span class="math notranslate nohighlight">\(e &lt; x_1\)</span>, and some row’s begins at an age
+<span class="math notranslate nohighlight">\(g\)</span> past the last failure. Their chances are above 0 only if <span class="math notranslate nohighlight">\(a &lt; e\)</span> and
+<span class="math notranslate nohighlight">\(b &gt; g\)</span>. So every failure is further than some <span class="math notranslate nohighlight">\(\eta &gt; 0\)</span>, read from the data,
+from both ends of the support. Consider the density at a failure <span class="math notranslate nohighlight">\(x\)</span>.</p>
+<ul class="simple">
+<li><p>Both shapes below 1: the density is convex, so its value at <span class="math notranslate nohighlight">\(x\)</span> is at most its
+mean over <span class="math notranslate nohighlight">\([x - \eta, x + \eta]\)</span>, at most <span class="math notranslate nohighlight">\(1 / (2 \eta)\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(\alpha \le 1 \le \beta\)</span>: it falls all the way, so it is at most its mean over
+<span class="math notranslate nohighlight">\([x - \eta, x]\)</span>, at most <span class="math notranslate nohighlight">\(1 / \eta\)</span>. <span class="math notranslate nohighlight">\(\beta \le 1 \le \alpha\)</span> is the
+mirror image.</p></li>
+<li><p>Both at least 1: it is log-concave. Let <span class="math notranslate nohighlight">\(M\)</span> be its highest value. By Fact 3 one of
+the two rows above adds at most its weight times <span class="math notranslate nohighlight">\(\log 2 - (g - e) M / 4\)</span> once
+<span class="math notranslate nohighlight">\(M &gt; 4 / (g - e)\)</span>, and the failures at most <span class="math notranslate nohighlight">\(E \log M\)</span>. The sum has an
+upper limit over <span class="math notranslate nohighlight">\(M\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p></li>
+</ul>
+<p>So with a failure at a known age there is <em>no best answer</em>, but for data that also have a
+unit known to have failed before the first such age and one known to have lasted past
+the last. For those, and with no failure at a known age, whether the upper limit is
+reached is <em>not proven</em>.</p>
+</section>
+<section id="how-many-peaks-3-convergence-4-the-fit-in-hand-the-beta4">
+<h3>2. How many peaks, 3. Convergence, 4. The fit in hand: the Beta4<a class="headerlink" href="#how-many-peaks-3-convergence-4-the-fit-in-hand-the-beta4" title="Link to this heading"></a></h3>
+<p><em>How many peaks:</em> not known. <em>Convergence:</em> false where the likelihood has no upper limit.
+<em>The fit in hand:</em> there, a fit whose ends are away from the data is at a peak of its own
+and is never the highest point, as there is none. At best it is the highest of a part of
+the family. SurPyval calls it a local maximum.</p>
+</section>
+</section>
+<section id="what-the-code-assumes">
+<h2><a class="toc-backref" href="#id8" role="doc-backlink">What the code assumes</a><a class="headerlink" href="#what-the-code-assumes" title="Link to this heading"></a></h2>
+<p>The theorems are of exact numbers. The code bounds the rounding of each value, slope and
+known function, and adds it to the side that makes a claim harder. Those bounds rest on
+<em>one thing that is measured and not proven</em>: the relative error of the log of a chance.
+It is taken as <span class="math notranslate nohighlight">\(4 \cdot 10^{-13}\)</span> for the GeneralizedGamma, <span class="math notranslate nohighlight">\(10^{-13}\)</span> for the
+ExpoWeibull, <span class="math notranslate nohighlight">\(10^{-12}\)</span> for the functions of Theorem 10 and <span class="math notranslate nohighlight">\(10^{-11}\)</span> for
+the GeneralizedF, each a few times the largest error found against arithmetic with many
+more digits. The chance of an interval is the difference of two such chances, with their
+errors, or, where the interval is narrow on the scale of the density, an integral by 24
+nodes, whose error is measured too. A fit said to be proven rests on these numbers.</p>
+</section>
+<section id="what-is-not-proven-here">
+<h2><a class="toc-backref" href="#id9" role="doc-backlink">What is not proven here</a><a class="headerlink" href="#what-is-not-proven-here" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Truncation, offsets, limited failure populations, zero inflation, a known hazard ratio
+and parameters held at a value.</p></li>
+<li><p>The most peaks that any of the four can have.</p></li>
+<li><p><em>GeneralizedGamma and ExpoWeibull:</em> whether there is a best answer where the best
+limit law stops between two ages or at the end of a range and no member is found above
+it; and near a tie with a limit law.</p></li>
+<li><p><em>ExpoWeibull:</em> the same where the Frechet law is the best limit; and Theorem 9 past
+<span class="math notranslate nohighlight">\(\log \mu = 160\)</span>.</p></li>
+<li><p><em>GeneralizedF:</em> that a fit is the highest, and “none” beyond Theorems 2 and 3.</p></li>
+<li><p><em>Beta4:</em> whether an upper limit is reached.</p></li>
+<li><p>The relative errors of the last section.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="growth_covariates.html" class="btn btn-neutral float-left" title="Growth Models With Covariates" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="limited_share.html" class="btn btn-neutral float-right" title="Proofs: A Limited Share That Can Fail" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

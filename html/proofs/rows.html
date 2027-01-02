@@ -1,0 +1,1188 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>What a Row of Data Means &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Regression With a Free Baseline" href="semiparametric.html" />
+    <link rel="prev" title="Proofs: Imperfect Repair" href="repair.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">What a Row of Data Means</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#what-a-row-is">What a row is</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#theorem-1-the-likelihood-has-the-right-terms">Theorem 1: the likelihood has the right terms</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#theorem-2-what-may-be-done-to-the-rows">Theorem 2: what may be done to the rows</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#theorem-3-the-numbers-at-risk">Theorem 3: the numbers at risk</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#theorem-4-rows-that-say-nothing">Theorem 4: rows that say nothing</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#theorem-5-the-result-of-the-other-rows-alone">Theorem 5: the result of the other rows alone</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#theorem-6-the-covariates-follow-their-rows">Theorem 6: the covariates follow their rows</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#models-that-read-their-rows-themselves">Models that read their rows themselves</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#where-a-row-that-says-nothing-is-used">Where a row that says nothing is used</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">What a Row of Data Means</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/rows.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="what-a-row-of-data-means">
+<h1>What a Row of Data Means<a class="headerlink" href="#what-a-row-of-data-means" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>Every proof about a fit begins with its rows: a unit failed at an age, or was
+still running at one, or had failed by one, or failed between two; and it may be in the
+data only because it failed inside a window. This page is about the step before that:
+from what is typed (<code class="docutils literal notranslate"><span class="pre">x</span></code> or <code class="docutils literal notranslate"><span class="pre">xl</span></code> and <code class="docutils literal notranslate"><span class="pre">xr</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">n</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> or <code class="docutils literal notranslate"><span class="pre">tl</span></code> and
+<code class="docutils literal notranslate"><span class="pre">tr</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code>) to those rows. It proves that <code class="docutils literal notranslate"><span class="pre">SurpyvalData</span></code> hands the
+likelihood exactly the chance of what is known, given the window, and says what may be
+done to the rows without changing it.</p>
+<p>It is about the data, not about any law of failure: a <em>law</em> here is any way for a life
+<span class="math notranslate nohighlight">\(X\)</span> to be spread over the ages, continuous or on whole numbers, with
+<span class="math notranslate nohighlight">\(S(x) = P(X &gt; x)\)</span>, <span class="math notranslate nohighlight">\(S(-\infty) = 1\)</span> and <span class="math notranslate nohighlight">\(S(\infty) = 0\)</span>. (Where only a
+share of the units can fail, the life of the others is <span class="math notranslate nohighlight">\(\infty\)</span>, which lies in
+<span class="math notranslate nohighlight">\((l, \infty]\)</span>; all below holds as it stands.) All of it is
+simple, and none of it is claimed to be new.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 80.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Theorem</p></th>
+<th class="head"><p>What it says</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>Each row that is taken adds the log of the chance of what is known given its
+window, times its count; a row that cannot have been seen is refused.</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>Order, equal rows put together or taken apart, a life cut into stays, joining,
+saving and another clock: what they do to the likelihood and to the other
+measures.</p></td>
+</tr>
+<tr class="row-even"><td><p>3</p></td>
+<td><p>What the table of the numbers at risk (<code class="docutils literal notranslate"><span class="pre">to_xrd</span></code>) keeps of the rows, and what it
+loses.</p></td>
+</tr>
+<tr class="row-odd"><td><p>4</p></td>
+<td><p>Which rows say nothing, for a family of laws.</p></td>
+</tr>
+<tr class="row-even"><td><p>5</p></td>
+<td><p>They change nothing if and only if each result is that of the other rows alone; for
+which measures the formula sees to that, and for which it does not.</p></td>
+</tr>
+<tr class="row-odd"><td><p>6</p></td>
+<td><p>The covariates follow their rows: Theorem 1 for a regression.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The end says what is not proven, which models do not take their rows from here, and where
+a row that says nothing is used all the same. The
+tests are in <code class="docutils literal notranslate"><span class="pre">surpyval/tests/test_rows_mean_what_the_proofs_say.py</span></code>.</p>
+<section id="what-a-row-is">
+<h2>What a row is<a class="headerlink" href="#what-a-row-is" title="Link to this heading"></a></h2>
+<p>A row has a window <span class="math notranslate nohighlight">\((l, r]\)</span>, with <span class="math notranslate nohighlight">\(-\infty \le l &lt; r \le \infty\)</span> (no window
+is <span class="math notranslate nohighlight">\(l = -\infty\)</span>, <span class="math notranslate nohighlight">\(r = \infty\)</span>), a count <span class="math notranslate nohighlight">\(n\)</span>, and one of four things
+that are known:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 26.0%" />
+<col style="width: 30.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Known</p></th>
+<th class="head"><p>Typed</p></th>
+<th class="head"><p>The set <span class="math notranslate nohighlight">\(K\)</span></p></th>
+<th class="head"><p>Legal where</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>failed at <span class="math notranslate nohighlight">\(x\)</span></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">c=0</span></code>; or <code class="docutils literal notranslate"><span class="pre">xl</span> <span class="pre">=</span> <span class="pre">xr</span> <span class="pre">=</span> <span class="pre">x</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\(\{x\}\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(l &lt; x \le r\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>running at <span class="math notranslate nohighlight">\(x\)</span></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">c=1</span></code>; or <code class="docutils literal notranslate"><span class="pre">[x,</span> <span class="pre">inf]</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\((x, r]\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(l \le x &lt; r\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>failed by <span class="math notranslate nohighlight">\(x\)</span></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">c=-1</span></code>; or <code class="docutils literal notranslate"><span class="pre">[-inf,</span> <span class="pre">x]</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\((l, x]\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(l &lt; x \le r\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>failed between <span class="math notranslate nohighlight">\(a\)</span> and <span class="math notranslate nohighlight">\(b\)</span></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[a,</span> <span class="pre">b]</span></code>, <code class="docutils literal notranslate"><span class="pre">c=2</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\((a, b]\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(l \le a &lt; b \le r\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p><span class="math notranslate nohighlight">\(K\)</span> is what is known together with the window: a unit that is in the data only
+because it failed by <span class="math notranslate nohighlight">\(r\)</span>, and was running at <span class="math notranslate nohighlight">\(x\)</span>, failed in <span class="math notranslate nohighlight">\((x, r]\)</span>,
+and not merely after <span class="math notranslate nohighlight">\(x\)</span>. So where <span class="math notranslate nohighlight">\(K\)</span> is not a single age a row adds</p>
+<div class="math notranslate nohighlight">
+\[n \left[ \log P(X \in K) - \log P(l &lt; X \le r) \right] ,\]</div>
+<p>and a unit failed at <span class="math notranslate nohighlight">\(x\)</span> has the density <span class="math notranslate nohighlight">\(f(x)\)</span> (the chance of <span class="math notranslate nohighlight">\(x\)</span>,
+for a law on whole numbers) in the place of <span class="math notranslate nohighlight">\(P(X \in K)\)</span>. An interval is open on
+the left and closed on the right throughout, which a law on whole numbers can tell.</p>
+<p>The rule in the last column says that <span class="math notranslate nohighlight">\(K\)</span> is what the ages typed say, and not
+empty. It leaves out one kind of row that could have been seen: a range that starts
+before its window or ends after it. SurPyval refuses such a row on purpose, and says
+why in the message: the entry age that was typed is then most often not the one the unit
+had to outlive to be seen.</p>
+</section>
+<section id="theorem-1-the-likelihood-has-the-right-terms">
+<h2>Theorem 1: the likelihood has the right terms<a class="headerlink" href="#theorem-1-the-likelihood-has-the-right-terms" title="Link to this heading"></a></h2>
+<p><strong>Lemma 1.</strong> <em>What</em> <code class="docutils literal notranslate"><span class="pre">SurpyvalData</span></code> <em>does with a row depends on its flag and on the
+order of its four ages, with ties, and on which of them are infinite; on nothing else of
+the ages. Each age in a term is one of the ages typed.</em></p>
+<p><em>Proof.</em> These are all the steps between the arrays typed and the terms, in
+<code class="docutils literal notranslate"><span class="pre">surpyval/utils/data_formats.py</span></code> and <code class="docutils literal notranslate"><span class="pre">surpyval/utils/surpyval_data.py</span></code>, and what
+each does with an age:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">exact_or_range</span></code> and <code class="docutils literal notranslate"><span class="pre">_xcnt_x</span></code> copy the ages into one column or two, look for
+blanks, and compare the two ends of a range;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">_check_interval_flags</span></code> and <code class="docutils literal notranslate"><span class="pre">_xcnt_censoring</span></code> compare the two ends;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">format_truncation</span></code> copies the window, and <code class="docutils literal notranslate"><span class="pre">xcnt_handler</span></code> compares its two ends;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">_one_sided_rows</span></code> asks which ends are infinite, and copies the other end;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">_check_truncation_bounds</span></code> compares the ages with the window’s, and asks which of
+the window’s are infinite;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">_split_to_observation_types</span></code> asks which of the window’s ages are infinite, and
+copies ages into the terms.</p></li>
+</ul>
+<p>None does arithmetic on an age. (The sorting takes the middle of a range, and the lesser
+end of a window, to say in which order the rows are kept; the terms are a sum, in which
+the order has no say.) So let <span class="math notranslate nohighlight">\(g\)</span> be an increasing function that leaves
+<span class="math notranslate nohighlight">\(-\infty\)</span> and <span class="math notranslate nohighlight">\(\infty\)</span> where they are. Every comparison has the same answer
+for the ages <span class="math notranslate nohighlight">\(g(a), g(b), g(l), g(r)\)</span> as for <span class="math notranslate nohighlight">\(a, b, l, r\)</span>, so the same
+branches are taken, and the terms are the same with <span class="math notranslate nohighlight">\(g\)</span> of each age. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 2.</strong> <em>The terms of many rows are the terms of each, added up; where there are
+weights, each times its weight and the one scale</em> <span class="math notranslate nohighlight">\(k = \sum n / \sum n w\)</span><em>. And many rows are
+refused if and only if one of them is. A row typed with both an age in</em> <code class="docutils literal notranslate"><span class="pre">x</span></code> <em>and a range
+in</em> <code class="docutils literal notranslate"><span class="pre">xl</span></code><em>,</em> <code class="docutils literal notranslate"><span class="pre">xr</span></code> <em>is left out first, with a warning, and is not one of the rows.</em></p>
+<p><em>Proof.</em> Each step above is a mask over the rows, and each check asks whether any row
+breaks it, but for three steps that see all rows at once. Where no row is a range, two
+columns with equal ends become one: the ages are the same. And rows equal in <code class="docutils literal notranslate"><span class="pre">x</span></code>,
+<code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> (and <code class="docutils literal notranslate"><span class="pre">w</span></code>) are put together, with their counts added, as are the windows
+equal in both ends: equal rows have equal terms, so their sum has the added counts.
+And the weights are multiplied by one number, <span class="math notranslate nohighlight">\(k\)</span>, worked out from all rows; the
+added counts leave it as it is.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 1.</strong> <em>Let the ages typed be numbers, or infinite where a range or a window is
+open, and let the counts be whole numbers above 0, and the weights above 0. If</em>
+<code class="docutils literal notranslate"><span class="pre">SurpyvalData</span></code> <em>takes the rows, the terms it gives the likelihood,</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{\text{x\_o}} n \log f(x) + \sum_{\text{x\_r}} n \log S(x)
++ \sum_{\text{x\_l}} n \log P(X \le x)
++ \sum_{\text{x\_il, x\_ir}} n \log P(a &lt; X \le b)
+- \sum_{\text{windows}} n \log P(l &lt; X \le r) ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(n k w\)</span> <em>in the place of</em> <span class="math notranslate nohighlight">\(n\)</span> <em>where there are weights, are, for every
+law that gives each window a chance above 0, the sum over the rows of the log of the chance of what is known,
+given the window. It refuses the rows if one is not legal, and then only, but for two
+kinds of row:</em></p>
+<ul class="simple">
+<li><p><em>a unit running at its own entry age (which says nothing, Theorem 4) is refused;</em></p></li>
+<li><p><em>the flag must go with the ages:</em> <code class="docutils literal notranslate"><span class="pre">c=2</span></code> <em>is for two ages, and a range of two finite
+ages has no other flag.</em></p></li>
+</ul>
+<p>(Blanks, other counts and other weights are refused too, and a row typed in two ways is
+left out, as in Lemma 2.)</p>
+<p><em>Proof.</em> By Lemma 2 it is enough to look at one row, alone and beside a range (which
+keeps the two columns). By Lemma 1 it is enough to look at one row for each order of its
+ages: four ages have at most four finite values, so with <span class="math notranslate nohighlight">\(-\infty, 1, 2, 3, 4,
+\infty\)</span> every order, every tie and every choice of infinite ages is there. That is
+<span class="math notranslate nohighlight">\(6^4\)</span> rows for each of the five flags (none, -1, 0, 1, 2), and six ways to type
+them (one column; two; <code class="docutils literal notranslate"><span class="pre">xl</span></code> and <code class="docutils literal notranslate"><span class="pre">xr</span></code>; the window as <code class="docutils literal notranslate"><span class="pre">t</span></code>; two columns beside a range;
+<code class="docutils literal notranslate"><span class="pre">x</span></code> with <code class="docutils literal notranslate"><span class="pre">xl</span></code> and <code class="docutils literal notranslate"><span class="pre">xr</span></code>). <code class="docutils literal notranslate"><span class="pre">test_every_order_of_a_rows_ages</span></code> goes through all of
+them, and compares the terms with the table above, which it takes from this page and not
+from the code. All are right: 322 legal rows in two columns, 110 in one. (The terms are
+compared as ages, not as numbers of some law, so the result is for every law.)
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>What the check cannot show is that the code is as Lemma 1 says it is, which was read.
+Two tests stand by it: the terms are the same for ages next to each other in the
+computer’s numbers, for the smallest and the largest it has, and for negative ones; and
+the 322 legal rows in one data set, each with a count of its own, give the 322 rows’
+terms, and are refused as soon as one impossible row is put among them.</p>
+<p>The last step is the likelihood’s: that <code class="docutils literal notranslate"><span class="pre">log_df</span></code>, <code class="docutils literal notranslate"><span class="pre">log_sf</span></code>, <code class="docutils literal notranslate"><span class="pre">log_ff</span></code> and the
+difference of two values are the chances named in the theorem.
+<code class="docutils literal notranslate"><span class="pre">test_the_likelihood_is_the_chance_given_the_window</span></code> compares all legal rows with the
+chances worked out by hand, for a Weibull and for a Poisson, to ten digits.</p>
+<p><strong>A single infinite age</strong> is no age, and the theorem does not speak of it.
+<code class="docutils literal notranslate"><span class="pre">SurpyvalData</span></code> takes one in a one-column <code class="docutils literal notranslate"><span class="pre">x</span></code>, with any flag, where the same row typed
+as <code class="docutils literal notranslate"><span class="pre">[inf,</span> <span class="pre">inf]</span></code> is refused. A unit running at <span class="math notranslate nohighlight">\(\infty\)</span> is one that never fails:
+Kaplan-Meier’s estimate reads it so on purpose, and counts it at risk at every age. A
+unit failed by <span class="math notranslate nohighlight">\(\infty\)</span>, or running at <span class="math notranslate nohighlight">\(-\infty\)</span>, says nothing. A Weibull
+takes the first and refuses the second, a Normal the other way round; where it is taken
+the estimate is right, with a needless warning. The others have the chance 0, and the
+fits refuse them.</p>
+</section>
+<section id="theorem-2-what-may-be-done-to-the-rows">
+<h2>Theorem 2: what may be done to the rows<a class="headerlink" href="#theorem-2-what-may-be-done-to-the-rows" title="Link to this heading"></a></h2>
+<p>Write <span class="math notranslate nohighlight">\(\ell\)</span> for the log-likelihood of the rows at any one law.</p>
+<p><strong>Theorem 2.</strong></p>
+<p><em>(a) The order of the rows does not change</em> <span class="math notranslate nohighlight">\(\ell\)</span><em>, nor does putting equal rows
+together or taking a row with a count</em> <span class="math notranslate nohighlight">\(n\)</span> <em>apart into</em> <span class="math notranslate nohighlight">\(n\)</span> <em>rows.</em></p>
+<p><em>(b) A life may be cut into stays: a unit seen from</em> <span class="math notranslate nohighlight">\(l\)</span> <em>on, with no upper end to
+its window, that failed at</em> <span class="math notranslate nohighlight">\(x\)</span> <em>or was running there, may be typed as one running
+at</em> <span class="math notranslate nohighlight">\(s\)</span><em>, entered at</em> <span class="math notranslate nohighlight">\(l\)</span><em>, and one failed at</em> <span class="math notranslate nohighlight">\(x\)</span> <em>or running
+there, entered at</em> <span class="math notranslate nohighlight">\(s\)</span><em>, for any</em> <span class="math notranslate nohighlight">\(l &lt; s &lt; x\)</span><em>.</em></p>
+<p><em>(c) Without weights the</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>of joined data is the sum of the two. With
+weights, let</em> <span class="math notranslate nohighlight">\(k = \sum n / \sum n w\)</span> <em>be the scale of each data set and of the
+two joined. Then</em> <span class="math notranslate nohighlight">\(\ell / k\)</span> <em>is what adds up.</em></p>
+<p><em>(d) Saved and loaded, the rows are the same to the last digit.</em></p>
+<p><em>(e) Let</em> <code class="docutils literal notranslate"><span class="pre">rescale_time(factor)</span></code> <em>divide every age by</em> <span class="math notranslate nohighlight">\(q &gt; 0\)</span><em>, and let the
+divided ages keep the order of the ages. If</em> <span class="math notranslate nohighlight">\(X\)</span> <em>has the law</em> <span class="math notranslate nohighlight">\(\theta\)</span><em>,
+let</em> <span class="math notranslate nohighlight">\(X / q\)</span> <em>have the law</em> <span class="math notranslate nohighlight">\(\theta_q\)</span><em>. Then</em></p>
+<div class="math notranslate nohighlight">
+\[\ell_{\text{new}}(\theta_q) = \ell(\theta) + m \log q ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(m\)</span> <em>the units failed at a known age where the law has a density, counted as
+the likelihood counts them. The best answer of the new data is that of the old, on the new clock,
+and so is each region of the likelihood ratio.</em></p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\ell\)</span> is a sum over units, by Theorem 1. The scale of the weights is
+made of sums over units too. (b) The two terms are
+<span class="math notranslate nohighlight">\(\log S(s) - \log S(l)\)</span> and what is known at <span class="math notranslate nohighlight">\(x\)</span> less <span class="math notranslate nohighlight">\(\log S(s)\)</span>.
+(c) The likelihood weighs a unit by <span class="math notranslate nohighlight">\(k w\)</span>; so <span class="math notranslate nohighlight">\(\ell / k\)</span> is
+<span class="math notranslate nohighlight">\(\sum n w \log(\cdot)\)</span>, a sum over rows without any scale. (d) A number is
+written with the digits that single it out among the computer’s numbers, the infinite
+ends by name, and the rows are read back without being changed. (e) The chance that
+<span class="math notranslate nohighlight">\(X / q\)</span> falls in <span class="math notranslate nohighlight">\((a / q, b / q]\)</span> is the chance that <span class="math notranslate nohighlight">\(X\)</span> falls in
+<span class="math notranslate nohighlight">\((a, b]\)</span>, so all terms but the densities are equal; the density of <span class="math notranslate nohighlight">\(X / q\)</span>
+at <span class="math notranslate nohighlight">\(x / q\)</span> is <span class="math notranslate nohighlight">\(q f(x)\)</span>. The rest is the same number for every law.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>In (a) and (c) the numbers are added in another order, which can change a last digit,
+and a search that begins from there can stop at another last digit.</p>
+<p>In (e) the family must hold <span class="math notranslate nohighlight">\(\theta_q\)</span> with <span class="math notranslate nohighlight">\(\theta\)</span>: one with a scale does,
+and one that lives on whole numbers, or on 0 to 1, does not. The order is kept but for
+ages next to each other: divided by a factor, two neighbours among the computer’s
+numbers can come out as one. A range between two such ages is then empty, and has the
+chance 0. The rows are not looked at again.</p>
+<section id="the-other-measures">
+<h3>The other measures<a class="headerlink" href="#the-other-measures" title="Link to this heading"></a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Measure</p></th>
+<th class="head"><p>Order, equal rows</p></th>
+<th class="head"><p>Stays</p></th>
+<th class="head"><p>Joining</p></th>
+<th class="head"><p>Another clock</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Likelihood</p></td>
+<td><p>same</p></td>
+<td><p>same</p></td>
+<td><p>adds up (c)</p></td>
+<td><p>plus <span class="math notranslate nohighlight">\(m \log q\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Numbers at risk; Kaplan-Meier, Nelson-Aalen</p></td>
+<td><p>same</p></td>
+<td><p>same</p></td>
+<td><p>the numbers at risk of the two add up, at all ages of both</p></td>
+<td><p>same, at the new ages</p></td>
+</tr>
+<tr class="row-even"><td><p>Spacings (<code class="docutils literal notranslate"><span class="pre">MPS</span></code>)</p></td>
+<td><p>same</p></td>
+<td><p>same where every late entry is at the end of a stay: the stays are joined first</p></td>
+<td><p>no rule</p></td>
+<td><p>same, but for ties</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plotted points (<code class="docutils literal notranslate"><span class="pre">MPP</span></code>, <code class="docutils literal notranslate"><span class="pre">MSE</span></code>)</p></td>
+<td><p>same</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MPP</span></code>: see below; <code class="docutils literal notranslate"><span class="pre">MSE</span></code>: same where every late entry is at the end of a stay, as the
+stays are joined first</p></td>
+<td><p>no rule</p></td>
+<td><p>same points on the new clock</p></td>
+</tr>
+<tr class="row-even"><td><p>Moments (<code class="docutils literal notranslate"><span class="pre">MOM</span></code>)</p></td>
+<td><p>same</p></td>
+<td><p>refused: no windows</p></td>
+<td><p>the moments are means over both</p></td>
+<td><p>moments of the new clock</p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Why.</em> The numbers at risk are counts of units (Theorem 3), which gives the second line;
+a stay that ends at <span class="math notranslate nohighlight">\(s\)</span> and one that enters there are never both counted at an
+age. The table has the age of the cut more, and the numbers at the other ages are the
+same. The spacings, the plotted points and the moments are functions of the
+different ages and of how many units are at each, which is the first column. Plotted
+points that come from a Kaplan-Meier or a Nelson-Aalen estimate are the same when a life
+is cut into stays, but for the age of the cut; positions that take the number of units
+refuse a stay, as it has an entry age. Neither the spacings nor the
+plotted points are sums over units, so there is no rule for joined data. On another
+clock no chance changes, so the spacings do not, but units failed at the same age count
+by their density, which gives <span class="math notranslate nohighlight">\(\log q\)</span> for each of them, as in (e).</p>
+</section>
+</section>
+<section id="theorem-3-the-numbers-at-risk">
+<h2>Theorem 3: the numbers at risk<a class="headerlink" href="#theorem-3-the-numbers-at-risk" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">to_xrd</span></code> is for units failed at a known age or running at one, perhaps entered late,
+with no upper end to a window. (For other rows it gives the numbers of a Turnbull
+estimate, which are not counts, and this theorem is not about them.) Let
+<span class="math notranslate nohighlight">\(x_1 &lt; \dots &lt; x_m\)</span> be the different ages of the rows, and put</p>
+<div class="math notranslate nohighlight">
+\[d_j = \#\{ \text{failed at } x_j \}, \quad
+q_j = \#\{ \text{running at } x_j \}, \quad
+e_j = \#\{ x_j \le l &lt; x_{j+1} \} ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(x_{m+1} = \infty\)</span>: <span class="math notranslate nohighlight">\(e_j\)</span> counts the units that entered from
+<span class="math notranslate nohighlight">\(x_j\)</span> on and before the next age.</p>
+<p><strong>Theorem 3.</strong></p>
+<p><em>(a)</em> <code class="docutils literal notranslate"><span class="pre">to_xrd</span></code> <em>gives the ages, the</em> <span class="math notranslate nohighlight">\(d_j\)</span><em>, and</em>
+<span class="math notranslate nohighlight">\(r_j = \#\{ l &lt; x_j \le x \}\)</span><em>: a unit is at risk from after its entry up to and
+with its last age.</em></p>
+<p><em>(b)</em> <code class="docutils literal notranslate"><span class="pre">from_xrd</span></code> <em>refuses the table if and only if</em> <span class="math notranslate nohighlight">\(e_j &gt; q_j\)</span> <em>for some</em>
+<span class="math notranslate nohighlight">\(j\)</span><em>. Otherwise it gives</em> <span class="math notranslate nohighlight">\(d_j\)</span> <em>units failed at</em> <span class="math notranslate nohighlight">\(x_j\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(q_j - e_j\)</span> <em>running there, entered at no known age.</em></p>
+<p><em>(c) So it gives back the counts at each age, failed and running, if and only if every unit entered before
+the first age</em> <span class="math notranslate nohighlight">\(x_1\)</span><em>, and the rows themselves if and only if none entered late.</em></p>
+<p><em>(d) Where it does not refuse, the Kaplan-Meier and the Nelson-Aalen estimate, their
+variances, and every other function of the</em> <span class="math notranslate nohighlight">\((x_j, r_j, d_j)\)</span> <em>with</em>
+<span class="math notranslate nohighlight">\(d_j &gt; 0\)</span><em>, are the same for the rows it gives as for the rows it came from.</em></p>
+<p><em>Proof.</em> (a) The code takes the units entered before <span class="math notranslate nohighlight">\(x_j\)</span> and takes away those
+that left before it, <span class="math notranslate nohighlight">\(\sum_{i &lt; j} (d_i + q_i)\)</span>. A unit that left before
+<span class="math notranslate nohighlight">\(x_j\)</span> had entered before it too, as <span class="math notranslate nohighlight">\(l &lt; x\)</span>, so what is left is
+<span class="math notranslate nohighlight">\(\#\{l &lt; x_j \le x\}\)</span>. (b) From <span class="math notranslate nohighlight">\(x_j\)</span> to <span class="math notranslate nohighlight">\(x_{j+1}\)</span> the units failed
+and running at <span class="math notranslate nohighlight">\(x_j\)</span> leave, and <span class="math notranslate nohighlight">\(e_j\)</span> come:</p>
+<div class="math notranslate nohighlight">
+\[r_{j+1} = r_j - d_j - q_j + e_j , \qquad r_{m+1} = 0 .\]</div>
+<p><code class="docutils literal notranslate"><span class="pre">from_xrd</span></code> calls <span class="math notranslate nohighlight">\(r_j - d_j - r_{j+1} = q_j - e_j\)</span> the units running at
+<span class="math notranslate nohighlight">\(x_j\)</span>, and refuses if it is below 0. (c) The counts are the same if and only if
+all <span class="math notranslate nohighlight">\(e_j = 0\)</span>; what is lost even then is the entry age, if there was one. (d) The
+rows it gives have at <span class="math notranslate nohighlight">\(x_j\)</span> the number at risk</p>
+<div class="math notranslate nohighlight">
+\[\sum_{i \ge j} (d_i + q_i - e_i) = r_j - r_{m+1} = r_j\]</div>
+<p>by the same line; and an age goes only where <span class="math notranslate nohighlight">\(d_j = 0\)</span> and <span class="math notranslate nohighlight">\(q_j = e_j\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>What does not survive, and is not told.</strong> By (b) the loss is seen only where more
+units came than left running. Take two units running at 2 that entered at 1, and two
+failed at 6 that entered at 2: <code class="docutils literal notranslate"><span class="pre">SurpyvalData([2,</span> <span class="pre">6],</span> <span class="pre">c=[1,</span> <span class="pre">0],</span> <span class="pre">n=[2,</span> <span class="pre">2],</span> <span class="pre">tl=[1,</span> <span class="pre">2])</span></code>.
+The numbers at risk are 2 and 2. <code class="docutils literal notranslate"><span class="pre">from_xrd</span></code> reads them as two units, both failed at 6
+and seen from the start, and says nothing.</p>
+<p>For a parametric fit no reading of the table could do better. Let the two enter at 5 and
+not at 2: the table is the same. The rate of an <code class="docutils literal notranslate"><span class="pre">Exponential</span></code> is the failures over the
+ages lived in sight, <span class="math notranslate nohighlight">\(2 / (2 \cdot 1 + 2 \cdot 4) = 0.2\)</span> in the first case,
+<span class="math notranslate nohighlight">\(2 / (2 \cdot 1 + 2 \cdot 1) = 0.5\)</span> in the second, and <span class="math notranslate nohighlight">\(2 / 12\)</span> for the rows
+that <code class="docutils literal notranslate"><span class="pre">from_xrd</span></code> gives. The table says how many were at risk at its ages, and nothing
+of the time between them.</p>
+</section>
+<section id="theorem-4-rows-that-say-nothing">
+<h2>Theorem 4: rows that say nothing<a class="headerlink" href="#theorem-4-rows-that-say-nothing" title="Link to this heading"></a></h2>
+<p><strong>Definition.</strong> <em>A row says nothing, for a family of laws, if for every law of the family
+the chance of what is known is the chance of its window.</em> Then it adds 0 to the
+log-likelihood, whatever the parameters. A failure at a known age adds a density and not
+a chance, and always says something. (On whole numbers it is a chance: a failure at 3
+seen through the window <span class="math notranslate nohighlight">\((2, 3]\)</span> says nothing.)</p>
+<p><strong>Theorem 4.</strong> <em>Let the laws of a family live above an age</em> <span class="math notranslate nohighlight">\(x_0\)</span> <em>(which may be</em>
+<span class="math notranslate nohighlight">\(-\infty\)</span><em>), and let every law give a chance to every range above</em>
+<span class="math notranslate nohighlight">\(x_0\)</span><em>. A legal row whose window reaches above</em> <span class="math notranslate nohighlight">\(x_0\)</span><em>, not a failure at a
+known age, says nothing if and only if</em> <span class="math notranslate nohighlight">\(K\)</span> <em>and the window are the same above</em>
+<span class="math notranslate nohighlight">\(x_0\)</span><em>.</em></p>
+<p>(A window that ends at <span class="math notranslate nohighlight">\(x_0\)</span> or before has no chance at all under any law of the
+family: such a row cannot be in the data of one, and its term is no number.)</p>
+<p><em>Proof.</em> The window without <span class="math notranslate nohighlight">\(K\)</span> is what the two chances differ by. If it lies below
+<span class="math notranslate nohighlight">\(x_0\)</span> it has none. If some of it lies above, it holds a range there, as <span class="math notranslate nohighlight">\(K\)</span>
+and the window are ranges, and that range has a chance. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>These are, in words:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 46.0%" />
+<col style="width: 27.0%" />
+<col style="width: 27.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Row</p></th>
+<th class="head"><p>Says nothing of</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">SurpyvalData</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Running at <span class="math notranslate nohighlight">\(x_0\)</span> or before, seen from there or before; so running at 0</p></td>
+<td><p>a family of lifetimes; not of a Normal</p></td>
+<td><p>takes it</p></td>
+</tr>
+<tr class="row-odd"><td><p>Running at its own entry age <code class="docutils literal notranslate"><span class="pre">tl</span></code></p></td>
+<td><p>any family</p></td>
+<td><p>refuses it</p></td>
+</tr>
+<tr class="row-even"><td><p>A range as wide as its window</p></td>
+<td><p>any family</p></td>
+<td><p>takes it</p></td>
+</tr>
+<tr class="row-odd"><td><p>Found failed by the end of its window <code class="docutils literal notranslate"><span class="pre">tr</span></code></p></td>
+<td><p>any family</p></td>
+<td><p>takes it</p></td>
+</tr>
+<tr class="row-even"><td><p>A range from <span class="math notranslate nohighlight">\(-\infty\)</span> to <span class="math notranslate nohighlight">\(\infty\)</span></p></td>
+<td><p>any family</p></td>
+<td><p>refuses it</p></td>
+</tr>
+</tbody>
+</table>
+<p>The family decides, and not the number 0. With zero inflation a unit running at 0 was not
+among those that failed at 0, and says so. With an offset that can be below 0, some laws
+of the family give a chance to the ages before 0. With only a share of the units that can
+fail nothing changes: the unit outlived 0 with the chance 1. An estimate without a law
+has no family to go by. For Kaplan-Meier’s and the others that count units at risk, a
+unit running at 0 says nothing where no unit failed at 0 or before. (At the age of such a
+failure it would be among the units at risk.) Turnbull’s puts a chance on the ages up to 0 where some row lets it (a unit
+found failed by 5, with no <code class="docutils literal notranslate"><span class="pre">tl</span></code>, may have failed before 0), and there a unit running
+at 0 says something. It says nothing where every row lies above 0.</p>
+<p>With windows, a curve without a law can give a window no chance at all, which no law of
+the theorem does. Of such a curve a row that fills its window does say something: that
+the window has a chance. It says nothing only beside the curves that give the window a
+chance above 0. <code class="docutils literal notranslate"><span class="pre">Turnbull</span></code> gives the curve of the other rows all the same. Whether there
+is a best curve, and whether it is the only one, it says of all rows; and where its curve
+gives the window no chance, a warning names the units and their range.</p>
+</section>
+<section id="theorem-5-the-result-of-the-other-rows-alone">
+<h2>Theorem 5: the result of the other rows alone<a class="headerlink" href="#theorem-5-the-result-of-the-other-rows-alone" title="Link to this heading"></a></h2>
+<p>A row that says nothing stays in the data, as it was given. What it may do to a result is
+another question. Let <span class="math notranslate nohighlight">\(D\)</span> be the data and <span class="math notranslate nohighlight">\(D_0\)</span> the rows of it that say
+something, and <span class="math notranslate nohighlight">\(T\)</span> anything worked out from data: an estimate, a bound, a test, a
+score.</p>
+<p><strong>Theorem 5.</strong> <em>Adding rows that say nothing, or taking them away, never changes</em>
+<span class="math notranslate nohighlight">\(T\)</span> <em>if and only if</em> <span class="math notranslate nohighlight">\(T(D) = T(D_0)\)</span> <em>for all data with some row in</em>
+<span class="math notranslate nohighlight">\(D_0\)</span><em>.</em></p>
+<p><em>Proof.</em> If nothing changes, take away the rows of <span class="math notranslate nohighlight">\(D\)</span> that say nothing, one after
+the other: <span class="math notranslate nohighlight">\(T(D) = T(D_0)\)</span>. If <span class="math notranslate nohighlight">\(T(D) = T(D_0)\)</span> for all data, two data sets
+that differ in such rows only have the same <span class="math notranslate nohighlight">\(D_0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So what a result has to be is settled: that of the rows that say something. A computation
+can leave the others out, which always gives it. Or it can use them, where its formula
+gives the same with them as without. For each measure:</p>
+<p><strong>(a) The likelihood.</strong> The terms are 0, so with and without them it is the same function
+of the parameters, and so are its best answer, its regions and its curvature. In the
+computer the derivative of a term that is 0 need not be, at the start of a support;
+<code class="docutils literal notranslate"><span class="pre">surpyval/utils/silent_rows.py</span></code> proves the likelihood without a unit running there the
+same, and leaves the row out. With weights the scale <span class="math notranslate nohighlight">\(k\)</span> of Theorem 2 has the row in
+it: the log-likelihood is another multiple of itself, with the same best answer.</p>
+<p><strong>(b) The numbers at risk.</strong> Let every failure be above 0. A unit running at 0 is at risk
+at no age above 0. So at each age of a failure <span class="math notranslate nohighlight">\(r_j\)</span> and <span class="math notranslate nohighlight">\(d_j\)</span> are the same, and with them Kaplan-Meier’s,
+Nelson-Aalen’s, Fleming-Harrington’s and Aalen-Johansen’s estimates, their variances,
+the log-rank statistics, and the partial likelihood of a Cox model. The table has an age
+more, 0, where nothing happened.</p>
+<p><strong>(c) Turnbull’s estimate.</strong> Let every row lie above 0, but for those running at 0, and let
+the estimate give every window a chance above 0. The
+estimate gives each row’s units to the ages in the row, in proportion
+to the estimate <span class="math notranslate nohighlight">\(p\)</span> itself, and takes the new <span class="math notranslate nohighlight">\(p\)</span> in proportion to the
+counts. A row that says nothing is given to all ages in proportion to <span class="math notranslate nohighlight">\(p\)</span> (with a
+window, together with the units that the window kept out). Let <span class="math notranslate nohighlight">\(D_j(p)\)</span> be the
+counts of the other rows, and <span class="math notranslate nohighlight">\(\lambda\)</span> what the silent ones add. At rest
+<span class="math notranslate nohighlight">\(p_j\)</span> is in proportion to <span class="math notranslate nohighlight">\(D_j(p) + \lambda p_j\)</span>, which it is if and only if
+it is in proportion to <span class="math notranslate nohighlight">\(D_j(p)\)</span>. So the masses at rest on the same pieces are the
+same. (A silent row with a window can bring new ages, the ends of the window. A new age
+inside a piece cuts it in two, and the mass of the piece is then split evenly, as nothing
+tells the parts apart. The curve is the same at the old ages, and can be another one at
+the new age and up to the end of the piece.) Let there
+<span class="math notranslate nohighlight">\(D_j = \nu p_j\)</span>. The numbers reported are</p>
+<div class="math notranslate nohighlight">
+\[d_j = (\nu + \lambda) \, p_j , \qquad r_j = (\nu + \lambda) \sum_{i \ge j} p_i .\]</div>
+<p><em>Kaplan-Meier’s</em> <span class="math notranslate nohighlight">\(1 - d_j / r_j\)</span> <em>and Nelson-Aalen’s</em> <span class="math notranslate nohighlight">\(d_j / r_j\)</span> <em>don’t see</em>
+<span class="math notranslate nohighlight">\(\lambda\)</span><em>; Fleming-Harrington’s does.</em> It takes the units that failed at one age
+as failing one after the other,</p>
+<div class="math notranslate nohighlight">
+\[h_j = \frac{1}{r_j} + \frac{1}{r_j - 1} + \dots \quad (d_j \text{ terms, the last in part}) ,\]</div>
+<p>which depends on the size of <span class="math notranslate nohighlight">\(d_j\)</span> and <span class="math notranslate nohighlight">\(r_j\)</span> and not on their share alone. As
+<span class="math notranslate nohighlight">\(\lambda\)</span> grows the sum becomes the area under <span class="math notranslate nohighlight">\(1 / u\)</span> from
+<span class="math notranslate nohighlight">\(r_j - d_j\)</span> to <span class="math notranslate nohighlight">\(r_j\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[h_j \to - \log \left( 1 - \frac{d_j}{r_j} \right) , \qquad
+e^{-h_j} \to 1 - \frac{d_j}{r_j} :\]</div>
+<p>with many silent rows Fleming-Harrington’s estimate becomes Kaplan-Meier’s. For failures
+at 3, 5, 8 and 9 and one between 4 and 7, <span class="math notranslate nohighlight">\(S(8)\)</span> is 0.277; with 300 units running at
+0 it is 0.201; Kaplan-Meier’s is 0.2. Fleming-Harrington is the default there.</p>
+<p><em>The bounds see</em> <span class="math notranslate nohighlight">\(\lambda\)</span> <em>for every one of the three.</em> The variance adds up
+<span class="math notranslate nohighlight">\(d_j / (r_j (r_j - d_j))\)</span> or <span class="math notranslate nohighlight">\(d_j / r_j^2\)</span>, each in proportion to
+<span class="math notranslate nohighlight">\(1 / (\nu + \lambda)\)</span>, or for Fleming-Harrington’s the squares of the terms of
+<span class="math notranslate nohighlight">\(h_j\)</span>, which come to that proportion as the counts grow: the silent units are
+counted as if they had
+told of the failures. In the example Kaplan-Meier’s <span class="math notranslate nohighlight">\(S(5.5)\)</span> is 0.4 throughout,
+with 95% bounds of 0.052 and 0.753; with 40 units running at 0 they are 0.258 and 0.538,
+and with 3,000 of them 0.382 and 0.417.</p>
+<p>This is the step of the likelihood, which the fit takes by its default algorithm, and for
+data with windows by both. With <code class="docutils literal notranslate"><span class="pre">turnbull_algorithm=&quot;EM&quot;</span></code> and no windows it repeats
+the step with the estimate asked for. For Nelson-Aalen’s and Fleming-Harrington’s that
+is no step of the likelihood, the masses at rest are not in proportion to the counts,
+and both move.</p>
+<p><strong>(d) Plotting positions.</strong> Those from (b) are the same. The others are
+<span class="math notranslate nohighlight">\((i - A) / (N + B)\)</span>, where <span class="math notranslate nohighlight">\(N\)</span> is the number of units and <span class="math notranslate nohighlight">\(i\)</span> a rank
+that is adjusted for the units running: after a failure with <span class="math notranslate nohighlight">\(r\)</span> units left at
+risk, itself included, the rank <span class="math notranslate nohighlight">\(i'\)</span> becomes <span class="math notranslate nohighlight">\(i' + (N + 1 - i') / (1 + r)\)</span>.
+So <span class="math notranslate nohighlight">\(N + 1 - i\)</span> is multiplied by <span class="math notranslate nohighlight">\(r / (1 + r)\)</span> at each failure, and</p>
+<div class="math notranslate nohighlight">
+\[i = (N + 1) \, G , \qquad G = 1 - \prod \frac{r}{1 + r} ,\]</div>
+<p>where <span class="math notranslate nohighlight">\(G\)</span> has the failures and the units at risk there in it, and no silent row.
+The position <span class="math notranslate nohighlight">\(((N + 1) G - A) / (N + B)\)</span> is free of <span class="math notranslate nohighlight">\(N\)</span> for every <span class="math notranslate nohighlight">\(G\)</span>
+if and only if <span class="math notranslate nohighlight">\(A = 0\)</span> and <span class="math notranslate nohighlight">\(B = 1\)</span>. So the positions <code class="docutils literal notranslate"><span class="pre">Mean</span></code>, <code class="docutils literal notranslate"><span class="pre">Weibull</span></code>
+and <code class="docutils literal notranslate"><span class="pre">ECDF_Adj</span></code> don’t see the silent rows, and every other one does (<code class="docutils literal notranslate"><span class="pre">Blom</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Median</span></code>, <code class="docutils literal notranslate"><span class="pre">Benard</span></code>, <code class="docutils literal notranslate"><span class="pre">Hazen</span></code>, <code class="docutils literal notranslate"><span class="pre">Filliben</span></code>, <code class="docutils literal notranslate"><span class="pre">Exact</span></code> and the rest).</p>
+<p><strong>(e) Spacings.</strong> A unit running at 0 adds <span class="math notranslate nohighlight">\(\log S(0) = 0\)</span> to the sum of the log
+spacings. The mean is over all units, so it is another multiple of the same function.</p>
+<p><strong>(f) Moments</strong> are of the ages of the failures and take no other rows. A silent row makes
+the fit refuse.</p>
+<p><strong>(g) The size of the sample</strong> in AIC<sub>c</sub> and BIC is the number of failures, exact
+or in a range; where there is none, the number of units. A range as wide as its window,
+and a unit found failed by its <code class="docutils literal notranslate"><span class="pre">tr</span></code>, are counted as failures, though nothing is known
+of when or whether they would have failed but what the window says of every unit. With no
+failure at all a unit running at 0 is counted.</p>
+<p><strong>(h) Drawing again</strong> (a bootstrap, a jackknife, a permutation, a forest’s trees). A
+silent row that is drawn takes the place of one that says something, so that these are
+fewer than there were, and a random number of them. The spread between the draws is then
+another one. Only a draw from <span class="math notranslate nohighlight">\(D_0\)</span> has the same.</p>
+<p><strong>(i) What is worked out from all covariates</strong> (their mean and spread, the most that a
+penalty weighs against, the cut points of a split) sees the covariates of a silent row.
+A mean over <span class="math notranslate nohighlight">\(D_0\)</span> does not.</p>
+<p>The list of the places is at the end of the page.</p>
+<p><strong>Rows that only look silent.</strong> What a row says depends on what its ages are. In
+<code class="docutils literal notranslate"><span class="pre">life_table</span></code> an age is the start of an interval, and a row there means “during that
+interval”: a unit withdrawn at 0 was seen for a part of the first interval, and is
+counted as at risk for half of it. With <code class="docutils literal notranslate"><span class="pre">x=[0,</span> <span class="pre">0,</span> <span class="pre">2,</span> <span class="pre">2]</span></code>, <code class="docutils literal notranslate"><span class="pre">c=[0,</span> <span class="pre">1,</span> <span class="pre">0,</span> <span class="pre">1]</span></code>,
+<code class="docutils literal notranslate"><span class="pre">n=[77,</span> <span class="pre">2,</span> <span class="pre">71,</span> <span class="pre">3]</span></code> and <code class="docutils literal notranslate"><span class="pre">intervals=[0,</span> <span class="pre">2,</span> <span class="pre">3]</span></code> the 2 units withdrawn at 0 make the
+number at risk 152, and not 151 or 153. That row says something, and must stay in the
+computation. In a regression on counts (<code class="docutils literal notranslate"><span class="pre">DiscreteTimeRegression</span></code>) an age is a count that
+the unit survived: running at 0 is before the first count, and says nothing. No other
+function in the list below takes an age as the start of an interval.</p>
+</section>
+<section id="theorem-6-the-covariates-follow-their-rows">
+<h2>Theorem 6: the covariates follow their rows<a class="headerlink" href="#theorem-6-the-covariates-follow-their-rows" title="Link to this heading"></a></h2>
+<p><strong>Theorem 6.</strong> <em>Theorem 1 holds for a regression, with the law of each row that of its
+own covariates.</em></p>
+<p><em>Proof.</em> With covariates the rows are neither sorted nor put together
+(<code class="docutils literal notranslate"><span class="pre">group_and_sort</span></code> is off). <code class="docutils literal notranslate"><span class="pre">add_covariates</span></code> cuts <code class="docutils literal notranslate"><span class="pre">Z</span></code> with the five masks that
+<code class="docutils literal notranslate"><span class="pre">_split_to_observation_types</span></code> cut the rows with (<code class="docutils literal notranslate"><span class="pre">mask_o</span></code>, <code class="docutils literal notranslate"><span class="pre">mask_r</span></code>, <code class="docutils literal notranslate"><span class="pre">mask_l</span></code>,
+<code class="docutils literal notranslate"><span class="pre">mask_i</span></code> and <code class="docutils literal notranslate"><span class="pre">truncated_mask</span></code>), kept from there, so the <span class="math notranslate nohighlight">\(k\)</span>-th covariates of a
+part are those of its <span class="math notranslate nohighlight">\(k\)</span>-th row. The windows are not put together in a
+regression: <code class="docutils literal notranslate"><span class="pre">regression_neg_ll</span></code> takes <code class="docutils literal notranslate"><span class="pre">x_tl</span></code>, <code class="docutils literal notranslate"><span class="pre">x_tr</span></code>, <code class="docutils literal notranslate"><span class="pre">n_t</span></code> and <code class="docutils literal notranslate"><span class="pre">Z_t</span></code>, one for
+each row with a window. The rest is Theorem 1, for each row on its own. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><code class="docutils literal notranslate"><span class="pre">test_the_covariates_follow_their_rows</span></code> numbers the 322 rows by their covariate and
+finds each number at its own ages, and <code class="docutils literal notranslate"><span class="pre">test_a_regressions_likelihood_is_each_rows_own</span></code>
+compares a <code class="docutils literal notranslate"><span class="pre">WeibullPH</span></code> with the 322 likelihoods of one row each.</p>
+</section>
+<section id="what-is-not-proven-here">
+<h2>What is not proven here<a class="headerlink" href="#what-is-not-proven-here" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>That the ages typed are the ones meant: a number is taken as the computer’s number
+nearest to it, and two ages closer than that are one.</p></li>
+<li><p>What other doors do before they come to <code class="docutils literal notranslate"><span class="pre">SurpyvalData</span></code> (<code class="docutils literal notranslate"><span class="pre">from_dataframe</span></code>,
+<code class="docutils literal notranslate"><span class="pre">from_items</span></code>, <code class="docutils literal notranslate"><span class="pre">from_histories</span></code>, <code class="docutils literal notranslate"><span class="pre">from_observations</span></code> and the wide layouts).</p></li>
+<li><p>What a fit does with its data before the likelihood: starts, refusals, and the fits
+that do not search the likelihood of the split. The next section names them.</p></li>
+<li><p>That the rows of several units are independent, and that a window is why a unit is in
+the data. The likelihood takes both for granted.</p></li>
+</ul>
+</section>
+<section id="models-that-read-their-rows-themselves">
+<span id="rows-of-their-own"></span><h2>Models that read their rows themselves<a class="headerlink" href="#models-that-read-their-rows-themselves" title="Link to this heading"></a></h2>
+<p>The theorems hold for what is fitted by the split: the parametric fits by <code class="docutils literal notranslate"><span class="pre">MLE</span></code>, with
+their mixtures, limited shares, zero inflation and offsets; the parametric regressions;
+and the Bayesian fits and PyMC models that use its terms. These
+read <code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">x</span></code> and the window themselves, and Theorem 1 says nothing of them. The list
+was made by reading, and is not complete: some 360 functions of the package compare a
+censoring code, and those named are the ones seen to make the terms, the numbers at risk,
+a count or a verdict.</p>
+<p><em>Univariate parametric, beside the split</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/optimised_fit.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">neg_mean_D</span></code> (<code class="docutils literal notranslate"><span class="pre">MPS</span></code> with one window, or none, and no intervals)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/fitters/spacings_in_a_window.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">measured</span></code> (<code class="docutils literal notranslate"><span class="pre">MPS</span></code>: the rows made up from the data)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/_fit_inputs.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_rows_as_read</span></code>, <code class="docutils literal notranslate"><span class="pre">_row_sets</span></code>, <code class="docutils literal notranslate"><span class="pre">_point_mass_region</span></code>, <code class="docutils literal notranslate"><span class="pre">_check_inside_support</span></code>, <code class="docutils literal notranslate"><span class="pre">_initial_guess</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/_maximum_exists.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">failure_ranges</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/information_criteria.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ic_sample_size</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/_start_stop.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">joined_rows</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/_bootstrap.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_log_likelihood</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/_lr_constant_chance.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_pooled</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/parametric.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_offset_upper</span></code>, <code class="docutils literal notranslate"><span class="pre">_zeros_apart</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>univariate/parametric/_exact.py, _pivotal.py, weibayes.py</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_chi2_design</span></code>, <code class="docutils literal notranslate"><span class="pre">_lawless_rows</span></code>, <code class="docutils literal notranslate"><span class="pre">_units</span></code>, <code class="docutils literal notranslate"><span class="pre">weibayes</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/fitters/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_truncated_maximum.rows_of</span></code>, <code class="docutils literal notranslate"><span class="pre">mle._seed_data</span></code>, <code class="docutils literal notranslate"><span class="pre">one_peak._rows</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/parametric/distributions/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_closed_form_mle</span></code> of <code class="docutils literal notranslate"><span class="pre">exponential</span></code>, <code class="docutils literal notranslate"><span class="pre">inverse_gaussian</span></code> and <code class="docutils literal notranslate"><span class="pre">uniform</span></code>; <code class="docutils literal notranslate"><span class="pre">uniform._lr_triangle</span></code>; <code class="docutils literal notranslate"><span class="pre">exact_event_time.fit</span></code>; <code class="docutils literal notranslate"><span class="pre">_exponential_region.OffsetRegion</span></code>; <code class="docutils literal notranslate"><span class="pre">_limits.mapped</span></code>; <code class="docutils literal notranslate"><span class="pre">gompertz._has_limit_at_0</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Without a law, univariate</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/nonparametric/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">nonparametric_fitter.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">turnbull.turnbull</span></code>, <code class="docutils literal notranslate"><span class="pre">at_risk._data_bounds</span></code>, <code class="docutils literal notranslate"><span class="pre">_weighted.WeightedLadder</span></code>, <code class="docutils literal notranslate"><span class="pre">life_table._counts</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>univariate/nonparametric/ (tests)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">logrank._risk_table</span></code>, <code class="docutils literal notranslate"><span class="pre">logrank._weighted_u_v</span></code>, <code class="docutils literal notranslate"><span class="pre">logrank_permutation.logrank_scores</span></code>, <code class="docutils literal notranslate"><span class="pre">maxstat.maxstat_logrank</span></code>, <code class="docutils literal notranslate"><span class="pre">interval_logrank._pooled_scores</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/pseudo.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pseudo_regression</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Regressions</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/regression/proportional_hazards/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cox_likelihood.CoxRiskSets</span></code>, <code class="docutils literal notranslate"><span class="pre">_weighted_cox.WeightedCox</span></code>, <code class="docutils literal notranslate"><span class="pre">cox_firth._BreslowSums</span></code>, <code class="docutils literal notranslate"><span class="pre">case_cohort._Sample</span></code>, <code class="docutils literal notranslate"><span class="pre">cox_npmle.parse</span></code>, <code class="docutils literal notranslate"><span class="pre">../_baseline_exists.odds_exist</span></code>, <code class="docutils literal notranslate"><span class="pre">interval_cox._validate</span></code>, <code class="docutils literal notranslate"><span class="pre">time_interaction.fit_time_interaction</span></code>, <code class="docutils literal notranslate"><span class="pre">tvc.handle_tvc</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/regression/proportional_odds/proportional_odds.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_POLikelihood</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/regression/additive_hazards/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">aalen_additive._estimate</span></code>, <code class="docutils literal notranslate"><span class="pre">additive_hazards.estimating_equations</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/regression/cox_aalen/cox_aalen.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_pieces</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/regression/frailty/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">frailty_fitter.grouped_rows</span></code>, <code class="docutils literal notranslate"><span class="pre">FrailtyFitter._neg_ll_natural</span></code>, <code class="docutils literal notranslate"><span class="pre">_entry_interval.EntryIntervalRows</span></code>, <code class="docutils literal notranslate"><span class="pre">cox_frailty._CoxFrailtyEM</span></code>, <code class="docutils literal notranslate"><span class="pre">cox_mixed_effects._prepare</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/regression/distributional/zero_inflated.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_zero_inflated_rows</span></code>, <code class="docutils literal notranslate"><span class="pre">row_kinds</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/regression/accelerated_failure_time/aft_tvc_fit.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_grouped_episodes</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>univariate/regression/ (others)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">buckley_james.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">quantile_regression.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">rank_aft.fit</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/discrete_time_regression.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_person_period</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/landmark/_data.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Lives</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/joint/joint_ph.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_records</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/relative/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">excess_hazard._Problem</span></code>, <code class="docutils literal notranslate"><span class="pre">net_survival._estimate_data</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/equivalence.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_Data</span></code>, <code class="docutils literal notranslate"><span class="pre">_Data._index_terms</span></code>; in <code class="docutils literal notranslate"><span class="pre">_equivalence_proof.py</span></code>: <code class="docutils literal notranslate"><span class="pre">maximum_exists</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/_service_data.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ServiceData</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Several causes and states</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/competing_risks/parametric/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">parametric_competing_risks._fit_arrays</span></code>, <code class="docutils literal notranslate"><span class="pre">_interval_likelihood.prepare</span></code>, <code class="docutils literal notranslate"><span class="pre">bayes.fit</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/competing_risks/regression/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">parametric_competing_risks_regression._fit_arrays</span></code>, <code class="docutils literal notranslate"><span class="pre">_interval_likelihood.JointRegression</span></code>, <code class="docutils literal notranslate"><span class="pre">fine_gray._fit_cause</span></code>, <code class="docutils literal notranslate"><span class="pre">fine_gray._entry_risk_sets</span></code>, <code class="docutils literal notranslate"><span class="pre">bayes.fit</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">univariate/competing_risks/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">nonparametric/competing_risks.CompetingRisks.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">nonparametric/_ic_data.read_rows</span></code>, <code class="docutils literal notranslate"><span class="pre">aalen_johansen.weighted_aalen_johansen</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">multistate/_entry.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_checked</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Several lives</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">multivariate/parametric/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">data.MultivariateSurpyvalData.dimension</span></code>; in <code class="docutils literal notranslate"><span class="pre">copula/</span></code>: <code class="docutils literal notranslate"><span class="pre">copula.Copula._closed_windows</span></code>, <code class="docutils literal notranslate"><span class="pre">elliptical_nd._rows_loglik</span></code>, <code class="docutils literal notranslate"><span class="pre">_small_windows._log_factor</span></code>, <code class="docutils literal notranslate"><span class="pre">_inference.margin_rows</span></code>, <code class="docutils literal notranslate"><span class="pre">_regression_engine.SeriesAt</span></code>, <code class="docutils literal notranslate"><span class="pre">_perfect._limits</span></code>, <code class="docutils literal notranslate"><span class="pre">vine._zarg</span></code>, <code class="docutils literal notranslate"><span class="pre">_existence.rules_out</span></code>, <code class="docutils literal notranslate"><span class="pre">_proof_gaussian.Rows</span></code>, <code class="docutils literal notranslate"><span class="pre">_proof_nd.groups_of</span></code>, <code class="docutils literal notranslate"><span class="pre">elliptical_nd._proven</span></code>, <code class="docutils literal notranslate"><span class="pre">copula._perfect_dependence</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">multivariate/nonparametric/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dabrowska.Dabrowska.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">lin_ying._LinYingGrid</span></code>, <code class="docutils literal notranslate"><span class="pre">bivariate_turnbull._boxes</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Repeated failures (rows of another kind: a unit has many)</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">utils/event_history_data.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">split_for_nhpp_likelihood</span></code>, <code class="docutils literal notranslate"><span class="pre">to_xrd</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">utils/recurrent_utils.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_check_observation_windows</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">recurrent/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">parametric/crow_amsaa._closed_form_mle</span></code>, <code class="docutils literal notranslate"><span class="pre">regression/recurrent_cox._layout</span></code>, <code class="docutils literal notranslate"><span class="pre">regression/tvc.rows_as_event_times</span></code>, <code class="docutils literal notranslate"><span class="pre">shared_frailty._Layout</span></code>, <code class="docutils literal notranslate"><span class="pre">joint_frailty._prepare</span></code>, <code class="docutils literal notranslate"><span class="pre">renewal/generalized_renewal.VirtualAgeLikelihood</span></code>, <code class="docutils literal notranslate"><span class="pre">nonparametric/terminal_mcf.read_histories</span></code>, <code class="docutils literal notranslate"><span class="pre">software/jelinski_moranda._campaign</span></code>, <code class="docutils literal notranslate"><span class="pre">competing_risks/parametric/cause_specific_nhpp.cause_rows</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Bayes, losses, trees, degradation</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bayes/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_given_window.terms_given_window</span></code>, <code class="docutils literal notranslate"><span class="pre">cox.Stratum</span></code>, <code class="docutils literal notranslate"><span class="pre">frailty.FrailtyTarget</span></code>, <code class="docutils literal notranslate"><span class="pre">engines/conjugate.solve</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">torch/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">loss._log_observed</span></code>, <code class="docutils literal notranslate"><span class="pre">survival_losses.discrete_time_nll</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ml/forest/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">log_rank_split</span></code>, <code class="docutils literal notranslate"><span class="pre">turnbull_score_split.log_rank_scores</span></code>, <code class="docutils literal notranslate"><span class="pre">deviance_split._exp_theta0</span></code>, <code class="docutils literal notranslate"><span class="pre">deviance_split.split_gain_threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">node.TerminalNode.model</span></code>, <code class="docutils literal notranslate"><span class="pre">forest._cause_outcomes</span></code>, <code class="docutils literal notranslate"><span class="pre">oob.RowTerms</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">degradation/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">destructive._neg_ll</span></code>, <code class="docutils literal notranslate"><span class="pre">_bounds._life_loglik</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>The plots, scores and diagnostics (<code class="docutils literal notranslate"><span class="pre">surpyval.diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">surpyval.metrics</span></code> and the
+residuals) read their rows themselves too, and are not in this list.</p>
+</section>
+<section id="where-a-row-that-says-nothing-is-used">
+<h2>Where a row that says nothing is used<a class="headerlink" href="#where-a-row-that-says-nothing-is-used" title="Link to this heading"></a></h2>
+<p>Found by adding units running at 0, with other covariates, to small data (and, where
+there is a window, ranges as wide as it and units found failed by its end), and comparing
+each result with that without them. Files are under <code class="docutils literal notranslate"><span class="pre">surpyval/univariate</span></code>, functions
+as they are named there. This is a list of places found, and not a proof that there are
+no others.</p>
+<p><em>The result is another one</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 42.0%" />
+<col style="width: 26.0%" />
+<col style="width: 32.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>File</p></th>
+<th class="head"><p>Function</p></th>
+<th class="head"><p>Why</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nonparametric/turnbull.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_em</span></code>, <code class="docutils literal notranslate"><span class="pre">turnbull</span></code></p></td>
+<td><p>(c): the variance and <code class="docutils literal notranslate"><span class="pre">cb</span></code> for every estimator; Fleming-Harrington’s estimate,
+the default; the split of a piece at a new age; with
+<code class="docutils literal notranslate"><span class="pre">turnbull_algorithm=&quot;EM&quot;</span></code> and no windows Nelson-Aalen’s too</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">nonparametric/plotting_positions.py</span></code>, <code class="docutils literal notranslate"><span class="pre">rank_adjust.py</span></code>, <code class="docutils literal notranslate"><span class="pre">filliben.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">plotting_positions</span></code>, <code class="docutils literal notranslate"><span class="pre">rank_adjust</span></code>, <code class="docutils literal notranslate"><span class="pre">filliben</span></code></p></td>
+<td><p>(d), but for <code class="docutils literal notranslate"><span class="pre">Mean</span></code>, <code class="docutils literal notranslate"><span class="pre">Weibull</span></code>, <code class="docutils literal notranslate"><span class="pre">ECDF_Adj</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">information_criteria.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ic_sample_size</span></code>, for all that call it</p></td>
+<td><ol class="loweralpha simple" start="7">
+<li></li>
+</ol>
+</td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">nonparametric/_bands.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">band</span></code>, <code class="docutils literal notranslate"><span class="pre">_band_sample_size</span></code></p></td>
+<td><p>the number of units</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nonparametric/nonparametric.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">smoothed_hf</span></code></p></td>
+<td><p>the default bandwidth starts from the first age, 0</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">nonparametric/interval_logrank.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_pooled_scores</span></code>, <code class="docutils literal notranslate"><span class="pre">interval_logrank</span></code></p></td>
+<td><p>the variance over all units</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nonparametric/logrank_permutation.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_blocks</span></code>, <code class="docutils literal notranslate"><span class="pre">permutation_logrank</span></code></p></td>
+<td><ol class="loweralpha simple" start="8">
+<li></li>
+</ol>
+</td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">nonparametric/maxstat.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">maxstat_logrank</span></code></p></td>
+<td><p>(i): the cut points allowed, and their variance</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pseudo.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_jackknife</span></code>, <code class="docutils literal notranslate"><span class="pre">pseudo_survival</span></code> and the others</p></td>
+<td><p>(h): the number of units</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">parametric/_pivotal.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_units</span></code></p></td>
+<td><p>the units that the bounds are simulated for</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">parametric/_bootstrap.py</span></code>, <code class="docutils literal notranslate"><span class="pre">nonparametric/_bands.py</span></code>, <code class="docutils literal notranslate"><span class="pre">regression/_bootstrap.py</span></code>, <code class="docutils literal notranslate"><span class="pre">../_bootstrap.py</span></code>, <code class="docutils literal notranslate"><span class="pre">../utils/data_ops.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Resample</span></code> and <code class="docutils literal notranslate"><span class="pre">resample</span></code></p></td>
+<td><ol class="loweralpha simple" start="8">
+<li></li>
+</ol>
+</td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">regression/_penalised_fit.py</span></code>, <code class="docutils literal notranslate"><span class="pre">regression/proportional_hazards/cox_penalised.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fit_parametric_penalised</span></code>, <code class="docutils literal notranslate"><span class="pre">fit_cox_penalised</span></code> and the weighted and stratified ones</p></td>
+<td><p>(i): the spread of the covariates, and the likelihood per unit</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">regression/_fit_skeleton.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">center=True</span></code></p></td>
+<td><p>(i): the baseline is at another mean; the coefficients are the same</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">../ml/forest</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RandomSurvivalForest.fit</span></code>, the splits</p></td>
+<td><p>(h), (i)</p></td>
+</tr>
+</tbody>
+</table>
+<p><em>The data are refused for a row that says nothing</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 42.0%" />
+<col style="width: 26.0%" />
+<col style="width: 32.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>File</p></th>
+<th class="head"><p>Function</p></th>
+<th class="head"><p>Row</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">../utils/data_formats.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_check_truncation_bounds</span></code>, <code class="docutils literal notranslate"><span class="pre">_one_sided_rows</span></code></p></td>
+<td><p>running at its <code class="docutils literal notranslate"><span class="pre">tl</span></code>; a range from <span class="math notranslate nohighlight">\(-\infty\)</span> to <span class="math notranslate nohighlight">\(\infty\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">parametric/_fit_inputs.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_check_censoring_for_method</span></code></p></td>
+<td><p>moments: running at 0</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">parametric/_exact.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_chi2_design</span></code>, <code class="docutils literal notranslate"><span class="pre">_complete</span></code>, <code class="docutils literal notranslate"><span class="pre">_lawless_rows</span></code>, <code class="docutils literal notranslate"><span class="pre">_poisson_design</span></code></p></td>
+<td><p>running at 0, beside complete data</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">parametric/royston_parmar.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RoystonParmar_.fit</span></code></p></td>
+<td><p>running at 0: the log of the age</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">regression/buckley_james/buckley_james.py</span></code>, <code class="docutils literal notranslate"><span class="pre">regression/rank_aft/rank_aft.py</span></code>, <code class="docutils literal notranslate"><span class="pre">regression/quantile/quantile_regression.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fit</span></code></p></td>
+<td><p>running at 0: the log of the age</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">nonparametric/nonparametric_fitter.py</span></code>, <code class="docutils literal notranslate"><span class="pre">nonparametric/plotting_positions.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NonParametricFitter.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">plotting_positions</span></code></p></td>
+<td><p>a range as wide as its window, found failed by <code class="docutils literal notranslate"><span class="pre">tr</span></code>: ages and windows that these do not take</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">../utils/data_formats.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_handled_xcnt_to_xrd</span></code></p></td>
+<td><p>the same</p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Nothing changed</em> in the parametric fits by likelihood, with a share, an offset or a
+mixture, with their Wald and likelihood-ratio bounds; the Kaplan-Meier, Nelson-Aalen and
+Fleming-Harrington estimates with their variances and means; the log-rank, trend and
+max-combo tests; <code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> with its robust variance and Firth’s penalty, <code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code>,
+<code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code>, <code class="docutils literal notranslate"><span class="pre">AdditiveHazards</span></code>, <code class="docutils literal notranslate"><span class="pre">ProportionalOdds</span></code>, the Weibull regressions
+of the four kinds, <code class="docutils literal notranslate"><span class="pre">DiscreteTimeRegression</span></code>, the two frailty models, <code class="docutils literal notranslate"><span class="pre">FineGray</span></code>,
+the Aalen-Johansen estimate, the parametric competing risks and a Bayesian fit.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="repair.html" class="btn btn-neutral float-left" title="Proofs: Imperfect Repair" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="semiparametric.html" class="btn btn-neutral float-right" title="Regression With a Free Baseline" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

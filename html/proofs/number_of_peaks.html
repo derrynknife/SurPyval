@@ -1,0 +1,729 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How Many Peaks a Likelihood Can Have &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Likelihood-Ratio Bounds of a Model With an Offset" href="offset_bounds.html" />
+    <link rel="prev" title="The Normal in Windows Without a Search" href="normal_direct_any.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">How Many Peaks a Likelihood Can Have</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-counted">What is counted</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-theorems-that-are-used">The theorems that are used</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#three-lemmas">Three lemmas</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#one-number-for-all-data">One number for all data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#given-data-only">Given data only</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-model-with-infinitely-many-peaks">A model with infinitely many peaks</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-bound-with-a-number-khovanskii-s-theorem">A bound with a number: Khovanskii’s theorem</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-models">The models</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-it-does-not-say">What it does not say</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sources">Sources</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">How Many Peaks a Likelihood Can Have</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/number_of_peaks.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="how-many-peaks-a-likelihood-can-have">
+<h1>How Many Peaks a Likelihood Can Have<a class="headerlink" href="#how-many-peaks-a-likelihood-can-have" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em> A search for the best fit climbs, and stops at a peak. If there are
+other peaks it may be the wrong one. For most models of SurPyval this page proves that
+there are only finitely many, and more: for a given number of rows there is one number that
+no data can exceed. It is not a number that a search can use. Nobody has worked it out for
+these models, and the bounds that are known for simpler ones are enormous. It also grows with
+the rows: for some models there are data with as many peaks as one likes, if there are rows
+enough.</p>
+<p>It is not true of every model. Of a multi-state model whose states lead round in a circle,
+seen only at visits, three units are enough for <em>infinitely</em> many peaks (Theorem 4). And for
+censored rows of a Gamma, a Beta and the families built on them, it is not known.</p>
+<p>The page says nothing on whether there is a best answer, nor how to find it.</p>
+<section id="what-is-counted">
+<h2>What is counted<a class="headerlink" href="#what-is-counted" title="Link to this heading"></a></h2>
+<p><em>Data of</em> <span class="math notranslate nohighlight">\(N\)</span> <em>rows</em> are a list <span class="math notranslate nohighlight">\(D\)</span> of numbers: the ages, the limits of ranges
+and windows, the covariates and the weights of <span class="math notranslate nohighlight">\(N\)</span> rows, of a fixed number of columns. Which
+rows are exact, censored or truncated, and which belong together (a unit, a cluster, a stratum),
+can be chosen in finitely many ways. It is enough to look at each way by itself, and to add up or
+take the largest of finitely many numbers at the end. The same goes for the order of the ages.</p>
+<p>The <em>parameters</em> are <span class="math notranslate nohighlight">\(\theta\)</span>, a fixed number <span class="math notranslate nohighlight">\(p\)</span> of real numbers, in a set
+<span class="math notranslate nohighlight">\(\Theta_D\)</span> that may depend on the data. It holds those at which the model gives the data a
+likelihood above 0 and finite, with the edges that belong to the model, such as a variance or a
+rate of 0. <span class="math notranslate nohighlight">\(\ell_D(\theta)\)</span> is the log-likelihood, a finite number at each point of <span class="math notranslate nohighlight">\(\Theta_D\)</span>. It need not
+be continuous: it jumps where a time that is estimated passes an event.</p>
+<ul class="simple">
+<li><p>A <em>strict peak</em> is a <span class="math notranslate nohighlight">\(\theta \in \Theta_D\)</span> with an <span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span> such that
+<span class="math notranslate nohighlight">\(\ell_D(\theta') &lt; \ell_D(\theta)\)</span> for every other <span class="math notranslate nohighlight">\(\theta' \in \Theta_D\)</span> with
+<span class="math notranslate nohighlight">\(|\theta' - \theta| &lt; \epsilon\)</span>.</p></li>
+<li><p>With <span class="math notranslate nohighlight">\(\le\)</span> in its place <span class="math notranslate nohighlight">\(\theta\)</span> is a <em>top</em>. A <em>flat top</em> is a connected
+piece of the set of all tops. (Where <span class="math notranslate nohighlight">\(\ell_D\)</span> is continuous a strict peak is one, of a single point: Lemma 1.)</p></li>
+</ul>
+</section>
+<section id="the-theorems-that-are-used">
+<h2>The theorems that are used<a class="headerlink" href="#the-theorems-that-are-used" title="Link to this heading"></a></h2>
+<p>These are known theorems, quoted and not proven here. A <em>structure</em> is a family of subsets of
+the spaces <span class="math notranslate nohighlight">\(\mathbb R^n\)</span>, called <em>definable</em>, that holds all sets given by polynomial
+equations and inequalities and is closed under union, complement, product and projection. A
+function is definable if its graph is. So a set is definable if it is described by a formula
+with definable functions, “and”, “or”, “not”, “for some real number” and “for every real
+number”. A structure is <em>o-minimal</em> if the definable subsets of the line are the finite unions of
+points and intervals.</p>
+<p><strong>(K1)</strong> (finiteness). <em>In an o-minimal structure every definable set is a union of finitely many
+cells, each a point or the image of an open box of some dimension of at least 1 under a definable
+continuous one-to-one map. It has finitely many connected pieces. If</em> <span class="math notranslate nohighlight">\(A \subseteq
+\mathbb R^m \times \mathbb R^p\)</span> <em>is definable, there is one number that bounds the connected
+pieces of every</em> <span class="math notranslate nohighlight">\(A_D = \{\theta : (D, \theta) \in A\}\)</span> <em>; so, where all</em> <span class="math notranslate nohighlight">\(A_D\)</span> <em>are finite,
+the number of their points.</em> (van den Dries 1998, chapter 3.)</p>
+<p><strong>(K2)</strong> (exponential). <em>The structure generated by</em> <span class="math notranslate nohighlight">\(+\)</span>, <span class="math notranslate nohighlight">\(\times\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(e^x\)</span> <em>is o-minimal</em> (Wilkie 1996).</p>
+<p><strong>(K3)</strong> (the Gamma function). <em>There is an o-minimal structure in which</em> <span class="math notranslate nohighlight">\(e^x\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(\Gamma\)</span> <em>on</em> <span class="math notranslate nohighlight">\((0, \infty)\)</span> <em>are definable</em> (van den Dries and Speissegger 2000).</p>
+<p><strong>(K4)</strong> (Pfaffian closure). <em>Every o-minimal structure</em> <span class="math notranslate nohighlight">\(\mathcal R\)</span> <em>on the reals lies in an
+o-minimal one,</em> <span class="math notranslate nohighlight">\(\mathcal P(\mathcal R)\)</span>, <em>that holds every Rolle leaf of every form</em>
+<span class="math notranslate nohighlight">\(\omega = a_1 dx_1 + \ldots + a_n dx_n\)</span> <em>whose</em> <span class="math notranslate nohighlight">\(a_i\)</span> <em>are functions definable in</em>
+<span class="math notranslate nohighlight">\(\mathcal P(\mathcal R)\)</span>, <em>with a continuous derivative, on a definable open set</em>
+(Speissegger 1999). A <em>leaf</em> is a largest connected surface of dimension <span class="math notranslate nohighlight">\(n - 1\)</span> on
+which <span class="math notranslate nohighlight">\(\omega = 0\)</span>. It is a <em>Rolle leaf</em> if every smooth curve that begins and ends on it
+has somewhere a direction <span class="math notranslate nohighlight">\(v\)</span> with <span class="math notranslate nohighlight">\(\omega(v) = 0\)</span>.</p>
+<p><strong>(K5)</strong> (analytic functions). <em>The structure generated by all functions that are analytic on a
+neighbourhood of a closed box, cut to that box, is o-minimal</em> (Gabrielov 1968, van den Dries
+1986).</p>
+<p>Let <span class="math notranslate nohighlight">\(\mathcal S\)</span> be <span class="math notranslate nohighlight">\(\mathcal P(\mathcal R)\)</span> for the structure <span class="math notranslate nohighlight">\(\mathcal R\)</span>
+of (K3). It is one o-minimal structure, and all models below are judged in it.</p>
+</section>
+<section id="three-lemmas">
+<h2>Three lemmas<a class="headerlink" href="#three-lemmas" title="Link to this heading"></a></h2>
+<p><strong>Lemma 1.</strong> <em>(a) For given data there are at most countably many strict peaks, and the tops have at most
+countably many different values. (b) Where</em> <span class="math notranslate nohighlight">\(\ell_D\)</span> <em>is continuous it is constant on each flat top, and a strict
+peak is a flat top by itself.</em></p>
+<p><em>Proof.</em> (a) For a top <span class="math notranslate nohighlight">\(\theta\)</span> take a ball with a rational centre and radius that holds
+<span class="math notranslate nohighlight">\(\theta\)</span> and in which no point is higher. Its highest value is <span class="math notranslate nohighlight">\(\ell_D(\theta)\)</span>: so there are no more
+values than such balls. For a strict peak take one in which every other point is lower: two strict peaks
+have different balls. (b) On a connected piece the values of a continuous <span class="math notranslate nohighlight">\(\ell_D\)</span> are an
+interval, which is countable only if it is one point. So near a strict peak its flat top has no
+other point, and as that is connected it has none at all. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 2.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(F\)</span> <em>be a function with two continuous derivatives on a connected open set</em>
+<span class="math notranslate nohighlight">\(U\)</span> <em>definable in</em> <span class="math notranslate nohighlight">\(\mathcal S\)</span>. <em>If its partial derivatives</em> <span class="math notranslate nohighlight">\(F_1, \ldots, F_n\)</span>
+<em>are definable in</em> <span class="math notranslate nohighlight">\(\mathcal S\)</span>, <em>so is</em> <span class="math notranslate nohighlight">\(F\)</span>.</p>
+<p><em>Proof.</em> On <span class="math notranslate nohighlight">\(U \times \mathbb R\)</span> let <span class="math notranslate nohighlight">\(\omega = dz - F_1 dx_1 - \ldots - F_n dx_n\)</span>. Its
+coefficients are definable with a continuous derivative. The graph of <span class="math notranslate nohighlight">\(F\)</span> is connected,
+closed in <span class="math notranslate nohighlight">\(U \times \mathbb R\)</span>, and <span class="math notranslate nohighlight">\(\omega = 0\)</span> on it, so it is a leaf. Let a smooth curve
+begin and end on it. Along the curve <span class="math notranslate nohighlight">\(z - F(x)\)</span> is 0 at both ends, so somewhere its slope is 0,
+and that slope is <span class="math notranslate nohighlight">\(\omega\)</span> of the direction. So it is a Rolle leaf, and definable by (K4).
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 3.</strong> <em>The distribution function</em> <span class="math notranslate nohighlight">\(\Phi\)</span> <em>of the Normal is definable in</em> <span class="math notranslate nohighlight">\(\mathcal S\)</span>,
+<em>and so, for each</em> <span class="math notranslate nohighlight">\(n\)</span>, <em>is that of the Normal in</em> <span class="math notranslate nohighlight">\(n\)</span> <em>dimensions,</em>
+<span class="math notranslate nohighlight">\(\Phi_n(h; \rho)\)</span>, <em>as a function of its</em> <span class="math notranslate nohighlight">\(n\)</span> <em>limits and all its correlations together.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\Phi' = \varphi\)</span> is definable: Lemma 2. Let the statement hold below <span class="math notranslate nohighlight">\(n \ge 2\)</span>.
+The correlations <span class="math notranslate nohighlight">\(\rho\)</span> whose matrix is positive definite are an open and convex set, given by
+polynomials. The density <span class="math notranslate nohighlight">\(\varphi_n\)</span> has <span class="math notranslate nohighlight">\(\partial \varphi_n / \partial \rho_{ij} =
+\partial^2 \varphi_n / \partial x_i \partial x_j\)</span>, as both sides have the same Fourier transform. So</p>
+<div class="math notranslate nohighlight">
+\[\frac{\partial \Phi_n}{\partial h_i} = \varphi(h_i) \, \Phi_{n-1}(\ldots) , \qquad
+\frac{\partial \Phi_n}{\partial \rho_{ij}} = \varphi_2(h_i, h_j; \rho_{ij}) \,
+\Phi_{n-2}(\ldots)\]</div>
+<p>(Plackett 1954; <span class="math notranslate nohighlight">\(\Phi_0 = 1\)</span>). The dots are the limits and correlations of the other
+variables given the one, or the two, at their limits: quotients of polynomials and square roots in <span class="math notranslate nohighlight">\(h\)</span>
+and <span class="math notranslate nohighlight">\(\rho\)</span>. All are smooth. So Lemma 2 applies. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="one-number-for-all-data">
+<h2>One number for all data<a class="headerlink" href="#one-number-for-all-data" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\Theta_D\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\ell_D(\theta)\)</span>, <em>as a set and a function of</em>
+<span class="math notranslate nohighlight">\((D, \theta)\)</span>, <em>be definable in</em> <span class="math notranslate nohighlight">\(\mathcal S\)</span>. <em>Then for each number of rows</em> <span class="math notranslate nohighlight">\(N\)</span>
+<em>there is a number</em> <span class="math notranslate nohighlight">\(P(N)\)</span> <em>such that for all data of</em> <span class="math notranslate nohighlight">\(N\)</span> <em>rows the likelihood has at most</em>
+<span class="math notranslate nohighlight">\(P(N)\)</span> <em>strict peaks, and at most</em> <span class="math notranslate nohighlight">\(P(N)\)</span> <em>flat tops. It need not be continuous.</em></p>
+<p><em>Proof.</em> The set of all <span class="math notranslate nohighlight">\((D, \theta)\)</span> for which <span class="math notranslate nohighlight">\(\theta\)</span> is a top is described by a formula:
+<span class="math notranslate nohighlight">\(\theta \in \Theta_D\)</span>, and for some <span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span> and every <span class="math notranslate nohighlight">\(\theta' \in \Theta_D\)</span> with
+<span class="math notranslate nohighlight">\(|\theta' - \theta| &lt; \epsilon\)</span>, <span class="math notranslate nohighlight">\(\ell_D(\theta') \le \ell_D(\theta)\)</span>. So it is definable, and
+by (K1) one number bounds the connected pieces for every <span class="math notranslate nohighlight">\(D\)</span>. The set of all <span class="math notranslate nohighlight">\((D, \theta)\)</span> for which
+<span class="math notranslate nohighlight">\(\theta\)</span> is a strict peak is definable by a formula of the same kind. For each <span class="math notranslate nohighlight">\(D\)</span> it is countable, by Lemma 1 (a). A
+cell of a dimension of 1 or more is not countable, so for each <span class="math notranslate nohighlight">\(D\)</span> it is finite, and by (K1) one number bounds the
+points for all <span class="math notranslate nohighlight">\(D\)</span>. Take the larger of the two numbers. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Nothing is asked of the edges of the range, and no parameter is kept in a box. The ages, limits, covariates
+and weights are real numbers here; whole counts are some of these, so the number holds for them.</p>
+<p><strong>Theorem 2.</strong> <em>These are definable in</em> <span class="math notranslate nohighlight">\(\mathcal S\)</span>, <em>and so is every function made of them by</em>
+<span class="math notranslate nohighlight">\(+, -, \times, /\)</span>, <em>finite sums and products of a fixed number of terms, one in another, and as an inverse or a
+highest value over some of the parameters:</em></p>
+<ol class="arabic simple">
+<li><p><span class="math notranslate nohighlight">\(e^x\)</span>, <span class="math notranslate nohighlight">\(\log x\)</span>, <span class="math notranslate nohighlight">\(x^a = e^{a \log x}\)</span> <em>for</em> <span class="math notranslate nohighlight">\(x &gt; 0\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(a\)</span> <em>a
+variable too;</em></p></li>
+<li><p><span class="math notranslate nohighlight">\(\Gamma(a)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(B(a, b)\)</span> <em>for</em> <span class="math notranslate nohighlight">\(a, b &gt; 0\)</span>;</p></li>
+<li><p><span class="math notranslate nohighlight">\(\Phi\)</span>, <em>its inverse and every</em> <span class="math notranslate nohighlight">\(\Phi_n\)</span>;</p></li>
+<li><p><em>for a</em> fixed <em>shape</em> <span class="math notranslate nohighlight">\(a_0\)</span>, <em>the incomplete Gamma function</em> <span class="math notranslate nohighlight">\(\int_0^x t^{a_0 - 1} e^{-t} dt\)</span>,
+<em>and for fixed</em> <span class="math notranslate nohighlight">\(a_0, b_0\)</span> <em>the incomplete Beta function;</em></p></li>
+<li><p><em>the chances</em> <span class="math notranslate nohighlight">\(e^{Q t}\)</span> <em>of going from state to state in a time</em> <span class="math notranslate nohighlight">\(t\)</span>, <em>at constant
+intensities</em> <span class="math notranslate nohighlight">\(Q\)</span>, <em>where no</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>of the model has an eigenvalue that is not real. That is so of two
+states, of states of which none can be come back to, of states in a row with moves between neighbours only, and of
+groups of such states where no group can be come back to, as well, ill and dead with a way back from ill.</em></p></li>
+</ol>
+<p><em>Proof.</em> 1 and 2: (K2) and (K3), with <span class="math notranslate nohighlight">\(B(a, b) = \Gamma(a) \Gamma(b) / \Gamma(a + b)\)</span>. 3: Lemma 3.
+4: Lemma 2, as the slope in <span class="math notranslate nohighlight">\(x\)</span> is definable by 1. That an inverse or a highest value of a
+definable function is one is seen from the formula that describes it.</p>
+<p>5. Let <span class="math notranslate nohighlight">\(\mu_1 \le \ldots \le \mu_m\)</span> be the eigenvalues of <span class="math notranslate nohighlight">\(Q\)</span>, all real. They are definable functions
+of <span class="math notranslate nohighlight">\(Q\)</span>. By Newton’s interpolation</p>
+<div class="math notranslate nohighlight">
+\[e^{Q t} = \sum_{k=1}^m f[\mu_1, \ldots, \mu_k] \prod_{j &lt; k} (Q - \mu_j) , \qquad f(\mu) = e^{\mu t} ,\]</div>
+<p>with the divided differences of <span class="math notranslate nohighlight">\(f\)</span>. Of eigenvalues that are different these are sums of <span class="math notranslate nohighlight">\(e^{\mu_j
+t}\)</span> over products of differences. Where some are equal they have derivatives in the place of
+quotients. So there is one formula for each way in which some can be equal, and there are finitely many
+ways. <em>Real:</em> two states have the eigenvalues 0 and minus the sum of the two intensities. If none can be come
+back to, <span class="math notranslate nohighlight">\(Q\)</span> is triangular in some order of the states. For states in a row the matrix is tridiagonal, with products
+of opposite entries that are not below 0; if they are above 0 it is similar to a symmetric one, and the real
+matrices with real eigenvalues only are a closed set. With groups of which none can be come back to, <span class="math notranslate nohighlight">\(Q\)</span> is block-triangular, and
+its eigenvalues are those of the blocks: such matrices as above, less a diagonal one with numbers of 0 or more, for which the same
+holds. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>A parameter that is a whole number</strong> (the faults <code class="docutils literal notranslate"><span class="pre">N</span></code> of <code class="docutils literal notranslate"><span class="pre">JelinskiMoranda</span></code>). <em>Let</em> <span class="math notranslate nohighlight">\(h(N)\)</span> <em>be the highest
+log-likelihood over the other parameters, definable and continuous in</em> <span class="math notranslate nohighlight">\(N\)</span> <em>as a real number. There are at most as many whole</em>
+<span class="math notranslate nohighlight">\(N\)</span> <em>with two neighbours that are strictly better than both as</em> <span class="math notranslate nohighlight">\(h\)</span> <em>has flat tops. (The smallest</em> <span class="math notranslate nohighlight">\(N\)</span> <em>has one neighbour
+only, and can be one more.)</em></p>
+<p><em>Proof.</em> Two such <span class="math notranslate nohighlight">\(N\)</span> are at least 2 apart. Between <span class="math notranslate nohighlight">\(N - 1\)</span> and <span class="math notranslate nohighlight">\(N + 1\)</span> <span class="math notranslate nohighlight">\(h\)</span> has
+a highest value above those at the two ends, so there is a flat top that stays strictly between them.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="given-data-only">
+<h2>Given data only<a class="headerlink" href="#given-data-only" title="Link to this heading"></a></h2>
+<p><strong>Theorem 3.</strong> <em>For given data let</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>be analytic on an open set</em> <span class="math notranslate nohighlight">\(\Theta\)</span> <em>of parameters.
+(a) In a closed and bounded part</em> <span class="math notranslate nohighlight">\(K\)</span> <em>of</em> <span class="math notranslate nohighlight">\(\Theta\)</span> <em>there are finitely many strict peaks. (b) If the
+points with</em> <span class="math notranslate nohighlight">\(\ell \ge c\)</span> <em>are a closed and bounded part of</em> <span class="math notranslate nohighlight">\(\Theta\)</span>, <em>there are finitely many strict peaks as high as</em>
+<span class="math notranslate nohighlight">\(c\)</span> <em>or higher. (c) Let</em> <span class="math notranslate nohighlight">\(B\)</span> <em>be the highest limit that</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has as the parameters
+leave every closed and bounded part of</em> <span class="math notranslate nohighlight">\(\Theta\)</span>. <em>If some point is above</em> <span class="math notranslate nohighlight">\(B\)</span>, <em>there is a best answer, and of
+strict peaks as good as it there are finitely many.</em></p>
+<p><em>Proof.</em> (a) Finitely many open boxes cover <span class="math notranslate nohighlight">\(K\)</span> whose closed boxes are inside <span class="math notranslate nohighlight">\(\Theta\)</span>.
+On each closed box <span class="math notranslate nohighlight">\(\ell\)</span> is definable in the structure of (K5). So is the set of its strict peaks
+in the open box, by the formula above. By Lemma 1 it is countable, so by (K1) it has no cell of a
+dimension of 1 or more: it is finite. (b) Take that part for <span class="math notranslate nohighlight">\(K\)</span>. (c) Take a <span class="math notranslate nohighlight">\(c\)</span> above <span class="math notranslate nohighlight">\(B\)</span> and
+not above the highest value. The points with <span class="math notranslate nohighlight">\(\ell \ge c\)</span> are then closed and bounded. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>That number depends on the data. The theorem does not say that all peaks together are finitely many: lower and lower ones
+could come closer and closer to an edge. Nor does it say anything next to a point at which <span class="math notranslate nohighlight">\(\ell\)</span> is not known to be
+analytic. There are such points in ranges that SurPyval uses: the value <code class="docutils literal notranslate"><span class="pre">Q</span> <span class="pre">=</span> <span class="pre">0</span></code> of the GeneralizedGamma, which is the
+LogNormal and lies <em>inside</em> its range (the density is smooth there, but <span class="math notranslate nohighlight">\(\Gamma(1 / Q^2)\)</span> has only a series that
+diverges), the like limits of the GeneralizedF, and a variance of 0 of a random effect, which is an edge.</p>
+<p><strong>What it is for.</strong> The incomplete Gamma and Beta functions are analytic in the shape and the age together, both
+above 0. So is the distribution function of Student’s t in <span class="math notranslate nohighlight">\(\nu\)</span> and <span class="math notranslate nohighlight">\(x\)</span>. Whether they are
+definable in some o-minimal structure <em>with the shape as a variable</em> is not known to the author of this page: the slope in
+the shape is <span class="math notranslate nohighlight">\(\int_0^x t^{a - 1} e^{-t} \log t \, dt\)</span>, an integral of the same kind, so that Lemma 2 does not
+help. No source was found that settles it. Integrals with a parameter do in general lead out of a given
+structure.</p>
+</section>
+<section id="a-model-with-infinitely-many-peaks">
+<h2>A model with infinitely many peaks<a class="headerlink" href="#a-model-with-infinitely-many-peaks" title="Link to this heading"></a></h2>
+<p><strong>Theorem 4.</strong> <em>Let three states lead round in a circle, 0 to 1 to 2 to 0, at constant intensities</em> <span class="math notranslate nohighlight">\(a, b, c &gt; 0\)</span>.
+<em>Let three units be seen at the times 0 and 1 only, the first in state 0 both times, the second in 1, the third in 2.
+The likelihood has infinitely many strict peaks, at</em> <span class="math notranslate nohighlight">\(a = b = c = s_j\)</span> <em>for every whole</em> <span class="math notranslate nohighlight">\(j\)</span> <em>from some
+one on, where</em></p>
+<div class="math notranslate nohighlight">
+\[s_j = \frac{4 \pi j}{\sqrt 3} - \frac{2 \pi}{3 \sqrt 3} .\]</div>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\ell = \log P_{00} + \log P_{11} + \log P_{22}\)</span> with <span class="math notranslate nohighlight">\(P = e^Q\)</span>. Use the logs <span class="math notranslate nohighlight">\(x = (\log a, \log
+b, \log c)\)</span>. Naming the states one further round changes neither the model nor the data, so <span class="math notranslate nohighlight">\(\ell\)</span> is the same
+when <span class="math notranslate nohighlight">\(x_1, x_2, x_3\)</span> are moved round. At a point with <span class="math notranslate nohighlight">\(x_1 = x_2 = x_3\)</span> the slope is therefore the same
+in all three, and the second derivatives are a symmetric matrix that commutes with moving round. Such a matrix has
+<span class="math notranslate nohighlight">\((1, 1, 1)\)</span> for an eigenvector, with an eigenvalue <span class="math notranslate nohighlight">\(\eta_1\)</span>, and one eigenvalue <span class="math notranslate nohighlight">\(\eta_2\)</span> for all directions across it.</p>
+<p><em>Along</em> <span class="math notranslate nohighlight">\((1, 1, 1)\)</span>. For <span class="math notranslate nohighlight">\(a = b = c = s\)</span> the eigenvalues of <span class="math notranslate nohighlight">\(Q\)</span> are 0 and <span class="math notranslate nohighlight">\(-s (\frac32 \pm
+\frac{\sqrt 3}{2} i)\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[P_{00} = P_{11} = P_{22} = \tfrac13 + \tfrac23 g(s) , \qquad g(s) = e^{-3 s / 2} \cos \beta s , \quad
+\beta = \tfrac{\sqrt 3}{2} .\]</div>
+<p><span class="math notranslate nohighlight">\(g' = -e^{-3 s / 2} (\frac32 \cos \beta s + \beta \sin \beta s)\)</span> is 0 where <span class="math notranslate nohighlight">\(\tan \beta s = -\sqrt 3\)</span>. At
+<span class="math notranslate nohighlight">\(\beta s = 2 \pi j - \pi / 3\)</span>, which is <span class="math notranslate nohighlight">\(s = s_j\)</span>, the cosine is <span class="math notranslate nohighlight">\(\frac12\)</span> and the sine
+<span class="math notranslate nohighlight">\(-\frac{\sqrt 3}{2}\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[g'' = -e^{-3 s / 2} \left( -\tfrac32 \beta \sin \beta s + \beta^2 \cos \beta s \right) = - \tfrac32 e^{-3 s / 2} &lt; 0 .\]</div>
+<p>So the slope of <span class="math notranslate nohighlight">\(\ell\)</span> is 0 at <span class="math notranslate nohighlight">\(s_j\)</span>, in all directions, and <span class="math notranslate nohighlight">\(\eta_1 &lt; 0\)</span>.</p>
+<p><em>Across.</em> Let <span class="math notranslate nohighlight">\(x = (\log s, \log s, \log s) + y\)</span>, <span class="math notranslate nohighlight">\(y\)</span> small. As time goes on the chances tend to the
+shares <span class="math notranslate nohighlight">\(\pi_i\)</span> of the time spent in each state, in proportion to <span class="math notranslate nohighlight">\(1/a, 1/b, 1/c\)</span>, which do not
+depend on <span class="math notranslate nohighlight">\(s\)</span>. Next to <span class="math notranslate nohighlight">\(y = 0\)</span> the three eigenvalues of <span class="math notranslate nohighlight">\(Q / s\)</span> are different, so they and what they
+multiply are analytic in <span class="math notranslate nohighlight">\(y\)</span>, also for complex <span class="math notranslate nohighlight">\(y\)</span> with <span class="math notranslate nohighlight">\(|y| \le r\)</span> for some <span class="math notranslate nohighlight">\(r &gt; 0\)</span>, and two of
+them have a real part below <span class="math notranslate nohighlight">\(-1\)</span>. So there <span class="math notranslate nohighlight">\(P_{ii} = \pi_i(y) + O(e^{-s})\)</span>, uniformly, and by Cauchy’s formula the
+second derivatives of <span class="math notranslate nohighlight">\(\ell\)</span> in <span class="math notranslate nohighlight">\(y\)</span> tend to those of <span class="math notranslate nohighlight">\(\sum_i \log \pi_i\)</span> as <span class="math notranslate nohighlight">\(s \to \infty\)</span>. That is</p>
+<div class="math notranslate nohighlight">
+\[-\sum_i y_i - 3 \log \sum_i e^{-y_i} + \text{const} ,\]</div>
+<p>whose second derivative at 0 along a <span class="math notranslate nohighlight">\(v\)</span> with <span class="math notranslate nohighlight">\(\sum v_i = 0\)</span> is <span class="math notranslate nohighlight">\(-3 \cdot \frac13 \sum v_i^2 = -|v|^2\)</span>. So
+<span class="math notranslate nohighlight">\(\eta_2 \to -1\)</span>.</p>
+<p>So from some <span class="math notranslate nohighlight">\(j\)</span> on both eigenvalues are below 0, and <span class="math notranslate nohighlight">\(s_j\)</span> is a strict peak. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The peaks are lower and lower, towards <span class="math notranslate nohighlight">\(3 \log \frac13\)</span>, and lie farther and farther out. The best answer of these data is
+elsewhere: no unit was seen to move, so intensities of 0 give a chance of 1.</p>
+<p>By Theorem 1 no o-minimal structure holds this likelihood: the eigenvalues that are not real bring in a cosine over an unbounded
+range. In a closed and bounded range of the intensities, all above 0, there are finitely many peaks for given data (Theorem 3).
+The same is to be expected of other models with states that lead round, and <em>no</em> bound may be
+claimed for them.</p>
+</section>
+<section id="a-bound-with-a-number-khovanskii-s-theorem">
+<h2>A bound with a number: Khovanskii’s theorem<a class="headerlink" href="#a-bound-with-a-number-khovanskii-s-theorem" title="Link to this heading"></a></h2>
+<p>A <em>Pfaffian chain</em> of the length <span class="math notranslate nohighlight">\(r\)</span> and the degree <span class="math notranslate nohighlight">\(\alpha\)</span> on <span class="math notranslate nohighlight">\(\mathbb R^n\)</span> is a list of
+analytic functions <span class="math notranslate nohighlight">\(f_1, \ldots, f_r\)</span> such that every partial derivative of each <span class="math notranslate nohighlight">\(f_j\)</span> is a polynomial of a
+degree of at most <span class="math notranslate nohighlight">\(\alpha\)</span> in the variables and <span class="math notranslate nohighlight">\(f_1, \ldots, f_j\)</span>, and no later ones. A polynomial of the degree
+<span class="math notranslate nohighlight">\(\beta\)</span> in the variables and the chain is a <em>Pfaffian function</em> of the degree <span class="math notranslate nohighlight">\(\beta\)</span>.</p>
+<p><strong>(K6)</strong> (Khovanskii 1991, section 3.12). <em>Let</em> <span class="math notranslate nohighlight">\(g_1, \ldots, g_n\)</span> <em>be</em> <span class="math notranslate nohighlight">\(n\)</span> <em>such functions of</em> <span class="math notranslate nohighlight">\(n\)</span> <em>variables, with one
+chain on all of</em> <span class="math notranslate nohighlight">\(\mathbb R^n\)</span>, <em>of the degrees</em> <span class="math notranslate nohighlight">\(\beta_1, \ldots, \beta_n\)</span>. <em>The points where all are 0 and their
+Jacobian is not are at most</em></p>
+<div class="math notranslate nohighlight">
+\[2^{r (r - 1) / 2} \, \beta_1 \cdots \beta_n \, \big( \min(n, r) \, \alpha + \beta_1 + \ldots + \beta_n - n + 1 \big)^r .\]</div>
+<p>Four things are to be watched.</p>
+<ul class="simple">
+<li><p>It counts only zeros at which the Jacobian is not 0. A peak can be one at which it is 0. The way out is to tilt
+<span class="math notranslate nohighlight">\(\ell\)</span> by a small linear function, which moves the peaks a little and, by Sard’s theorem, for almost every tilt leaves
+no such zero. (With one variable: to look at <span class="math notranslate nohighlight">\(g \pm \epsilon\)</span>.)</p></li>
+<li><p>The chain is on the whole space. A range such as <span class="math notranslate nohighlight">\(s &gt; 0\)</span> needs its log as the variable, and a chain in that.</p></li>
+<li><p>Whole numbers and the count of terms are in the degrees and the length, so the number grows with the data.</p></li>
+<li><p>It is enormous: a chain of the length 10 alone gives <span class="math notranslate nohighlight">\(2^{45}\)</span>.</p></li>
+</ul>
+<p>It covers what is made of exponentials, logs, reciprocals and <span class="math notranslate nohighlight">\(\Phi\)</span>. It does not cover <span class="math notranslate nohighlight">\(\Gamma\)</span>,
+which satisfies no such equations.</p>
+</section>
+<section id="the-models">
+<h2>The models<a class="headerlink" href="#the-models" title="Link to this heading"></a></h2>
+<p>“One number” means Theorem 1: for each number of rows, one bound for all data. “Given data” means Theorem 3: finitely
+many peaks in each closed and bounded part of the open range in which the likelihood is analytic, and no bound for all data known. “Any rows” are exact,
+censored, in ranges and truncated ones, with any weights. “And each highest count” means that a formula has as many terms as some
+count in the data, so that there is one bound for each number of rows and each highest value of that count. The knots, stages, stresses, states, periods, cluster memberships and columns are fixed in number.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 46.0%" />
+<col style="width: 30.0%" />
+<col style="width: 24.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>Rows</p></th>
+<th class="head"><p>Peaks</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Exponential, Weibull, Rayleigh, Gumbel, GumbelLEV, Logistic, LogLogistic, Gompertz, ExpoWeibull, Uniform,
+Hypoexponential, Geometric, DiscreteWeibull, BetaGeometric</p></td>
+<td><p>any</p></td>
+<td><p>one number</p></td>
+</tr>
+<tr class="row-odd"><td><p>Normal, LogNormal, InverseGaussian, BirnbaumSaunders</p></td>
+<td><p>any</p></td>
+<td><p>one number</p></td>
+</tr>
+<tr class="row-even"><td><p>Gamma, Beta, Beta4, GeneralizedGamma, GeneralizedF</p></td>
+<td><p>exact, without windows</p></td>
+<td><p>one number</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same</p></td>
+<td><p>with others among them</p></td>
+<td><p>given data; for all data <strong>not known</strong></p></td>
+</tr>
+<tr class="row-even"><td><p>Gamma and Beta with the shapes held</p></td>
+<td><p>any</p></td>
+<td><p>one number, for each value held</p></td>
+</tr>
+<tr class="row-odd"><td><p>Poisson, NegativeBinomial</p></td>
+<td><p>exact</p></td>
+<td><p>one number</p></td>
+</tr>
+<tr class="row-even"><td><p>the same</p></td>
+<td><p>with others among them</p></td>
+<td><p>one number for each <span class="math notranslate nohighlight">\(N\)</span> and each highest count</p></td>
+</tr>
+<tr class="row-odd"><td><p>an offset, a limited share, zeros, a mixture of a given number of parts, a known hazard ratio, on any of
+these</p></td>
+<td><p>as for the family</p></td>
+<td><p>as for the family</p></td>
+</tr>
+<tr class="row-even"><td><p>proportional hazards, accelerated life, proportional odds, additive hazards, distributional and cure regressions, and
+Royston-Parmar splines on these</p></td>
+<td><p>as for the family</p></td>
+<td><p>as for the family</p></td>
+</tr>
+<tr class="row-odd"><td><p>competing risks on these</p></td>
+<td><p>exact and running; ranges whose cause is not known</p></td>
+<td><p>as for the family</p></td>
+</tr>
+<tr class="row-even"><td><p>the same</p></td>
+<td><p>with ranges whose cause is known (an integral over the range of one cause’s density and the others’ survival)</p></td>
+<td><p>given data; for all data <strong>not known</strong> (one number where all hazards are constant)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cox models with the ties of Breslow and Efron, and binomial regressions with a logit, probit or cloglog link</p></td>
+<td><p>any</p></td>
+<td><p>one number (most have one peak, by a proof of their own)</p></td>
+</tr>
+<tr class="row-even"><td><p>Cox models with exact ties</p></td>
+<td><p>any</p></td>
+<td><p>one number, and each highest count of tied failures</p></td>
+</tr>
+<tr class="row-odd"><td><p>gamma frailty, whose likelihood is a formula</p></td>
+<td><p>exact and running, late entry</p></td>
+<td><p>as for the baseline</p></td>
+</tr>
+<tr class="row-even"><td><p>inverse Gaussian and positive stable frailty; any of the three with counted rows in ranges</p></td>
+<td><p>as for the baseline</p></td>
+<td><p>as for the baseline, and each highest count of failures in a cluster</p></td>
+</tr>
+<tr class="row-odd"><td><p>log-normal frailty, joint models and other integrals over a random effect</p></td>
+<td><p>any</p></td>
+<td><p>given data, where the integral is analytic; for all data <strong>not known</strong></p></td>
+</tr>
+<tr class="row-even"><td><p>growth and Poisson process models whose mean function is a formula of the above, with changes at a time that is estimated</p></td>
+<td><p>any</p></td>
+<td><p>one number</p></td>
+</tr>
+<tr class="row-odd"><td><p>Kijima, ARA, ARI and G1 repair, with a life of the first two lines</p></td>
+<td><p>any</p></td>
+<td><p>one number</p></td>
+</tr>
+<tr class="row-even"><td><p>Clayton, Gumbel, Joe, Frank, AMH and Gaussian copulas, with margins of the first two lines or held</p></td>
+<td><p>any</p></td>
+<td><p>one number for each number of series</p></td>
+</tr>
+<tr class="row-odd"><td><p>Student-t copula</p></td>
+<td><p>any</p></td>
+<td><p>given data; for all data <strong>not known</strong></p></td>
+</tr>
+<tr class="row-even"><td><p>Wiener process</p></td>
+<td><p>exact increments</p></td>
+<td><p>one number</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gamma process</p></td>
+<td><p>exact increments, none of them 0</p></td>
+<td><p>one number</p></td>
+</tr>
+<tr class="row-even"><td><p>multi-state models at constant intensities, with real eigenvalues only (Theorem 2, 5)</p></td>
+<td><p>visits</p></td>
+<td><p>one number</p></td>
+</tr>
+<tr class="row-odd"><td><p>multi-state models with states that lead round</p></td>
+<td><p>visits</p></td>
+<td><p>there can be <strong>infinitely many</strong> (Theorem 4)</p></td>
+</tr>
+<tr class="row-even"><td><p>states that can be recorded wrongly</p></td>
+<td><p>visits</p></td>
+<td><p>one number, with real eigenvalues only; for states that lead round <strong>not known</strong></p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Where a Gamma, a Beta or a family built on them is on its second line with exact failures too:</em> wherever the model uses the
+chance of surviving, or of failing by an age, for those as well. That is so of proportional hazards and odds, a known hazard ratio,
+competing risks, additive hazards, repair and copula margins fitted together, and of least squares and spacings.</p>
+<p>Least squares and spacings of the other models are made of the same functions, and the table holds for their peaks
+too (for a measure to be made small, its valleys). So it does with a prior density that is a formula of them.</p>
+<p>The likelihood is the one that the model has. Where SurPyval works out an integral by a sum, the line on
+random effects is about the integral.</p>
+</section>
+<section id="what-it-does-not-say">
+<h2>What it does not say<a class="headerlink" href="#what-it-does-not-say" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><em>No usable number.</em> <span class="math notranslate nohighlight">\(P(N)\)</span> is only known to exist.</p></li>
+<li><p><em>No bound over all</em> <span class="math notranslate nohighlight">\(N\)</span>. <span class="math notranslate nohighlight">\(P(N)\)</span> is finite for each <span class="math notranslate nohighlight">\(N\)</span>, and for some models it has no
+limit as <span class="math notranslate nohighlight">\(N\)</span> grows. There are data with as many peaks as one likes for the variance of a shared frailty, for a
+mixture of two laws of a place and a scale, for a Logistic seen through windows, and for two states seen at visits; each needs more rows for more peaks. “No limit” on another
+page means that, and does not contradict this one.</p></li>
+<li><p><em>Nothing on a best answer.</em> A likelihood with no peak, or with one that is not the best, is within Theorem 1.</p></li>
+<li><p><em>A flat top can hold infinitely many points,</em> all equally good, as where two parameters cannot be told apart. It counts as one.</p></li>
+<li><p><em>Nothing on a function that a user writes,</em> such as a <code class="docutils literal notranslate"><span class="pre">CustomDistribution</span></code>: one with a sine in it can have infinitely many peaks.</p></li>
+</ul>
+</section>
+<section id="sources">
+<h2>Sources<a class="headerlink" href="#sources" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><ol class="upperalpha simple" start="12">
+<li><p>van den Dries (1998), <em>Tame Topology and O-minimal Structures</em>, Cambridge University Press.</p></li>
+</ol>
+</li>
+<li><p>L. van den Dries (1986), “A generalization of the Tarski-Seidenberg theorem, and some nondefinability results”, <em>Bulletin of the American
+Mathematical Society</em> 15, 189-193.</p></li>
+<li><p>L. van den Dries and P. Speissegger (2000), “The field of reals with multisummable series and the exponential function”,
+<em>Proceedings of the London Mathematical Society</em> 81, 513-565.</p></li>
+<li><ol class="upperalpha simple">
+<li><ol class="upperalpha simple" start="13">
+<li><p>Gabrielov (1968), “Projections of semi-analytic sets”, <em>Functional Analysis and its Applications</em> 2, 282-291.</p></li>
+</ol>
+</li>
+</ol>
+</li>
+<li><ol class="upperalpha simple">
+<li><ol class="upperalpha simple" start="7">
+<li><p>Khovanskii (1991), <em>Fewnomials</em>, American Mathematical Society.</p></li>
+</ol>
+</li>
+</ol>
+</li>
+<li><ol class="upperalpha simple" start="18">
+<li><ol class="upperalpha simple" start="12">
+<li><p>Plackett (1954), “A reduction formula for normal multivariate integrals”, <em>Biometrika</em> 41, 351-360.</p></li>
+</ol>
+</li>
+</ol>
+</li>
+<li><p>P. Speissegger (1999), “The Pfaffian closure of an o-minimal structure”, <em>Journal für die reine und angewandte Mathematik</em> 508,
+189-211.</p></li>
+<li><p>A. J. Wilkie (1996), “Model completeness results for expansions of the ordered field of real numbers by restricted Pfaffian functions and
+the exponential function”, <em>Journal of the American Mathematical Society</em> 9, 1051-1094.</p></li>
+</ul>
+<p><em>How they were checked.</em> Against summaries that a search gives of papers, not against the texts. (K3) and (K4) were compared with the
+abstracts of the papers, and say what those say. The number of points in (K1), for finite <span class="math notranslate nohighlight">\(A_D\)</span>, is stated so in later papers, which
+give it as Theorem 3.2.13 of van den Dries 1998, and in S. Starchenko’s lecture notes <em>Notes on o-minimality</em> (Theorem 2.2, “Uniform
+Finiteness”). (K2) and (K5) are quoted in later papers with the same authors. Of the number in (K6) only the first factor, the term
+<span class="math notranslate nohighlight">\(\min(n, r) \, \alpha\)</span> and the section were seen quoted; the rest is as it is commonly stated. Two open papers that state
+the theorem, whose texts were not seen, are A. Zell, <em>Quantitative study of semi-Pfaffian sets</em> (arXiv math/0401079), and, with a proof, <em>Khovanskii’s Bezout-type Theorem for
+Pfaffian Functions: A Self-Contained Proof, and Applications</em> (arXiv 2607.29267).
+<strong>Not yet done:</strong> to compare all six with the originals, and (K6) with those two.</p>
+<p><em>What rests on them.</em> Theorem 1 rests on (K1), and with Theorem 2 on (K2) to (K4); Theorem 3 on (K1) and (K5). Theorem 4 rests on none of
+them. Nothing on this page rests on (K6). Two theorems on other pages do: Theorem 27 on recurrent events with a
+frailty, whose number is (K6) with two variables, and Theorem 3 on copulas, which uses it with one variable and without the
+number. So do the remarks on
+<code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> and <code class="docutils literal notranslate"><span class="pre">InflectionS</span></code> on the page on growth models.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="normal_direct_any.html" class="btn btn-neutral float-left" title="The Normal in Windows Without a Search" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="offset_bounds.html" class="btn btn-neutral float-right" title="Likelihood-Ratio Bounds of a Model With an Offset" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

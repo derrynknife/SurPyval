@@ -1,0 +1,851 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Cox Partial Likelihood &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The Variance of a Cox Model’s Curve With Weights" href="cox_weights.html" />
+    <link rel="prev" title="Proofs for the Count Models" href="counts.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Cox Partial Likelihood</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-proven">What is proven</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-likelihood">The likelihood</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#concave-and-where-it-is-level">Concave, and where it is level</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#which-directions-rise-for-ever">Which directions rise for ever</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-best-answer-and-only-one">A best answer, and only one</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-ties-change-the-answer">How ties change the answer</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-fits-that-use-it">The fits that use it</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-case-that-can-be-missing-from-its-own-risk-set">A case that can be missing from its own risk set</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-penalty">A penalty</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-ceiling-behind-verified">The ceiling behind “verified”</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-the-code-asks-line-by-line">What the code asks, line by line</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-it-was-tested">How it was tested</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-proven">What is not proven</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Cox Partial Likelihood</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/cox.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-cox-partial-likelihood">
+<h1>The Cox Partial Likelihood<a class="headerlink" href="#the-cox-partial-likelihood" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>This page says when the partial likelihood of <code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> has a best answer, when
+it has only one, and how a fit is proven to have reached it. It covers every way
+of handling ties (<code class="docutils literal notranslate"><span class="pre">breslow</span></code>, <code class="docutils literal notranslate"><span class="pre">efron</span></code>, <code class="docutils literal notranslate"><span class="pre">exact</span></code> and
+<code class="docutils literal notranslate"><span class="pre">kalbfleisch-prentice</span></code>), strata, late entry, start-stop rows, counts and
+weights, and the fits that maximise the same function: a case-cohort sample,
+matched sets, a cause among several, <code class="docutils literal notranslate"><span class="pre">FineGray</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code> where it
+stratifies, and the penalised fits.</p>
+<p><em>What is known.</em> For failures at different ages the condition is Jacobsen’s
+(<em>Existence and Unicity of MLEs in Discrete Exponential Family Distributions</em>,
+Scandinavian Journal of Statistics 16, 1989). It is quoted, as two conditions that are
+the two halves of Theorem 2 (only 0 is level, and only 0 never falls), in section 3.1 of
+H. Ye, X. Zhang and H. Zhou, <em>A Modern Theory for High-dimensional Cox Regression Models</em>, <a class="reference external" href="https://arxiv.org/abs/2204.01161">arXiv:2204.01161</a>. Jacobsen’s paper itself was not at hand.
+That the likelihood runs off where a covariate separates the failures is known as
+monotone likelihood. Nothing here is claimed to be new. The proofs are written
+out so that each can be compared with what the code does, ties and weights
+included.</p>
+<section id="what-is-proven">
+<h2>What is proven<a class="headerlink" href="#what-is-proven" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Fit</p></th>
+<th class="head"><p>Existence</p></th>
+<th class="head"><p>One best answer</p></th>
+<th class="head"><p>The fit in hand</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CoxPH</span></code>, any ties, strata, late entry, counts and weights</p></td>
+<td><p>exact (Theorem 2)</p></td>
+<td><p>exact (Theorem 2)</p></td>
+<td><p>Theorem 7; Theorem 8 for exact ties</p></td>
+</tr>
+<tr class="row-odd"><td><p>Each cause of several; <code class="docutils literal notranslate"><span class="pre">FineGray</span></code>; matched sets; <code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code> where the
+additive covariates only divide the units into groups</p></td>
+<td><p>exact (Theorem 4)</p></td>
+<td><p>exact (Theorem 4)</p></td>
+<td><p>Theorem 7; the root’s own check for <code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>A case-cohort sample by <code class="docutils literal notranslate"><span class="pre">prentice</span></code>, <code class="docutils literal notranslate"><span class="pre">lin-ying</span></code>, <code class="docutils literal notranslate"><span class="pre">barlow</span></code> and
+<code class="docutils literal notranslate"><span class="pre">borgan-ii</span></code></p></td>
+<td><p>exact (Theorem 4)</p></td>
+<td><p>exact (Theorem 4)</p></td>
+<td><p>Theorem 7</p></td>
+</tr>
+<tr class="row-odd"><td><p>A case-cohort sample by <code class="docutils literal notranslate"><span class="pre">self-prentice</span></code> and <code class="docutils literal notranslate"><span class="pre">borgan-i</span></code></p></td>
+<td><p>exact (Theorem 5)</p></td>
+<td><p>exact (Theorem 5)</p></td>
+<td><p>Theorem 7</p></td>
+</tr>
+<tr class="row-even"><td><p>Penalised</p></td>
+<td><p>exact (Theorem 6)</p></td>
+<td><p>yes with some ridge on every column that is penalised; false in general
+for a lasso alone (Theorem 6)</p></td>
+<td><p>not proven here</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="the-likelihood">
+<h2>The likelihood<a class="headerlink" href="#the-likelihood" title="Link to this heading"></a></h2>
+<p>Row <span class="math notranslate nohighlight">\(i\)</span> has the covariates <span class="math notranslate nohighlight">\(z_i\)</span>, a stratum, and is watched after
+<span class="math notranslate nohighlight">\(l_i\)</span> and up to <span class="math notranslate nohighlight">\(x_i\)</span>, where it fails or is still running. Several
+rows can be stretches of one unit: nothing below asks whose a row is. A count
+<span class="math notranslate nohighlight">\(n\)</span> stands for <span class="math notranslate nohighlight">\(n\)</span> equal rows. An <em>event</em> is a stratum with an age at
+which something failed in it. Its <em>risk set</em> <span class="math notranslate nohighlight">\(R\)</span> holds the rows of the
+stratum with <span class="math notranslate nohighlight">\(l_i &lt; t \le x_i\)</span>. Of these, <span class="math notranslate nohighlight">\(D\)</span> are the <span class="math notranslate nohighlight">\(m\)</span> that
+fail there, and <span class="math notranslate nohighlight">\(S\)</span>, the <em>survivors</em>, are the others. Let
+<span class="math notranslate nohighlight">\(\eta_i = \beta' z_i\)</span>. The log partial likelihood <span class="math notranslate nohighlight">\(\ell\)</span> is a sum of
+one term for each event:</p>
+<p><em>Breslow’s ties, and Efron’s.</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{i \in D} w_i \eta_i - \sum_k c_k \log \sum_{i \in R} a_{ki} e^{\eta_i} ,
+\qquad \sum_k c_k = \sum_{i \in D} w_i ,\]</div>
+<p>with every <span class="math notranslate nohighlight">\(c_k &gt; 0\)</span> and <span class="math notranslate nohighlight">\(a_{ki} &gt; 0\)</span>. For Breslow there is one
+<span class="math notranslate nohighlight">\(k\)</span> and <span class="math notranslate nohighlight">\(a_i = w_i\)</span>. For Efron <span class="math notranslate nohighlight">\(k = 0, \ldots, m - 1\)</span>,
+<span class="math notranslate nohighlight">\(c_k\)</span> is the mean weight of the deaths, and <span class="math notranslate nohighlight">\(a_{ki}\)</span> is <span class="math notranslate nohighlight">\(w_i\)</span>
+for a survivor and <span class="math notranslate nohighlight">\((1 - k / m) w_i &gt; 0\)</span> for a death. Weights are above 0
+(the code refuses one that is not), and are 1 if none are given. The theorems hold with
+strata and weights together, which the code does not take together.</p>
+<p><em>Kalbfleisch and Prentice’s ties.</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{i \in D} \eta_i - \log \sum_{A \subset R, \, |A| = m}
+\exp \sum_{i \in A} \eta_i .\]</div>
+<p><em>Exact ties.</em> The log of the chance that all of <span class="math notranslate nohighlight">\(D\)</span> come before all of
+<span class="math notranslate nohighlight">\(S\)</span>, for independent exponential lives with the rates <span class="math notranslate nohighlight">\(e^{\eta_i}\)</span>.
+With no survivor it is 0. The code takes these two without weights only.</p>
+<p>With one death all four are the same.</p>
+</section>
+<section id="concave-and-where-it-is-level">
+<h2>Concave, and where it is level<a class="headerlink" href="#concave-and-where-it-is-level" title="Link to this heading"></a></h2>
+<p>For a direction <span class="math notranslate nohighlight">\(d\)</span> of the coefficients let <span class="math notranslate nohighlight">\(v_i = d' z_i\)</span>. Call
+<span class="math notranslate nohighlight">\(d\)</span> <em>level at an event</em> if</p>
+<ul class="simple">
+<li><p>(Breslow, Efron) <span class="math notranslate nohighlight">\(v\)</span> is the same for every row of <span class="math notranslate nohighlight">\(R\)</span>;</p></li>
+<li><p>(Kalbfleisch-Prentice, exact) the same, or <span class="math notranslate nohighlight">\(S\)</span> is empty.</p></li>
+</ul>
+<p>Call it <em>level</em> if it is so at every event.</p>
+<p><strong>Theorem 1.</strong> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is concave. If</em> <span class="math notranslate nohighlight">\(d\)</span> <em>is level at an event, the
+term of that event does not change along</em> <span class="math notranslate nohighlight">\(d\)</span>, <em>from any</em> <span class="math notranslate nohighlight">\(\beta\)</span>.
+<em>If not, the term’s second derivative along</em> <span class="math notranslate nohighlight">\(d\)</span> <em>is below 0 everywhere.</em></p>
+<p><em>Proof of it for the first three.</em> Let <span class="math notranslate nohighlight">\(g(s) = \log \sum_i a_i e^{\eta_i + s v_i}\)</span>
+with <span class="math notranslate nohighlight">\(a_i &gt; 0\)</span>. Its second derivative is the variance of <span class="math notranslate nohighlight">\(v\)</span> under
+weights that are all above 0. So it is at least 0, and it is 0 only if <span class="math notranslate nohighlight">\(v\)</span>
+is one number, and then at every <span class="math notranslate nohighlight">\(s\)</span>. For Breslow and Efron, a term is
+linear less a sum of such <span class="math notranslate nohighlight">\(g\)</span>, each over <span class="math notranslate nohighlight">\(R\)</span>. If <span class="math notranslate nohighlight">\(v\)</span> is one
+number <span class="math notranslate nohighlight">\(u\)</span> on <span class="math notranslate nohighlight">\(R\)</span>, the term moves by
+<span class="math notranslate nohighlight">\(u \sum_D w_i - u \sum_k c_k = 0\)</span>.</p>
+<p>For Kalbfleisch and Prentice, <span class="math notranslate nohighlight">\(g\)</span> is over the groups <span class="math notranslate nohighlight">\(A\)</span> of
+<span class="math notranslate nohighlight">\(m\)</span> rows, with the sums of <span class="math notranslate nohighlight">\(v\)</span> over them. With no survivor there is
+one group, <span class="math notranslate nohighlight">\(D\)</span>, and the term is 0. Else <span class="math notranslate nohighlight">\(1 \le m &lt; |R|\)</span>, and any two
+rows of <span class="math notranslate nohighlight">\(R\)</span> can be exchanged in a group that holds one of them and not the
+other. So the sums are one number only if <span class="math notranslate nohighlight">\(v\)</span> is.</p>
+<p><em>Proof of it for exact ties.</em> With no survivor the term is 0. Else let <span class="math notranslate nohighlight">\(T\)</span> be the
+first age among the survivors, which is exponential with the rate
+<span class="math notranslate nohighlight">\(e^\lambda = \sum_S e^{\eta_i}\)</span>, and <span class="math notranslate nohighlight">\(w = \log (T e^{\lambda})\)</span>. Along
+<span class="math notranslate nohighlight">\(d\)</span> let <span class="math notranslate nohighlight">\(b_j(s)\)</span> be <span class="math notranslate nohighlight">\(\eta_j - \lambda\)</span> for a death <span class="math notranslate nohighlight">\(j\)</span>,
+and <span class="math notranslate nohighlight">\(h(y) = \log (1 - e^{-e^y})\)</span>. The chance is</p>
+<div class="math notranslate nohighlight">
+\[P = \int e^{-U} dw , \qquad U(w, s) = e^w - w - \sum_{j \in D} h(w + b_j(s)) .\]</div>
+<p>With <span class="math notranslate nohighlight">\(y = \log x\)</span>, <span class="math notranslate nohighlight">\(h' = x / (e^x - 1)\)</span>, which lies between 0 and 1
+and falls as <span class="math notranslate nohighlight">\(x\)</span> grows. So <span class="math notranslate nohighlight">\(h' &gt; 0 &gt; h''\)</span>. The first derivative
+<span class="math notranslate nohighlight">\(b_j' = v_j - \bar v\)</span> with <span class="math notranslate nohighlight">\(\bar v\)</span> the mean of <span class="math notranslate nohighlight">\(v\)</span> over the
+survivors, weighted by their rates, and <span class="math notranslate nohighlight">\(b_j'' = -V\)</span>, with <span class="math notranslate nohighlight">\(V \ge 0\)</span>
+the variance there. Let <span class="math notranslate nohighlight">\(E\)</span> and <span class="math notranslate nohighlight">\(\mathrm{Var}\)</span> be under the density
+<span class="math notranslate nohighlight">\(e^{-U} / P\)</span>, and write <span class="math notranslate nohighlight">\(h_j\)</span> for <span class="math notranslate nohighlight">\(h(w + b_j)\)</span>. Differentiating
+twice under the integral (every factor that comes down is bounded, for <span class="math notranslate nohighlight">\(s\)</span>
+in a bounded range),</p>
+<div class="math notranslate nohighlight">
+\[(\log P)'' = E \sum_j \left( h_j'' b_j'^2 - h_j' V \right)
++ \mathrm{Var} \, f , \qquad f = \sum_j h_j' b_j' .\]</div>
+<p>Lemma D, below, bounds the variance by <span class="math notranslate nohighlight">\(E (f_w^2 / U_{ww})\)</span>. With
+<span class="math notranslate nohighlight">\(p_j = -h_j'' &gt; 0\)</span>, <span class="math notranslate nohighlight">\(f_w = - \sum_j p_j b_j'\)</span> and
+<span class="math notranslate nohighlight">\(U_{ww} = e^w + \sum_j p_j\)</span>. By Cauchy and Schwarz
+<span class="math notranslate nohighlight">\(f_w^2 \le \sum_j p_j \, \sum_j p_j b_j'^2\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[(\log P)'' \le - E \left( \frac{e^w}{e^w + \sum_j p_j} \sum_j p_j b_j'^2
++ V \sum_j h_j' \right) \le 0 .\]</div>
+<p>It is 0 only if <span class="math notranslate nohighlight">\(V = 0\)</span> and every <span class="math notranslate nohighlight">\(b_j' = 0\)</span>: <span class="math notranslate nohighlight">\(v\)</span> is one number
+on <span class="math notranslate nohighlight">\(S\)</span>, and each death has that number too. If it is so,
+<span class="math notranslate nohighlight">\(b_j\)</span> does not move, and neither does <span class="math notranslate nohighlight">\(P\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma D.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\rho = e^{-U} / P\)</span> <em>be the density above at one</em>
+<span class="math notranslate nohighlight">\(s\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(f\)</span> <em>as above. Then</em> <span class="math notranslate nohighlight">\(\mathrm{Var} \, f \le
+E (f'^2 / U'')\)</span>. (This is the inequality of Brascamp and Lieb on a line.)</p>
+<p><em>Proof.</em> Take the mean off <span class="math notranslate nohighlight">\(f\)</span>; <span class="math notranslate nohighlight">\(f'\)</span> stays. Let
+<span class="math notranslate nohighlight">\(\psi = \rho^{-1} \int_{-\infty}^w f \rho\)</span>, so that
+<span class="math notranslate nohighlight">\((\psi \rho)' = f \rho\)</span>, which is <span class="math notranslate nohighlight">\(f = \psi' - U' \psi\)</span>. All of
+<span class="math notranslate nohighlight">\(f\)</span>, <span class="math notranslate nohighlight">\(f'\)</span>, <span class="math notranslate nohighlight">\(\psi\)</span> and <span class="math notranslate nohighlight">\(\psi'\)</span> are bounded: as <span class="math notranslate nohighlight">\(U\)</span>
+is convex, the part of <span class="math notranslate nohighlight">\(\rho\)</span> beyond <span class="math notranslate nohighlight">\(w\)</span>, over <span class="math notranslate nohighlight">\(\rho(w)\)</span>, is at
+most <span class="math notranslate nohighlight">\(1 / |U'(w)|\)</span> on the side where <span class="math notranslate nohighlight">\(\rho\)</span> falls away, so
+<span class="math notranslate nohighlight">\(|U' \psi| \le \max |f|\)</span> far out on both sides, where <span class="math notranslate nohighlight">\(|U'|\)</span> is at
+least a number above 0 (it tends to <span class="math notranslate nohighlight">\(m + 1\)</span> on the left and grows without
+end on the right). And <span class="math notranslate nohighlight">\(\rho\)</span> goes to 0 at both ends. So the terms at the
+ends of the integrals by parts are 0:</p>
+<div class="math notranslate nohighlight">
+\[E f^2 = \int f (\psi \rho)' = - E (f' \psi) .\]</div>
+<p>As <span class="math notranslate nohighlight">\(f' = \psi'' - U'' \psi - U' \psi'\)</span> and
+<span class="math notranslate nohighlight">\(\rho (\psi'' - U' \psi') = (\psi' \rho)'\)</span>, the same number is
+<span class="math notranslate nohighlight">\(E (U'' \psi^2) + E \psi'^2\)</span>. So <span class="math notranslate nohighlight">\(E (U'' \psi^2) \le E f^2\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[E f^2 = - E \left( \frac{f'}{\sqrt{U''}} \sqrt{U''} \psi \right)
+\le \sqrt{E (f'^2 / U'')} \sqrt{E f^2} . \qquad \blacksquare\]</div>
+</section>
+<section id="which-directions-rise-for-ever">
+<h2>Which directions rise for ever<a class="headerlink" href="#which-directions-rise-for-ever" title="Link to this heading"></a></h2>
+<p>Say that <span class="math notranslate nohighlight">\(d\)</span> <em>never falls at an event</em> if</p>
+<ul class="simple">
+<li><p>(Breslow, Efron) the deaths all have the same <span class="math notranslate nohighlight">\(v\)</span>, and no survivor has a
+higher one: <span class="math notranslate nohighlight">\(\min_D v = \max_R v\)</span>;</p></li>
+<li><p>(Kalbfleisch-Prentice, exact) no survivor has a higher <span class="math notranslate nohighlight">\(v\)</span> than any of
+the deaths, <span class="math notranslate nohighlight">\(\min_D v \ge \max_S v\)</span>, or there is no survivor.</p></li>
+</ul>
+<p><strong>Lemma E.</strong> <em>If</em> <span class="math notranslate nohighlight">\(d\)</span> <em>never falls at an event, that event’s term does not
+fall along</em> <span class="math notranslate nohighlight">\(d\)</span>, <em>from any</em> <span class="math notranslate nohighlight">\(\beta\)</span>. <em>If not, it goes to</em>
+<span class="math notranslate nohighlight">\(-\infty\)</span> <em>along</em> <span class="math notranslate nohighlight">\(d\)</span>, <em>from any</em> <span class="math notranslate nohighlight">\(\beta\)</span>. <em>Every term has an
+upper bound that does not depend on</em> <span class="math notranslate nohighlight">\(\beta\)</span>.</p>
+<p><em>Proof.</em> For <span class="math notranslate nohighlight">\(g\)</span> as above, the slope <span class="math notranslate nohighlight">\(g'(s)\)</span> is a mean of <span class="math notranslate nohighlight">\(v\)</span>.
+It rises to <span class="math notranslate nohighlight">\(\max v\)</span> as <span class="math notranslate nohighlight">\(s\)</span> grows.</p>
+<p><em>Breslow and Efron.</em> So the term’s slope falls to
+<span class="math notranslate nohighlight">\(\sum_D w_i v_i - \sum_D w_i \max_R v = \sum_D w_i (v_i - \max_R v)\)</span>. This is
+0 if every death is at the maximum, and then the slope is at least 0 everywhere. It
+is below 0 if not. The bound: the sum in a log is at least
+<span class="math notranslate nohighlight">\(\min_i a_{ki} \, e^{\max_R \eta}\)</span>, so the term is at most
+<span class="math notranslate nohighlight">\(- \sum_k c_k \log \min_i a_{ki}\)</span>.</p>
+<p><em>Kalbfleisch and Prentice.</em> The limit is <span class="math notranslate nohighlight">\(\sum_D v\)</span> less the largest sum of
+<span class="math notranslate nohighlight">\(v\)</span> over <span class="math notranslate nohighlight">\(m\)</span> rows of <span class="math notranslate nohighlight">\(R\)</span>. That is 0 if no survivor is above a
+death. If one is, exchanging the two gives a larger sum, and the limit is below 0.
+The bound is 0, as <span class="math notranslate nohighlight">\(D\)</span> is one of the groups.</p>
+<p><em>Exact.</em> The bound is 0, as it is the log of a chance. Let <span class="math notranslate nohighlight">\(M = \max_S v\)</span>. If
+every death has <span class="math notranslate nohighlight">\(v_j \ge M\)</span>, divide all the rates by <span class="math notranslate nohighlight">\(e^{s M}\)</span>, which
+changes no order. As <span class="math notranslate nohighlight">\(s\)</span> grows the deaths’ rates do not fall and the
+survivors’ do not rise, so the chance does not fall. If some <span class="math notranslate nohighlight">\(v_j &lt; M\)</span>, the
+chance is at most the chance that <span class="math notranslate nohighlight">\(j\)</span> comes before a survivor with
+<span class="math notranslate nohighlight">\(v_i = M\)</span>, which is <span class="math notranslate nohighlight">\(1 / (1 + e^{\eta_i - \eta_j + s (M - v_j)})\)</span> and
+goes to 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="a-best-answer-and-only-one">
+<h2>A best answer, and only one<a class="headerlink" href="#a-best-answer-and-only-one" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(N\)</span> be the directions that never fall at any event, and <span class="math notranslate nohighlight">\(L\)</span> the
+level ones. <span class="math notranslate nohighlight">\(L\)</span> is a linear space and lies in <span class="math notranslate nohighlight">\(N\)</span>.</p>
+<p><strong>Theorem 2.</strong> <em>The partial likelihood has a best answer if and only if every
+direction that never falls at any event is level at every event,</em> <span class="math notranslate nohighlight">\(N = L\)</span>.
+<em>If so, the best answers are one of them plus all of</em> <span class="math notranslate nohighlight">\(L\)</span>, <em>so there is only
+one if and only if</em> <span class="math notranslate nohighlight">\(L = \{0\}\)</span>. <em>If not, there is none, and the likelihood
+rises for ever along each direction in</em> <span class="math notranslate nohighlight">\(N\)</span> <em>and not in</em> <span class="math notranslate nohighlight">\(L\)</span>, <em>from
+any coefficients.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(d\)</span> be in <span class="math notranslate nohighlight">\(N\)</span> and not in <span class="math notranslate nohighlight">\(L\)</span>. No term falls along
+<span class="math notranslate nohighlight">\(d\)</span>, and at least one has a second derivative below 0 everywhere. A function
+that never falls and is strictly concave rises everywhere. So no
+<span class="math notranslate nohighlight">\(\beta\)</span> is best.</p>
+<p>Let <span class="math notranslate nohighlight">\(N = L\)</span>. By Theorem 1 <span class="math notranslate nohighlight">\(\ell\)</span> does not change along <span class="math notranslate nohighlight">\(L\)</span>, so
+look at the <span class="math notranslate nohighlight">\(\beta\)</span> at right angles to it. A direction <span class="math notranslate nohighlight">\(d \ne 0\)</span> among
+them is not in <span class="math notranslate nohighlight">\(L\)</span>, so not in <span class="math notranslate nohighlight">\(N\)</span>. By Lemma E some term goes to
+<span class="math notranslate nohighlight">\(-\infty\)</span> along it, and the others are bounded above. By Lemma A of
+<a class="reference internal" href="semiparametric.html"><span class="doc">Regression With a Free Baseline</span></a> there is a highest value. By Theorem 1 <span class="math notranslate nohighlight">\(\ell\)</span> is
+strictly concave there, as no <span class="math notranslate nohighlight">\(d \ne 0\)</span> is level, so there is one highest
+point. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><span class="math notranslate nohighlight">\(L = \{0\}\)</span> says that the differences <span class="math notranslate nohighlight">\(z_i - z_j\)</span> of rows in one risk
+set (for Kalbfleisch-Prentice and exact ties, of an event with a survivor), of all
+events together, span the space of the coefficients.</p>
+<p><strong>It is not enough that the covariates have full rank</strong>, not even after their
+means are taken off. <code class="docutils literal notranslate"><span class="pre">CoxPH.fit([1,</span> <span class="pre">2,</span> <span class="pre">3],</span> <span class="pre">[[1],</span> <span class="pre">[0],</span> <span class="pre">[0]],</span> <span class="pre">c=[1,</span> <span class="pre">0,</span> <span class="pre">0])</span></code> has a
+covariate that varies, but its one unit with a 1 has left before the first
+failure. Of the units at risk together at a failure none differ, and the
+likelihood is the same at every <span class="math notranslate nohighlight">\(\beta\)</span>. The same comes of a covariate that
+marks the strata, and of late entry.</p>
+</section>
+<section id="how-ties-change-the-answer">
+<h2>How ties change the answer<a class="headerlink" href="#how-ties-change-the-answer" title="Link to this heading"></a></h2>
+<p><strong>Theorem 3.</strong> <em>(a) Efron’s condition is Breslow’s, for existence and for one best
+answer, and the weights enter neither. (b) So is that of the exact ties
+Kalbfleisch and Prentice’s. (c) If there is a best answer with the exact ties, there
+is one with Breslow’s, and if it is the only one there, so is Breslow’s. (d) Neither
+holds the other way round. (e) With no two failures of a stratum at one age all four
+are the same.</em></p>
+<p><em>Proof.</em> (a), (b): the definitions of <span class="math notranslate nohighlight">\(N\)</span> and <span class="math notranslate nohighlight">\(L\)</span> are the same and name no
+weight. (e): with one death, and so <span class="math notranslate nohighlight">\(\min_D v\)</span> that death’s own, “never falls”
+says the same in both; and with one death and no survivor <span class="math notranslate nohighlight">\(v\)</span> is one number.</p>
+<p>(c) Write <span class="math notranslate nohighlight">\(N_B, L_B\)</span> and <span class="math notranslate nohighlight">\(N_E, L_E\)</span> for the two. <span class="math notranslate nohighlight">\(L_B \subset L_E\)</span>
+and <span class="math notranslate nohighlight">\(N_B \subset N_E\)</span>, by their definitions. Let <span class="math notranslate nohighlight">\(N_E = L_E\)</span> and
+<span class="math notranslate nohighlight">\(d\)</span> be in <span class="math notranslate nohighlight">\(N_B\)</span>. Then <span class="math notranslate nohighlight">\(d\)</span> is in <span class="math notranslate nohighlight">\(L_E\)</span>, so <span class="math notranslate nohighlight">\(v\)</span> is one
+number on every risk set with a survivor. On one without, <span class="math notranslate nohighlight">\(R = D\)</span>, and
+<span class="math notranslate nohighlight">\(d\)</span> in <span class="math notranslate nohighlight">\(N_B\)</span> says that the deaths have the same <span class="math notranslate nohighlight">\(v\)</span>. So <span class="math notranslate nohighlight">\(d\)</span>
+is in <span class="math notranslate nohighlight">\(L_B\)</span>, and <span class="math notranslate nohighlight">\(N_B = L_B\)</span>. If <span class="math notranslate nohighlight">\(L_E = \{0\}\)</span>, so is
+<span class="math notranslate nohighlight">\(L_B\)</span>.</p>
+<p>(d) <em>Existence.</em> Units with the covariate 3, 2, 1 and 0. The first two fail at 2, and
+the others are still running at 5 and 6. Both deaths are above both survivors, so
+with the exact ties the coefficient runs off. They are not level: Breslow’s and
+Efron’s terms go to <span class="math notranslate nohighlight">\(-\infty\)</span> on both sides, and there is a best answer.
+<em>One best answer.</em> Two units with the covariates 1 and 0 fail together, and nothing
+else is at risk. Breslow’s term is <span class="math notranslate nohighlight">\(\beta - 2 \log (1 + e^\beta)\)</span>, highest at 0
+alone. With the exact ties the likelihood is 1 at every <span class="math notranslate nohighlight">\(\beta\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>In words: with the exact ties a failure has to be at or above every <em>survivor</em>. With
+Breslow’s or Efron’s it has to be at or above everything at risk, the others that
+fail with it included. So these two can hold a coefficient back only by comparing
+units that failed together with each other, in an order the data do not tell.</p>
+</section>
+<section id="the-fits-that-use-it">
+<h2>The fits that use it<a class="headerlink" href="#the-fits-that-use-it" title="Link to this heading"></a></h2>
+<p><strong>Theorem 4.</strong> <em>Theorem 2 holds, word for word, for these, with the rows named.</em></p>
+<ul class="simple">
+<li><p><em>Start-stop rows</em> (<code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> with time-varying covariates). Each stretch is a row.
+Nothing above used that rows are different units.</p></li>
+<li><p><em>One cause among several, by cause.</em> For each cause, a failure of another cause is a
+row still running at its age. The likelihood of all causes is the product, and each
+factor has coefficients of its own. So there is a best answer if and only if each
+cause has one.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">FineGray</span></code>. Breslow’s term, where the risk set also holds every unit that failed
+of another cause before <span class="math notranslate nohighlight">\(t\)</span>, with the weight <span class="math notranslate nohighlight">\(G(t-) / G(x_i-)\)</span> in the
+sum, times its sampling weight. <span class="math notranslate nohighlight">\(G\)</span> is the estimate of the chance of still
+being watched. The weight changes with the event, which <span class="math notranslate nohighlight">\(a_{ki}\)</span> allows. It is
+above 0: <span class="math notranslate nohighlight">\(G\)</span> drops to 0 only at an age at which everything still watched leaves,
+and then nothing fails later. In a stratified fit that is so in each stratum, with
+its own <span class="math notranslate nohighlight">\(G\)</span> or one for all. (With late entry the weight has a second factor,
+for the entries, and the code refuses data in which either is 0 at an age where it is
+needed.) So each failure of another cause is a row that is at risk at every later
+event of its stratum.</p></li>
+<li><p><em>Matched sets</em> (<code class="docutils literal notranslate"><span class="pre">fit_nested_case_control</span></code>). Each set is a stratum with one event,
+the cases against the controls. Its <code class="docutils literal notranslate"><span class="pre">exact</span></code> is the form of Kalbfleisch and Prentice.
+A set without a case has no event. One without a control is left out: with
+<code class="docutils literal notranslate"><span class="pre">exact</span></code> its term is 0, and with the two others leaving it out is a choice.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fit_case_cohort</span></code> by <code class="docutils literal notranslate"><span class="pre">prentice</span></code>, <code class="docutils literal notranslate"><span class="pre">lin-ying</span></code>, <code class="docutils literal notranslate"><span class="pre">barlow</span></code> <em>and</em> <code class="docutils literal notranslate"><span class="pre">borgan-ii</span></code>.
+Breslow’s or Efron’s term, of the sampled rows with weights above 0. For
+<code class="docutils literal notranslate"><span class="pre">prentice</span></code> a case from outside the subcohort is at risk at its own event alone,
+which is a late entry.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code> <em>where the additive covariates only divide the units into groups.</em> Its
+equations are the slope of a Cox likelihood stratified by the groups, with Breslow’s
+ties (Theorem 22 of the page on the fits by other measures), over the failures up to
+the last age that it uses. A failure after that age is a row still running. So the
+equations have a root if and only if <span class="math notranslate nohighlight">\(N = L\)</span>, and one root if and only if
+<span class="math notranslate nohighlight">\(L = \{0\}\)</span> as well.</p></li>
+</ul>
+<p><em>Proof.</em> Each is a sum of terms of the form above, with every <span class="math notranslate nohighlight">\(a_{ki} &gt; 0\)</span> on
+the risk set named. The proofs of Theorems 1 and 2 used nothing else. For
+<code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code>: a concave function with a continuous slope is highest exactly where the
+slope is 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="a-case-that-can-be-missing-from-its-own-risk-set">
+<h2>A case that can be missing from its own risk set<a class="headerlink" href="#a-case-that-can-be-missing-from-its-own-risk-set" title="Link to this heading"></a></h2>
+<p>Self-Prentice’s pseudo-likelihood compares each case with the subcohort at risk at its
+age. A case from the subcohort is one of these. A case from outside it is not, and is in
+no risk set at all. <code class="docutils literal notranslate"><span class="pre">borgan-i</span></code> does the same with weights by stratum. For case
+<span class="math notranslate nohighlight">\(i\)</span> let <span class="math notranslate nohighlight">\(Q_i\)</span> be the subcohort at risk. The code refuses data where one is
+empty. Then</p>
+<div class="math notranslate nohighlight">
+\[\ell = \sum_i \left( \eta_i - \log \sum_{k \in Q_i} a_k e^{\eta_k} \right) ,\]</div>
+<p>and the term of a case from outside can rise without end: its <span class="math notranslate nohighlight">\(v_i\)</span> can be above
+all of <span class="math notranslate nohighlight">\(Q_i\)</span>. So one case can gain what another loses, and it is the sum that decides.
+Let</p>
+<div class="math notranslate nohighlight">
+\[A(d) = \sum_i \left( v_i - \max_{k \in Q_i} v_k \right) , \qquad v = d' z .\]</div>
+<p><strong>Theorem 5.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(L\)</span> <em>be the directions with</em> <span class="math notranslate nohighlight">\(A(d) = 0\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(v\)</span> <em>one number on each</em> <span class="math notranslate nohighlight">\(Q_i\)</span>. <em>There is a best answer if and only if</em>
+<span class="math notranslate nohighlight">\(A(d) &lt; 0\)</span> <em>for every</em> <span class="math notranslate nohighlight">\(d\)</span> <em>not in</em> <span class="math notranslate nohighlight">\(L\)</span>. <em>If so, the best answers are
+one of them plus all of</em> <span class="math notranslate nohighlight">\(L\)</span>.</p>
+<p><em>Proof.</em> As in Theorem 1 <span class="math notranslate nohighlight">\(\ell\)</span> is concave along <span class="math notranslate nohighlight">\(d\)</span>, with a second
+derivative that is 0 everywhere if <span class="math notranslate nohighlight">\(v\)</span> is one number on each <span class="math notranslate nohighlight">\(Q_i\)</span>, and
+below 0 everywhere if not. As in Lemma E its slope falls to <span class="math notranslate nohighlight">\(A(d)\)</span>. If
+<span class="math notranslate nohighlight">\(A(d) &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\ell\)</span> goes to <span class="math notranslate nohighlight">\(+\infty\)</span>. If <span class="math notranslate nohighlight">\(A(d) = 0\)</span> and
+<span class="math notranslate nohighlight">\(d\)</span> is not in <span class="math notranslate nohighlight">\(L\)</span>, the slope falls to 0 and is strictly falling, so it is
+above 0 everywhere. In both cases there is no best answer. If <span class="math notranslate nohighlight">\(A(d) &lt; 0\)</span>,
+<span class="math notranslate nohighlight">\(\ell\)</span> goes to <span class="math notranslate nohighlight">\(-\infty\)</span>. Along <span class="math notranslate nohighlight">\(d\)</span> in <span class="math notranslate nohighlight">\(L\)</span> the slope is
+<span class="math notranslate nohighlight">\(A(d) = 0\)</span> everywhere. <span class="math notranslate nohighlight">\(L\)</span> is a linear space, as <span class="math notranslate nohighlight">\(A\)</span> is linear where
+<span class="math notranslate nohighlight">\(v\)</span> is one number on each <span class="math notranslate nohighlight">\(Q_i\)</span>. The rest is as in Theorem 2.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><span class="math notranslate nohighlight">\(N\)</span> and <span class="math notranslate nohighlight">\(L\)</span> cannot be read off one event at a time here. That no case is
+below the highest of its <span class="math notranslate nohighlight">\(Q_i\)</span>, and something is not level, is enough for there
+to be no best answer. It is not needed. Eight units, the first five the subcohort of a
+cohort of 40:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Age</p></th>
+<th class="head"><p>4</p></th>
+<th class="head"><p>7</p></th>
+<th class="head"><p>2</p></th>
+<th class="head"><p>8</p></th>
+<th class="head"><p>1</p></th>
+<th class="head"><p>6</p></th>
+<th class="head"><p>3</p></th>
+<th class="head"><p>5</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Covariate</p></td>
+<td><p>0</p></td>
+<td><p>2</p></td>
+<td><p>2</p></td>
+<td><p>2</p></td>
+<td><p>0</p></td>
+<td><p>2</p></td>
+<td><p>3</p></td>
+<td><p>3</p></td>
+</tr>
+<tr class="row-odd"><td><p>Known</p></td>
+<td><p>runs</p></td>
+<td><p>runs</p></td>
+<td><p>failed</p></td>
+<td><p>failed</p></td>
+<td><p>failed</p></td>
+<td><p>failed</p></td>
+<td><p>failed</p></td>
+<td><p>failed</p></td>
+</tr>
+<tr class="row-even"><td><p>Less the highest at risk in the subcohort</p></td>
+<td></td>
+<td></td>
+<td><p>0</p></td>
+<td><p>0</p></td>
+<td><p>-2</p></td>
+<td><p>0</p></td>
+<td><p>1</p></td>
+<td><p>1</p></td>
+</tr>
+</tbody>
+</table>
+<p>The last row adds up to 0, so the likelihood rises for ever, though one case is
+below three units of the subcohort.</p>
+</section>
+<section id="a-penalty">
+<h2>A penalty<a class="headerlink" href="#a-penalty" title="Link to this heading"></a></h2>
+<p>The penalised fits maximise <span class="math notranslate nohighlight">\(\ell - P\)</span>, with <span class="math notranslate nohighlight">\(P\)</span> the sum over the columns
+of <span class="math notranslate nohighlight">\(\kappa_j (\alpha |\beta_j| + (1 - \alpha) \beta_j^2 / 2)\)</span>, in the units of
+the covariates that the fit uses, or with <span class="math notranslate nohighlight">\(\alpha\)</span> times a multiple above 0 of
+the length of the coefficients of a group for a penalty by groups. A column with
+<span class="math notranslate nohighlight">\(\kappa_j = 0\)</span> is <em>free</em>. Let <span class="math notranslate nohighlight">\(F\)</span> be the directions that move free columns
+only.</p>
+<p><strong>Theorem 6.</strong> <em>There is a best answer if and only if every direction of</em> <span class="math notranslate nohighlight">\(F\)</span> <em>in</em>
+<span class="math notranslate nohighlight">\(N\)</span> <em>is in</em> <span class="math notranslate nohighlight">\(L\)</span>. <em>So there always is one where every column is penalised. If</em>
+<span class="math notranslate nohighlight">\(L \cap F = \{0\}\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\alpha &lt; 1\)</span>, <em>there is only one. With</em>
+<span class="math notranslate nohighlight">\(\alpha = 1\)</span> <em>there is only one if</em> <span class="math notranslate nohighlight">\(L = \{0\}\)</span>, <em>and there can be more if
+not.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\ell - P\)</span> is concave. Along a direction not in <span class="math notranslate nohighlight">\(F\)</span>, <span class="math notranslate nohighlight">\(P\)</span>
+grows at least as fast as a multiple of the distance, and <span class="math notranslate nohighlight">\(\ell\)</span> is bounded above
+(Lemma E), so <span class="math notranslate nohighlight">\(\ell - P\)</span> goes to <span class="math notranslate nohighlight">\(-\infty\)</span>. Along one in <span class="math notranslate nohighlight">\(F\)</span> the
+penalty does not move, and <span class="math notranslate nohighlight">\(\ell\)</span> does as in Theorem 2: it rises for ever if the
+direction is in <span class="math notranslate nohighlight">\(N\)</span> and not in <span class="math notranslate nohighlight">\(L\)</span>, stays if it is in <span class="math notranslate nohighlight">\(L\)</span>, and goes to
+<span class="math notranslate nohighlight">\(-\infty\)</span> if it is not in <span class="math notranslate nohighlight">\(N\)</span>. So in the first case there is none. If not,
+<span class="math notranslate nohighlight">\(\ell - P\)</span> does not move along the linear space <span class="math notranslate nohighlight">\(L \cap F\)</span>, goes to
+<span class="math notranslate nohighlight">\(-\infty\)</span> along every other direction, and has a highest value as in Theorem 2.</p>
+<p>Let <span class="math notranslate nohighlight">\(d \ne 0\)</span>. With <span class="math notranslate nohighlight">\(\alpha &lt; 1\)</span> and <span class="math notranslate nohighlight">\(d\)</span> not in <span class="math notranslate nohighlight">\(F\)</span> the
+squares are strictly convex along <span class="math notranslate nohighlight">\(d\)</span>. For <span class="math notranslate nohighlight">\(d\)</span> in <span class="math notranslate nohighlight">\(F\)</span> and not in
+<span class="math notranslate nohighlight">\(L\)</span>, <span class="math notranslate nohighlight">\(\ell\)</span> is strictly concave along it. So with
+<span class="math notranslate nohighlight">\(L \cap F = \{0\}\)</span> no two points are both highest. With <span class="math notranslate nohighlight">\(L = \{0\}\)</span>
+<span class="math notranslate nohighlight">\(\ell\)</span> is strictly concave alone. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>An example of more than one.</em> A covariate given twice, with a lasso alone. Where the
+best sum of the two coefficients is <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, every <span class="math notranslate nohighlight">\((b_1, b - b_1)\)</span> with
+<span class="math notranslate nohighlight">\(0 \le b_1 \le b\)</span> has the same likelihood and the same penalty. The fit reports
+one of them, and that it could not verify it. With any ridge the two are equal.</p>
+</section>
+<section id="the-ceiling-behind-verified">
+<h2>The ceiling behind “verified”<a class="headerlink" href="#the-ceiling-behind-verified" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(\hat\beta\)</span> be where the search stopped, <span class="math notranslate nohighlight">\(I\)</span> minus the second
+derivative of <span class="math notranslate nohighlight">\(\ell\)</span> there, positive definite, <span class="math notranslate nohighlight">\(I^{-1} = K K'\)</span>, and
+<span class="math notranslate nohighlight">\(g\)</span> the slope. Let <span class="math notranslate nohighlight">\(\lambda = |K' g|\)</span>. Let <span class="math notranslate nohighlight">\(\rho\)</span> be the largest
+difference between two of the numbers <span class="math notranslate nohighlight">\(u' K' z_i\)</span>, over the rows and over every
+<span class="math notranslate nohighlight">\(u\)</span> of length 1, times <span class="math notranslate nohighlight">\(m\)</span> for Kalbfleisch and Prentice’s ties, with
+<span class="math notranslate nohighlight">\(m\)</span> the most deaths at one event.</p>
+<p><strong>Theorem 7.</strong> <em>For Breslow’s, Efron’s and Kalbfleisch and Prentice’s ties, and for
+Self-Prentice’s form: if</em> <span class="math notranslate nohighlight">\(y = \lambda \rho &lt; 1\)</span>, <em>there is one best answer, and</em>
+<span class="math notranslate nohighlight">\(\ell\)</span> <em>is nowhere above its value at</em> <span class="math notranslate nohighlight">\(\hat\beta\)</span> <em>by more than</em></p>
+<div class="math notranslate nohighlight">
+\[\frac{y + (1 - y) \log (1 - y)}{\rho^2} .\]</div>
+<p><em>Proof.</em> Go from <span class="math notranslate nohighlight">\(\hat\beta\)</span> along <span class="math notranslate nohighlight">\(K u\)</span>, and let <span class="math notranslate nohighlight">\(q(t)\)</span> be
+<span class="math notranslate nohighlight">\(\ell\)</span> at the distance <span class="math notranslate nohighlight">\(t \ge 0\)</span>. Then <span class="math notranslate nohighlight">\(q''(0) = -1\)</span> and
+<span class="math notranslate nohighlight">\(q'(0) \le \lambda\)</span>. <span class="math notranslate nohighlight">\(-q''\)</span> is a sum of variances, times numbers above 0, and
+<span class="math notranslate nohighlight">\(-q'''\)</span> the same sum of third central moments. A third central moment is in size
+at most the variance times the range. So <span class="math notranslate nohighlight">\(|q'''| \le \rho \, (-q'')\)</span>, which gives
+<span class="math notranslate nohighlight">\(-q''(t) \ge e^{-\rho t}\)</span>, and, integrating twice,</p>
+<div class="math notranslate nohighlight">
+\[q(t) - q(0) \le \lambda t - \frac{e^{-\rho t} + \rho t - 1}{\rho^2} .\]</div>
+<p>(For the groups of <span class="math notranslate nohighlight">\(m\)</span> rows, two sums of <span class="math notranslate nohighlight">\(m\)</span> numbers differ by at most
+<span class="math notranslate nohighlight">\(m\)</span> times the range.) The right side is highest where
+<span class="math notranslate nohighlight">\(e^{-\rho t} = 1 - y\)</span>, with the value stated. As <span class="math notranslate nohighlight">\(y &lt; 1\)</span>, it goes to
+<span class="math notranslate nohighlight">\(-\infty\)</span> in every direction at one rate, so <span class="math notranslate nohighlight">\(\ell\)</span> has a highest point; and
+it is the only one, as <span class="math notranslate nohighlight">\(-q'' &gt; 0\)</span> along every line through <span class="math notranslate nohighlight">\(\hat\beta\)</span>, so
+that no direction is level. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So the ceiling proves existence too, whatever was asked of the data before. The bound on
+the third moment is Bach’s for the logistic likelihood, as the code says.</p>
+<p><strong>Theorem 8.</strong> <em>With the exact ties, Theorem 6 of the page</em> Proofs That a Fit Has a
+Solution <em>holds of</em> <span class="math notranslate nohighlight">\(\ell\)</span>, <em>with slopes that are as near to the true ones as
+Theorem 10 of</em> <a class="reference internal" href="semiparametric.html"><span class="doc">Regression With a Free Baseline</span></a> <em>says.</em></p>
+<p><em>Proof.</em> That theorem asks that <span class="math notranslate nohighlight">\(\ell\)</span> is concave on the whole space, which is
+Theorem 1 here, and that the slopes are within a stated distance.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="what-the-code-asks-line-by-line">
+<h2>What the code asks, line by line<a class="headerlink" href="#what-the-code-asks-line-by-line" title="Link to this heading"></a></h2>
+<p><em>The rows</em> (<code class="docutils literal notranslate"><span class="pre">cox_separation._RiskSets</span></code>). A row is a survivor at the events of its
+stratum with <span class="math notranslate nohighlight">\(l_i &lt; t \le x_i\)</span>, its own failure left out, and a death at its own.
+That is <span class="math notranslate nohighlight">\(S\)</span> and <span class="math notranslate nohighlight">\(D\)</span>. Rows with a count of 0 are not there.</p>
+<p><em>The conditions</em> (<code class="docutils literal notranslate"><span class="pre">_holds</span></code>). For every survivor and all of its events, <span class="math notranslate nohighlight">\(v\)</span> is
+not above the lowest death. For Breslow and Efron, the deaths of an event are level. That
+is “never falls” at every event. “Strict” is: some survivor is below the highest death
+of an event where it is at risk. Where the conditions hold that is “not level”:</p>
+<ul class="simple">
+<li><p>Breslow, Efron: the deaths are level and nothing is above them, so <span class="math notranslate nohighlight">\(v\)</span> is one
+number on <span class="math notranslate nohighlight">\(R\)</span> unless a survivor is below.</p></li>
+<li><p>Kalbfleisch-Prentice, exact: if every survivor of an event is at or above the highest
+death, and none is above the lowest, all are one number. If not, one is below the
+highest.</p></li>
+</ul>
+<p>An event with no survivor is never strict. That is right: for the first two its deaths
+are level, for the others it says nothing. With no survivor at all, no run-off is found,
+and there is none.</p>
+<p><em>Coefficients that nothing tells</em> (<code class="docutils literal notranslate"><span class="pre">_cox_aliased</span></code>) are left out, before anything is
+asked, and are reported as not estimated. The columns kept and <span class="math notranslate nohighlight">\(L\)</span> together span
+the space, and <span class="math notranslate nohighlight">\(N + L = N\)</span>. So asking <span class="math notranslate nohighlight">\(N = L\)</span> of the kept columns alone, among
+which only 0 is level, is asking it of all. Which columns to leave out is decided from
+the information at 0, which by Theorem 1 is level in the same directions as at any other
+<span class="math notranslate nohighlight">\(\beta\)</span>. The code compares it with rounding, so <strong>that it is decided rightly for
+covariates that differ by hardly more than rounding is not proven</strong>.</p>
+<p><em>The refusal</em> (<code class="docutils literal notranslate"><span class="pre">proven_runoff</span></code>). A direction is refused on only if it meets the
+conditions in whole numbers and fractions, the covariates read as the decimals they are
+written as. So no data with a best answer are refused. The search for the direction is
+in ordinary numbers, and is made where the ceiling below proves nothing, or where the
+fit went so far that its derivatives may be rounding. <strong>That it finds every one is not proven.</strong> What it misses is not
+called proven: by Theorem 7 the ceiling holds only where there is a best answer (up to
+the rounding below), and such a fit ends as “no finite maximum”, “unverified” or “not
+proven”.</p>
+<p><em>A fit with free columns</em> (<code class="docutils literal notranslate"><span class="pre">_refuse_unpenalised</span></code>) asks this of the free columns, the
+others held. That is <span class="math notranslate nohighlight">\(F \cap N\)</span> against <span class="math notranslate nohighlight">\(F \cap L\)</span>, as in Theorem 6.</p>
+<p><em>Self-Prentice and</em> <code class="docutils literal notranslate"><span class="pre">borgan-i</span></code>. The code first asks whether no single case is below the
+highest of its <span class="math notranslate nohighlight">\(Q_i\)</span>, with something not level (<code class="docutils literal notranslate"><span class="pre">case_cohort._refuse_separated</span></code>).
+That is enough for there to be no best answer, and not all of Theorem 5. So where the
+ceiling below proves nothing it asks for the sum (<code class="docutils literal notranslate"><span class="pre">_case_cohort_exists</span></code>). Let
+<span class="math notranslate nohighlight">\(s(d) = \sum_i (v_i - \bar v_i)\)</span>, with <span class="math notranslate nohighlight">\(\bar v_i\)</span> the plain mean of
+<span class="math notranslate nohighlight">\(v\)</span> over <span class="math notranslate nohighlight">\(Q_i\)</span>. A mean is at most the maximum, and equal to it only where
+all are one number. So <span class="math notranslate nohighlight">\(s(d) \ge A(d)\)</span>, and <span class="math notranslate nohighlight">\(s(d) = A(d)\)</span> only if
+<span class="math notranslate nohighlight">\(v\)</span> is one number on each <span class="math notranslate nohighlight">\(Q_i\)</span>. Of the directions with
+<span class="math notranslate nohighlight">\(A(d) \ge 0\)</span>, those with <span class="math notranslate nohighlight">\(s(d) &gt; 0\)</span> are therefore exactly those outside
+<span class="math notranslate nohighlight">\(L\)</span>. A linear programme makes <span class="math notranslate nohighlight">\(s\)</span> as large as it can be where
+<span class="math notranslate nohighlight">\(A(d) \ge 0\)</span>, and data are refused only on a direction that meets both in
+fractions. For the eight units above both are refused. The fit by <code class="docutils literal notranslate"><span class="pre">prentice</span></code> has a best
+answer, 0.467. Its standard error is taken at
+the Self-Prentice answer, and as there is none it is <code class="docutils literal notranslate"><span class="pre">nan</span></code>, with a warning.</p>
+<p><em>The ceiling</em> (<code class="docutils literal notranslate"><span class="pre">maximum_proof.log_sum_exp_shortfall</span></code>). It is the number of Theorem 7.
+<span class="math notranslate nohighlight">\(\rho\)</span> is taken as twice the radius of a ball that holds every <span class="math notranslate nohighlight">\(K' z_i\)</span>,
+which is at least the <span class="math notranslate nohighlight">\(\rho\)</span> above (times <span class="math notranslate nohighlight">\(m\)</span> for Kalbfleisch and
+Prentice’s ties). For <span class="math notranslate nohighlight">\(y &lt; 10^{-3}\)</span> it uses
+<span class="math notranslate nohighlight">\(\lambda^2 (1 + y / 3 + y^2 / 5) / 2\)</span>. The series of the formula is
+<span class="math notranslate nohighlight">\(\lambda^2 \sum_{k \ge 2} y^{k - 2} / (k (k - 1))\)</span>, which is
+<span class="math notranslate nohighlight">\(\lambda^2 (1 + y / 3 + y^2 / 6 + y^3 / 10 + \cdots) / 2\)</span>. The terms from
+<span class="math notranslate nohighlight">\(y^3\)</span> on add up to at most <span class="math notranslate nohighlight">\(y^3 / (10 (1 - y))\)</span>, less than
+<span class="math notranslate nohighlight">\(y^2 / 30\)</span>. So it is no lower. An allowance for rounding is added to
+<span class="math notranslate nohighlight">\(\lambda\)</span>, and where it would be more than a hundredth of the information nothing
+is called proven. <strong>That the allowance covers every rounding error is not proven.</strong></p>
+</section>
+<section id="how-it-was-tested">
+<h2>How it was tested<a class="headerlink" href="#how-it-was-tested" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">surpyval/tests/univariate/regression/test_cox_best_answer.py</span></code> has the theorems
+against the likelihood itself. With whole-number covariates and
+<span class="math notranslate nohighlight">\(e^\beta = X\)</span> a fraction, each likelihood is a fraction. In 300 random samples
+of one covariate, with ties, late entry, strata and counts, for each of the four ways of
+ties and both signs, it is compared at <span class="math notranslate nohighlight">\(X = 2^{200}\)</span> and <span class="math notranslate nohighlight">\(2^{201}\)</span>: it has
+risen, stayed or fallen as Lemma E and Theorem 1 say, and its log curves down unless the
+direction is level. The same is done for Theorem 5.</p>
+<p>For two covariates, every direction in which two units at risk together are level, the
+directions at right angles to these, and one between each two neighbours, are tried in
+whole numbers, by code that shares nothing with the package. In 120 samples and each of
+the four ways of ties, <code class="docutils literal notranslate"><span class="pre">CoxPH.fit</span></code> refuses the data exactly where one of them rises for
+ever, is “verified” in all the others, and leaves out as many coefficients as Theorem 2
+says cannot be told. A longer run of the same, 1,970 samples and 7,880 fits, had no
+exception. Nor had 500 samples of matched sets by <code class="docutils literal notranslate"><span class="pre">fit_nested_case_control</span></code>, with each
+of its three ways of ties, tried once.</p>
+</section>
+<section id="what-is-not-proven">
+<h2>What is not proven<a class="headerlink" href="#what-is-not-proven" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>That the searches as they are run always arrive. (Lemma B of <a class="reference internal" href="semiparametric.html"><span class="doc">Regression With a Free Baseline</span></a>
+says that a climb with halved steps does, where there is a best answer.) The fit is
+proven afterwards.</p></li>
+<li><p>That the search for a direction (that for the sum of Theorem 5 included) finds every
+one, and that the columns to leave out are told rightly where they differ by hardly
+more than rounding.</p></li>
+<li><p>That the allowance for rounding in the ceiling covers every operation; and what
+<a class="reference internal" href="semiparametric.html"><span class="doc">Regression With a Free Baseline</span></a> leaves open for the slopes with exact ties.</p></li>
+<li><p>A ceiling for the penalised fits, and for <code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code> with other additive covariates, whose equations can have several roots.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="counts.html" class="btn btn-neutral float-left" title="Proofs for the Count Models" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="cox_weights.html" class="btn btn-neutral float-right" title="The Variance of a Cox Model’s Curve With Weights" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

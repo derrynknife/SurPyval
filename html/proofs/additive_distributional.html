@@ -1,0 +1,1523 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members" href="additive_weibull.html" />
+    <link rel="prev" title="The Variance of Aalen’s Additive Model With Weights" href="aalen_weights.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#additive-hazards-the-model-and-the-data">Additive hazards: the model and the data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#when-there-is-no-highest-point">When there is no highest point</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#when-there-is-a-highest-point">When there is a highest point</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#where-the-hazard-is-a-line">Where the hazard is a line</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#exponential-and-rayleigh-with-every-kind-of-row">Exponential and Rayleigh, with every kind of row</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-many-peaks-and-convergence">How many peaks, and convergence</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#excesshazard"><code class="docutils literal notranslate"><span class="pre">ExcessHazard</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#distributional-a-spread-on-covariates"><code class="docutils literal notranslate"><span class="pre">Distributional</span></code>: a spread on covariates</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#acceleratedlife-a-life-that-is-a-line-in-one-stress"><code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code>: a life that is a line in one stress</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-open-here">What is open here</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/additive_distributional.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="proofs-additive-and-excess-hazards-spreads-on-covariates-lives-on-a-line">
+<h1>Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line<a class="headerlink" href="#proofs-additive-and-excess-hazards-spreads-on-covariates-lives-on-a-line" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>What is proven of the additive hazards models, of <code class="docutils literal notranslate"><span class="pre">ExcessHazard</span></code>, of
+<code class="docutils literal notranslate"><span class="pre">Distributional</span></code> with covariates on the spread, and of <code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code> with
+a life that is a line in the stress, for maximum likelihood, in the four parts of <a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a>: existence, the number of peaks, convergence, and the fit in hand.</p>
+<section id="additive-hazards-the-model-and-the-data">
+<h2>Additive hazards: the model and the data<a class="headerlink" href="#additive-hazards-the-model-and-the-data" title="Link to this heading"></a></h2>
+<p>There are <span class="math notranslate nohighlight">\(N\)</span> rows. Row <span class="math notranslate nohighlight">\(i\)</span> has the weight <span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>, the
+covariates <span class="math notranslate nohighlight">\(Z_i \in \mathbb{R}^p\)</span> and a time <span class="math notranslate nohighlight">\(x_i &gt; 0\)</span>, at which its
+unit failed (<span class="math notranslate nohighlight">\(i \in F\)</span>) or was still running. Every unit was watched from
+0. <em>This part covers no other rows</em>: units found failed, intervals, late entry
+and windows are not in it. At least one unit failed. No combination of the
+covariates is 0 in every row (a column that is one of others is left out of the
+fit, and its coefficient reported as such).</p>
+<p>The baseline has the hazard <span class="math notranslate nohighlight">\(h_0 &gt; 0\)</span> and the cumulative hazard
+<span class="math notranslate nohighlight">\(H_0 &gt; 0\)</span>, which depend on the parameters <span class="math notranslate nohighlight">\(\theta \in \Theta\)</span>. With
+<span class="math notranslate nohighlight">\(e_i = \beta' Z_i\)</span> the unit’s own are</p>
+<div class="math notranslate nohighlight">
+\[h_i = h_0(x_i) + e_i , \qquad H_i = H_0(x_i) + x_i e_i .\]</div>
+<p>The <em>support</em> is the set of <span class="math notranslate nohighlight">\((\theta, \beta)\)</span> with <span class="math notranslate nohighlight">\(h_i \ge 0\)</span> and
+<span class="math notranslate nohighlight">\(H_i \ge 0\)</span> in every row. On it</p>
+<div class="math notranslate nohighlight">
+\[\ell(\theta, \beta) = \sum_{i \in F} n_i \log h_i - \sum_i n_i H_i ,\]</div>
+<p>which is <span class="math notranslate nohighlight">\(-\infty\)</span> where a failure has <span class="math notranslate nohighlight">\(h_i = 0\)</span>. The support is
+closed in <span class="math notranslate nohighlight">\(\Theta \times \mathbb{R}^p\)</span>, and <span class="math notranslate nohighlight">\(\ell\)</span> is continuous on
+it as a function with values in <span class="math notranslate nohighlight">\([-\infty, \infty)\)</span>. It is finite
+somewhere (<span class="math notranslate nohighlight">\(\beta = 0\)</span>).</p>
+<p>A fit with a parameter held at a value, or with covariates measured from their means, is of
+another model, and the theorems below are not claimed for it. Weights are the
+<span class="math notranslate nohighlight">\(n_i\)</span>.</p>
+<p>Baselines of a place and a spread are written with <span class="math notranslate nohighlight">\(y\)</span>, the log of the
+time (Weibull, LogNormal, LogLogistic) or the time (Gumbel, Normal, Logistic),
+as</p>
+<div class="math notranslate nohighlight">
+\[H_0(x) = G(s (y - m)) , \qquad h_0(x) = s \, g(s (y - m)) \, J(x) ,
+\qquad g = G' ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(m \in \mathbb{R}\)</span> and <span class="math notranslate nohighlight">\(s &gt; 0\)</span>; <span class="math notranslate nohighlight">\(J\)</span> is <span class="math notranslate nohighlight">\(1 / x\)</span> or 1.
+Only these facts of <span class="math notranslate nohighlight">\(G\)</span> are used:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 20.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Baseline</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(G(z)\)</span></p></th>
+<th class="head"><p>Facts</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Weibull, Gumbel</p></td>
+<td><p><span class="math notranslate nohighlight">\(e^z\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(g = G\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>LogLogistic, Logistic</p></td>
+<td><p><span class="math notranslate nohighlight">\(\log(1 + e^z)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(g \le 1\)</span>; <span class="math notranslate nohighlight">\(\log g(z) \le z\)</span>; <span class="math notranslate nohighlight">\(G(z) \ge z\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal, Normal</p></td>
+<td><p><span class="math notranslate nohighlight">\(-\log \Phi(-z)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(g(z) \le 1 + \max(z, 0)\)</span>; <span class="math notranslate nohighlight">\(\log g(z) \le -z^2 / 2\)</span> for
+<span class="math notranslate nohighlight">\(z \le 0\)</span>; <span class="math notranslate nohighlight">\(G(z) \ge z^2 / 2\)</span> for <span class="math notranslate nohighlight">\(z \ge 0\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>In each <span class="math notranslate nohighlight">\(g\)</span> is positive and rises with <span class="math notranslate nohighlight">\(z\)</span>. (Normal:
+<span class="math notranslate nohighlight">\(g = \varphi / \Phi(-z)\)</span>. Its slope <span class="math notranslate nohighlight">\(g (g - z)\)</span> is between 0 and 1,
+and <span class="math notranslate nohighlight">\(g(0) = \sqrt{2 / \pi} &lt; 1\)</span>: the first fact. For <span class="math notranslate nohighlight">\(z \le 0\)</span>,
+<span class="math notranslate nohighlight">\(\Phi(-z) \ge 1/2\)</span> and <span class="math notranslate nohighlight">\(2 \varphi(0) &lt; 1\)</span>: the second. The third is
+<span class="math notranslate nohighlight">\(\Phi(-z) \le e^{-z^2 / 2}\)</span>.)</p>
+</section>
+<section id="when-there-is-no-highest-point">
+<h2>When there is no highest point<a class="headerlink" href="#when-there-is-no-highest-point" title="Link to this heading"></a></h2>
+<p><strong>Theorem A1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(A\)</span> <em>be a time at which some unit was seen. Call the
+units seen after</em> <span class="math notranslate nohighlight">\(A\)</span> <em>late. Suppose that</em></p>
+<ol class="arabic simple">
+<li><p><em>for every time</em> <span class="math notranslate nohighlight">\(r &gt; A\)</span> <em>at which a unit was seen there is a</em>
+<span class="math notranslate nohighlight">\(u_r \in \mathbb{R}^p\)</span> <em>with</em> <span class="math notranslate nohighlight">\(u_r' Z_i = -1\)</span> <em>for the units seen
+at</em> <span class="math notranslate nohighlight">\(r\)</span> <em>and</em> <span class="math notranslate nohighlight">\(u_r' Z_i = 0\)</span> <em>for every other unit;</em></p></li>
+<li><p><em>there is a</em> <span class="math notranslate nohighlight">\(d \in \mathbb{R}^p\)</span> <em>with</em> <span class="math notranslate nohighlight">\(d' Z_i \ge 0\)</span> <em>for every
+unit but, it may be, those seen at</em> <span class="math notranslate nohighlight">\(A\)</span>. <em>A unit with</em> <span class="math notranslate nohighlight">\(d' Z_i &gt; 0\)</span> <em>is helped;</em></p></li>
+<li><p><em>some unit failed at</em> <span class="math notranslate nohighlight">\(A\)</span> <em>or later, and every failure before</em>
+<span class="math notranslate nohighlight">\(A\)</span> <em>is helped.</em></p></li>
+</ol>
+<p><em>Then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has no upper limit, for a Weibull, Gumbel, Normal or Logistic
+baseline whatever the late times are, for a LogLogistic if they are below</em>
+<span class="math notranslate nohighlight">\(e A\)</span>, <em>and for a LogNormal if they are below</em> <span class="math notranslate nohighlight">\(e^2 A\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(s \to \infty\)</span> with <span class="math notranslate nohighlight">\(m = y(A)\)</span>. By the table
+<span class="math notranslate nohighlight">\(H_0(x) \to 0\)</span> and <span class="math notranslate nohighlight">\(h_0(x) \to 0\)</span> for <span class="math notranslate nohighlight">\(x &lt; A\)</span>,
+<span class="math notranslate nohighlight">\(H_0(A) = G(0)\)</span> stays put and <span class="math notranslate nohighlight">\(h_0(A) \to \infty\)</span>, and
+<span class="math notranslate nohighlight">\(H_0(x) \to \infty\)</span> for <span class="math notranslate nohighlight">\(x &gt; A\)</span>. Take</p>
+<div class="math notranslate nohighlight">
+\[\beta = d + \sum_{r &gt; A} \frac{H_0(r)}{r} \, u_r .\]</div>
+<p><em>A late unit</em>, seen at <span class="math notranslate nohighlight">\(r\)</span>, has <span class="math notranslate nohighlight">\(e_i = d' Z_i - H_0(r) / r\)</span> by 1. So
+<span class="math notranslate nohighlight">\(H_i = r \, d' Z_i \ge 0\)</span> stays put, and</p>
+<div class="math notranslate nohighlight">
+\[h_i = \left( \frac{r h_0(r)}{H_0(r)} - 1 \right) \frac{H_0(r)}{r} + d' Z_i .\]</div>
+<p>With <span class="math notranslate nohighlight">\(z = s (y(r) - y(A)) \to \infty\)</span>,
+<span class="math notranslate nohighlight">\(r h_0(r) / H_0(r) = r J(r) \, s \, g(z) / G(z)\)</span>. For the Weibull and Gumbel
+that is <span class="math notranslate nohighlight">\(r J(r) s \to \infty\)</span>. For the logistic law
+<span class="math notranslate nohighlight">\(z g(z) / G(z) \to 1\)</span>, and for the normal one it tends to 2, so the limit is
+<span class="math notranslate nohighlight">\(\kappa \, r J(r) / (y(r) - y(A))\)</span> with <span class="math notranslate nohighlight">\(\kappa\)</span> of 1 or 2. On the age
+itself that is <span class="math notranslate nohighlight">\(\kappa r / (r - A) &gt; 1\)</span>. On the log age it is
+<span class="math notranslate nohighlight">\(\kappa / \log(r / A)\)</span>, above 1 where <span class="math notranslate nohighlight">\(r &lt; e^{\kappa} A\)</span>. So
+<span class="math notranslate nohighlight">\(h_i \to \infty\)</span>.</p>
+<p><em>A unit seen at</em> <span class="math notranslate nohighlight">\(A\)</span> has <span class="math notranslate nohighlight">\(H_i \to G(0) + A \, d' Z_i\)</span>. Take a small enough
+multiple of <span class="math notranslate nohighlight">\(d\)</span> in its place, which changes no sign: then that is above 0, whatever
+the sign of <span class="math notranslate nohighlight">\(d' Z_i\)</span>, and <span class="math notranslate nohighlight">\(h_i \to \infty\)</span>. <em>Any other unit</em> has
+<span class="math notranslate nohighlight">\(e_i = d' Z_i \ge 0\)</span>: it is in the support, and <span class="math notranslate nohighlight">\(H_i\)</span> has a finite limit. A failure at <span class="math notranslate nohighlight">\(A\)</span> has
+<span class="math notranslate nohighlight">\(h_i = h_0(A) + d' Z_i \to \infty\)</span>. A failure before <span class="math notranslate nohighlight">\(A\)</span> has
+<span class="math notranslate nohighlight">\(h_i \ge d' Z_i &gt; 0\)</span> by 3.</p>
+<p>So every row’s part of <span class="math notranslate nohighlight">\(\ell\)</span> is bounded below, and that of the failures at
+<span class="math notranslate nohighlight">\(A\)</span> or later, of which there is one, goes to <span class="math notranslate nohighlight">\(\infty\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>With <span class="math notranslate nohighlight">\(A\)</span> the last failure of all, the late units are those that outlived it.
+With no late units, condition 1 asks nothing. This is the case “no unit outlived
+the last failure, and some coefficients add to the hazard of every failure before
+it and take from none”.</p>
+<p><strong>Theorem A2.</strong> (the baseline gathers at an earlier failure, and some failures
+lose) <em>Let 1 and 2 of Theorem A1 hold, and let the baseline be a Weibull or a
+Gumbel. Let</em> <span class="math notranslate nohighlight">\(P\)</span> <em>be the failures before</em> <span class="math notranslate nohighlight">\(A\)</span> <em>that are not helped,
+and</em> <span class="math notranslate nohighlight">\(L\)</span> <em>the late failures, not both empty. If</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{i \in L} n_i \left[ y(x_i) - y(A) \right] \;\ge\;
+\sum_{i \in P} n_i \left[ y(A) - y(x_i) \right] ,\]</div>
+<p><em>then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has no upper limit.</em></p>
+<p><em>Proof.</em> Take the same path. For a failure in <span class="math notranslate nohighlight">\(P\)</span>, <span class="math notranslate nohighlight">\(e_i = 0\)</span> and
+<span class="math notranslate nohighlight">\(\log h_i = s (y(x_i) - y(A)) + \log s + \log J(x_i)\)</span>. For one in
+<span class="math notranslate nohighlight">\(L\)</span>, with <span class="math notranslate nohighlight">\(z = s (y(r) - y(A))\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[h_i = \left( s J(r) - \tfrac{1}{r} \right) e^z + d' Z_i ,
+\qquad \log h_i = z + \log s + O(1) .\]</div>
+<p>A failure at <span class="math notranslate nohighlight">\(A\)</span> adds at least <span class="math notranslate nohighlight">\(n_i \log s + O(1)\)</span>, a helped one
+before it at least a constant, and every <span class="math notranslate nohighlight">\(H_i\)</span> has a finite limit. So
+<span class="math notranslate nohighlight">\(\ell\)</span> is at least <span class="math notranslate nohighlight">\(s\)</span> times the left side less the right side of the
+condition, plus <span class="math notranslate nohighlight">\(\log s\)</span> times a weight that is above 0, plus
+<span class="math notranslate nohighlight">\(O(1)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Example.</em> Failures at 4 and 5 with <span class="math notranslate nohighlight">\(Z = 0\)</span>, and three at 20 with
+<span class="math notranslate nohighlight">\(Z = 1\)</span>. Take <span class="math notranslate nohighlight">\(A = 5\)</span>, <span class="math notranslate nohighlight">\(u_{20} = -1\)</span> and <span class="math notranslate nohighlight">\(d = 0\)</span>. The
+failure at 4 is not helped. For a Weibull <span class="math notranslate nohighlight">\(3 \log 4 \ge \log(5 / 4)\)</span>: there
+is no highest point.</p>
+<p><strong>More baselines.</strong> Of the baseline, the proof of Theorem A1 uses only a path of its
+parameters along which</p>
+<ol class="lowerroman simple">
+<li><p><span class="math notranslate nohighlight">\(h_0(x) \to 0\)</span> and <span class="math notranslate nohighlight">\(H_0(x) \to 0\)</span> for <span class="math notranslate nohighlight">\(x &lt; A\)</span>;</p></li>
+</ol>
+<p>(ii) <span class="math notranslate nohighlight">\(H_0(A)\)</span> has a finite limit <span class="math notranslate nohighlight">\(H^* &gt; 0\)</span>, and
+<span class="math notranslate nohighlight">\(h_0(A) \to \infty\)</span>;</p>
+<p>(iii) for <span class="math notranslate nohighlight">\(r &gt; A\)</span>, below some <span class="math notranslate nohighlight">\(\varrho A\)</span>, <span class="math notranslate nohighlight">\(H_0(r) \to \infty\)</span> and
+<span class="math notranslate nohighlight">\(\liminf r h_0(r) / H_0(r) &gt; 1\)</span>.</p>
+<p><strong>Lemma A1.</strong> <em>With (i) and (ii), and</em> <span class="math notranslate nohighlight">\(H_0(r) \to \infty\)</span>, <em>(iii) holds at</em> <span class="math notranslate nohighlight">\(r\)</span> <em>if the hazard rises
+from</em> <span class="math notranslate nohighlight">\(A\)</span> <em>to</em> <span class="math notranslate nohighlight">\(r\)</span>. <em>It does so for a law with a log-concave density.</em></p>
+<p><em>Proof.</em> If it rises, <span class="math notranslate nohighlight">\(H_0(r) - H_0(A) \le (r - A) h_0(r)\)</span>, so
+<span class="math notranslate nohighlight">\(r h_0(r) / H_0(r) \ge \frac{r}{r - A} (1 - H_0(A) / H_0(r)) \to \frac{r}{r - A}
+&gt; 1\)</span>. For a log-concave density <span class="math notranslate nohighlight">\(f\)</span>, <span class="math notranslate nohighlight">\(f(x) / \int_0^\infty f(x + v) dv\)</span> rises
+with <span class="math notranslate nohighlight">\(x\)</span>, as each <span class="math notranslate nohighlight">\(f(x + v) / f(x)\)</span> falls. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>These have such a path, each with <span class="math notranslate nohighlight">\(\varrho = \infty\)</span> unless said:</p>
+<ul class="simple">
+<li><p><em>Gompertz</em>, <span class="math notranslate nohighlight">\(H_0(x) = H^* (e^{sx} - 1) / (e^{sA} - 1)\)</span>, <span class="math notranslate nohighlight">\(s \to \infty\)</span>: (i)
+and (ii) are read off, and the hazard rises.</p></li>
+<li><p><em>GumbelLEV</em>, place <span class="math notranslate nohighlight">\(A\)</span>, <span class="math notranslate nohighlight">\(s \to \infty\)</span>: with <span class="math notranslate nohighlight">\(z = s (x - A)\)</span> the
+survival is <span class="math notranslate nohighlight">\(1 - \exp(-e^{-z})\)</span>, which is constant at <span class="math notranslate nohighlight">\(A\)</span>, and tends to 1
+before it and to 0 after. The hazard is <span class="math notranslate nohighlight">\(s e^{-z} / (\exp(e^{-z}) - 1)\)</span>: of the
+order of <span class="math notranslate nohighlight">\(s\)</span> at <span class="math notranslate nohighlight">\(A\)</span>, and going to 0 before it. The density is log-concave.</p></li>
+<li><p><em>Gamma</em>, shape <span class="math notranslate nohighlight">\(a \to \infty\)</span>, mean <span class="math notranslate nohighlight">\(A\)</span>; and <em>Beta</em>, <span class="math notranslate nohighlight">\((A \nu, (1 - A)
+\nu)\)</span>, <span class="math notranslate nohighlight">\(\nu \to \infty\)</span>. Both have the mean <span class="math notranslate nohighlight">\(A\)</span> and a variance that goes to
+0, so the survival tends to 1 before <span class="math notranslate nohighlight">\(A\)</span> and to 0 after (Chebyshev), and to one
+half at it (a central limit theorem). By Stirling’s formula the density at <span class="math notranslate nohighlight">\(A\)</span> is of the order of
+<span class="math notranslate nohighlight">\(\sqrt a\)</span> or <span class="math notranslate nohighlight">\(\sqrt \nu\)</span>, and at another <span class="math notranslate nohighlight">\(x\)</span> that times
+<span class="math notranslate nohighlight">\(e^{-a I(x / A)}\)</span> or <span class="math notranslate nohighlight">\(e^{-\nu I'}\)</span>, with <span class="math notranslate nohighlight">\(I' &gt; 0\)</span> the relative entropy
+of the chances <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(x\)</span>. Both densities are log-concave once the
+parameters are above 1.</p></li>
+<li><p><em>BirnbaumSaunders</em>, median <span class="math notranslate nohighlight">\(A\)</span>, <span class="math notranslate nohighlight">\(\alpha \to 0\)</span>: <span class="math notranslate nohighlight">\(H_0(x) = G(\xi(x) /
+\alpha)\)</span> with the normal <span class="math notranslate nohighlight">\(G\)</span> and <span class="math notranslate nohighlight">\(\xi = \sqrt{x / A} - \sqrt{A / x}\)</span>, which
+rises. (i) and (ii) are as for the Normal, and as <span class="math notranslate nohighlight">\(z g(z) / G(z) \to 2\)</span>,
+<span class="math notranslate nohighlight">\(r h_0(r) / H_0(r) \to 2 r \xi'(r) / \xi(r) = (r + A) / (r - A) &gt; 1\)</span>.</p></li>
+<li><p><em>InverseGaussian</em>, mean <span class="math notranslate nohighlight">\(A\)</span>, <span class="math notranslate nohighlight">\(\lambda \to \infty\)</span>: the mean and the variance
+give the survival’s limits as above, and one half at <span class="math notranslate nohighlight">\(A\)</span> by its distribution
+function, <span class="math notranslate nohighlight">\(\Phi(0) + e^{2 \lambda / A} \Phi(-2 \sqrt{\lambda / A})\)</span>. The log of the density
+is <span class="math notranslate nohighlight">\(-\lambda \psi(x) - \tfrac32 \log x + \tfrac12 \log \lambda\)</span> and a constant, with
+<span class="math notranslate nohighlight">\(\psi = (x - A)^2 / (2 A^2 x)\)</span>, convex. From <span class="math notranslate nohighlight">\(r &gt; A\)</span> on it falls at least at the
+rate <span class="math notranslate nohighlight">\(\lambda \psi'(r)\)</span>, so <span class="math notranslate nohighlight">\(h_0(r) \ge \lambda \psi'(r)\)</span>. And the survival is at
+least the integral of the density over a short stretch after <span class="math notranslate nohighlight">\(r\)</span>, so
+<span class="math notranslate nohighlight">\(\limsup H_0(r) / \lambda \le \psi(r)\)</span>. So the limit in (iii) is at least
+<span class="math notranslate nohighlight">\(r \psi'(r) / \psi(r) = (r + A) / (r - A)\)</span>.</p></li>
+<li><p><em>ExpoWeibull</em> with <span class="math notranslate nohighlight">\(\mu = 1\)</span> and <em>GeneralizedGamma</em> with <span class="math notranslate nohighlight">\(Q = 1\)</span> are Weibulls,
+and <em>GeneralizedF</em> with <span class="math notranslate nohighlight">\(Q = 0\)</span> and <span class="math notranslate nohighlight">\(P = 1\)</span> is a LogLogistic: their paths, with
+its <span class="math notranslate nohighlight">\(\varrho = e\)</span>.</p></li>
+</ul>
+<p>So Theorem A1 holds for them, and Theorem A2 for a Gompertz, whose <span class="math notranslate nohighlight">\(\log h_0(x)\)</span> on
+this path is <span class="math notranslate nohighlight">\(s (x - A) + \log s + O(1)\)</span>, with <span class="math notranslate nohighlight">\(y\)</span> the time.</p>
+<p><strong>Units found failed, intervals and windows.</strong> Let now <span class="math notranslate nohighlight">\(A\)</span> be the last failure at a
+known time, and let a row say that its unit was still running at <span class="math notranslate nohighlight">\(l_i \ge 0\)</span> and had
+failed by <span class="math notranslate nohighlight">\(b_i \le \infty\)</span>, perhaps given that it failed in a window from
+<span class="math notranslate nohighlight">\(l_i'\)</span> to <span class="math notranslate nohighlight">\(b_i'\)</span>. Call every <span class="math notranslate nohighlight">\(l\)</span> and <span class="math notranslate nohighlight">\(l'\)</span> above 0, and every known
+failure’s time above 0, <em>alive</em>, and every finite <span class="math notranslate nohighlight">\(b\)</span> and <span class="math notranslate nohighlight">\(b'\)</span> <em>dead</em>. The support asks
+<span class="math notranslate nohighlight">\(H_i \ge 0\)</span> at all of them and <span class="math notranslate nohighlight">\(h_i \ge 0\)</span> at the <span class="math notranslate nohighlight">\(l_i\)</span> and
+<span class="math notranslate nohighlight">\(b_i\)</span> at which the unit was looked at.</p>
+<p>A Normal, Gumbel, Logistic or GumbelLEV baseline starts below 0. With one of these a unit can have failed at 0,
+or have been looked at then: a unit <em>seen at 0</em>. There <span class="math notranslate nohighlight">\(H_i = H_0(0)\)</span>, whatever <span class="math notranslate nohighlight">\(\beta\)</span> is, and
+<span class="math notranslate nohighlight">\(h_i = h_0(0) + \beta' Z_i\)</span>. No time is below 0, <span class="math notranslate nohighlight">\(A\)</span> and every dead time are above 0.</p>
+<p><strong>Theorem A11.</strong> <em>Let the baseline have (i) to (iii). Suppose that</em></p>
+<ol class="arabic simple">
+<li><p><em>for each alive time</em> <span class="math notranslate nohighlight">\(r &gt; A\)</span>, <em>below</em> <span class="math notranslate nohighlight">\(\varrho A\)</span>, <em>there is a</em>
+<span class="math notranslate nohighlight">\(u_r\)</span> <em>with</em> <span class="math notranslate nohighlight">\(u_r' Z = -1\)</span> <em>at the units alive at</em> <span class="math notranslate nohighlight">\(r\)</span> <em>and 0 at
+every other alive time; at a dead time</em> <span class="math notranslate nohighlight">\(b &lt; r\)</span>, <span class="math notranslate nohighlight">\(u_r' Z \ge 0\)</span>; <em>at one</em>
+<span class="math notranslate nohighlight">\(b \ge r\)</span>, <span class="math notranslate nohighlight">\(u_r' Z \ge -1\)</span>; <em>and the negative ones among the</em>
+<span class="math notranslate nohighlight">\(u_r' Z\)</span> <em>of a dead time add to no less than -1. A dead time at which one is
+negative is below</em> <span class="math notranslate nohighlight">\(\varrho A\)</span>. <em>At a unit seen at 0,</em> <span class="math notranslate nohighlight">\(u_r' Z \ge 0\)</span>;</p></li>
+<li><p><em>some</em> <span class="math notranslate nohighlight">\(d\)</span> <em>has</em> <span class="math notranslate nohighlight">\(d' Z \ge 0\)</span> <em>at every alive time but</em> <span class="math notranslate nohighlight">\(A\)</span> <em>and at every unit seen at 0, and</em>
+<span class="math notranslate nohighlight">\(d' Z &gt; 0\)</span> <em>at every failure before</em> <span class="math notranslate nohighlight">\(A\)</span>, <em>one at 0 included, and at every dead time that is
+before</em> <span class="math notranslate nohighlight">\(A\)</span>, <em>or at which some</em> <span class="math notranslate nohighlight">\(u_r' Z = -1\)</span> <em>with</em> <span class="math notranslate nohighlight">\(r = b\)</span>, <em>but for the dead times at which
+some</em> <span class="math notranslate nohighlight">\(u_r' Z &gt; 0\)</span>. <em>Of the other dead times nothing is asked.</em></p></li>
+</ol>
+<p><em>Then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has no upper limit.</em></p>
+<p><em>Proof.</em> Put a small enough multiple of <span class="math notranslate nohighlight">\(d\)</span> in its place, so that
+<span class="math notranslate nohighlight">\(H^* + A d' Z &gt; 0\)</span> at the units seen at <span class="math notranslate nohighlight">\(A\)</span>: no sign changes. Let
+<span class="math notranslate nohighlight">\(\gamma(x) = H_0(x) / x\)</span>, and take <span class="math notranslate nohighlight">\(\beta = d + \sum_r
+\gamma(r) u_r\)</span> along the path. At an alive time <span class="math notranslate nohighlight">\(t\)</span> the limit of <span class="math notranslate nohighlight">\(H_i\)</span> is
+<span class="math notranslate nohighlight">\(t d' Z\)</span> for <span class="math notranslate nohighlight">\(t \ne A\)</span> and <span class="math notranslate nohighlight">\(H^* + A d' Z\)</span> for <span class="math notranslate nohighlight">\(t = A\)</span>, as in Theorem
+A1, and failures at <span class="math notranslate nohighlight">\(A\)</span> have <span class="math notranslate nohighlight">\(h_i \to \infty\)</span>.</p>
+<p><em>A unit seen at 0</em> has <span class="math notranslate nohighlight">\(H_i = H_0(0) \to 0\)</span> by (i), and <span class="math notranslate nohighlight">\(h_i \ge d' Z + \sum_r \gamma(r) u_r' Z \ge d' Z\)</span>,
+which is at least 0, and above 0 at a failure.</p>
+<p><em>At a dead time</em> <span class="math notranslate nohighlight">\(b\)</span>, <span class="math notranslate nohighlight">\(H_i(b) = b \, [\gamma(b) + d' Z + \sum_r \gamma(r) u_r'
+Z]\)</span>. If <span class="math notranslate nohighlight">\(b \le A\)</span> every <span class="math notranslate nohighlight">\(u_r' Z \ge 0\)</span>. So <span class="math notranslate nohighlight">\(H_i(b)\)</span> tends to
+<span class="math notranslate nohighlight">\(\infty\)</span>, and <span class="math notranslate nohighlight">\(h_i(b)\)</span> with it, if one of them is above 0, or else to <span class="math notranslate nohighlight">\(b d' Z &gt; 0\)</span>, or for <span class="math notranslate nohighlight">\(b = A\)</span> to <span class="math notranslate nohighlight">\(H^* + A d' Z &gt; 0\)</span>.
+Let <span class="math notranslate nohighlight">\(b &gt; A\)</span>. By (iii) there is a <span class="math notranslate nohighlight">\(\kappa &gt; 1\)</span> with <span class="math notranslate nohighlight">\(x h_0(x) / H_0(x) \ge
+\kappa\)</span> from the first late <span class="math notranslate nohighlight">\(r\)</span> to <span class="math notranslate nohighlight">\(b\)</span>, from some point of the path on (it is
+enough here that the bounds behind (iii) hold evenly there, as those above do). As
+<span class="math notranslate nohighlight">\(\gamma'(x) = (x h_0(x) / H_0(x) - 1) \gamma(x) / x\)</span>, <span class="math notranslate nohighlight">\(\gamma(b) \ge (b /
+r)^{\kappa - 1} \gamma(r)\)</span> for <span class="math notranslate nohighlight">\(r &lt; b\)</span>. If the unit has <span class="math notranslate nohighlight">\(u_b' Z = -1\)</span>, no other
+is negative, and <span class="math notranslate nohighlight">\(H_i(b)\)</span> tends to <span class="math notranslate nohighlight">\(b d' Z &gt; 0\)</span> or to <span class="math notranslate nohighlight">\(\infty\)</span>. Else let
+<span class="math notranslate nohighlight">\(\eta &lt; 1\)</span> be minus its <span class="math notranslate nohighlight">\(u_b' Z\)</span> (0 if there is none, or if it is above 0). The others that are
+negative take at most <span class="math notranslate nohighlight">\((1 - \eta) (r / b)^{\kappa - 1} \gamma(b)\)</span>, with <span class="math notranslate nohighlight">\(r &lt; b\)</span>
+the last of them, so <span class="math notranslate nohighlight">\(H_i(b) \ge b (1 - \eta) (1 - (r / b)^{\kappa - 1}) \gamma(b) \to
+\infty\)</span>, whatever <span class="math notranslate nohighlight">\(d' Z\)</span> is, as that stays put. The hazard there is at least
+<span class="math notranslate nohighlight">\((\kappa - 1) \gamma(b) + d' Z\)</span>, which goes to <span class="math notranslate nohighlight">\(\infty\)</span>, or is not below 0 where the baseline is cancelled. (If none is
+negative, that <span class="math notranslate nohighlight">\(H_0(b) \to \infty\)</span> is all that is needed: the hazard is then at least
+<span class="math notranslate nohighlight">\(h_0(b) + d' Z\)</span>, and <span class="math notranslate nohighlight">\(b \, h_0(b) / H_0(b)\)</span> has a limit above 0, so that goes to
+<span class="math notranslate nohighlight">\(\infty\)</span> too.)</p>
+<p><em>So every row’s chance has a limit above 0.</em> It is <span class="math notranslate nohighlight">\(e^{-H_i(l)} - e^{-H_i(b)}\)</span>. That is
+plain if <span class="math notranslate nohighlight">\(H_i(b) \to \infty\)</span> or if there is no <span class="math notranslate nohighlight">\(l &gt; 0\)</span>. Else <span class="math notranslate nohighlight">\(l &lt; b\)</span>, both
+limits are finite, and the unit is alive at <span class="math notranslate nohighlight">\(l\)</span>. Then <span class="math notranslate nohighlight">\(u_b' Z = 0\)</span> by 1, so
+<span class="math notranslate nohighlight">\(b\)</span> is not one of the cancelled times, and <span class="math notranslate nohighlight">\(b \le A\)</span>, <span class="math notranslate nohighlight">\(l &lt; A\)</span>. The limits
+differ by <span class="math notranslate nohighlight">\((b - l) d' Z &gt; 0\)</span>, or by that and <span class="math notranslate nohighlight">\(H^*\)</span>. A window divides by a chance
+that is at most 1, and has a limit above 0 for the same reason: that raises the row. The
+failures at <span class="math notranslate nohighlight">\(A\)</span> go to <span class="math notranslate nohighlight">\(\infty\)</span>, and nothing goes to <span class="math notranslate nohighlight">\(-\infty\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The code looks for <span class="math notranslate nohighlight">\(d\)</span> and the <span class="math notranslate nohighlight">\(u_r\)</span> in doubles, and calls a number within
+<span class="math notranslate nohighlight">\(10^{-9}\)</span> of 0, in units of the largest, 0. The word <code class="docutils literal notranslate"><span class="pre">&quot;local</span> <span class="pre">maximum&quot;</span></code> of a fit rests
+on that; no data are refused on it. <code class="docutils literal notranslate"><span class="pre">maximum_exists</span></code> says that there is no best answer only
+where the conditions hold in exact arithmetic of the numbers as they were written: that no row
+is moved the wrong way and that each <span class="math notranslate nohighlight">\(u_r\)</span> cancels are worked out in fractions, and a
+row counts as moved up only by more than <span class="math notranslate nohighlight">\(10^{-6}\)</span> of the largest. Else it says that it is
+not known, and so do the fit’s warning and its printout.</p>
+<p><strong>Which side is exact.</strong> Theorems A1, A2 and A11 are <em>enough</em> for there to be none. They
+are not shown to be necessary.</p>
+</section>
+<section id="when-there-is-a-highest-point">
+<h2>When there is a highest point<a class="headerlink" href="#when-there-is-a-highest-point" title="Link to this heading"></a></h2>
+<p>A <em>balance</em> is a set <span class="math notranslate nohighlight">\(B\)</span> of units with numbers <span class="math notranslate nohighlight">\(w_i &gt; 0\)</span> such that
+<span class="math notranslate nohighlight">\(\sum_{i \in B} w_i Z_i = 0\)</span>. A unit whose covariates are all 0 is one by
+itself.</p>
+<p><strong>Theorem A3.</strong> <em>Suppose that some balance</em> <span class="math notranslate nohighlight">\(B_1\)</span> <em>holds a failure, and that
+another,</em> <span class="math notranslate nohighlight">\(B_2\)</span>, <em>has all of its times after all those of</em> <span class="math notranslate nohighlight">\(B_1\)</span>. <em>For
+a Weibull or a Gumbel baseline suppose too that a unit of</em> <span class="math notranslate nohighlight">\(B_2\)</span> <em>was seen at
+or after the last failure of all. Then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has a highest point, for each
+of the six baselines above and for a Gamma.</em></p>
+<p><em>Proof.</em></p>
+<p><strong>Step 1: a ceiling in the baseline alone.</strong> Let <span class="math notranslate nohighlight">\(c\)</span> stand for constants that
+depend on the data only, not always the same one, and <span class="math notranslate nohighlight">\(q^+\)</span> for
+<span class="math notranslate nohighlight">\(\max(q, 0)\)</span>.</p>
+<p>(a) For a failure, <span class="math notranslate nohighlight">\(\log h_i - \tfrac12 H_i \le c + (\log h_0(x_i))^+\)</span>. If
+<span class="math notranslate nohighlight">\(e_i \le h_0(x_i)\)</span> then <span class="math notranslate nohighlight">\(h_i \le 2 h_0(x_i)\)</span> and <span class="math notranslate nohighlight">\(H_i \ge 0\)</span>. If
+<span class="math notranslate nohighlight">\(e_i &gt; h_0(x_i)\)</span> then <span class="math notranslate nohighlight">\(h_i \le 2 e_i\)</span> and
+<span class="math notranslate nohighlight">\(H_i \ge x_i e_i\)</span>, and <span class="math notranslate nohighlight">\(\log(2 e) - \tfrac12 x_i e\)</span> is bounded over
+<span class="math notranslate nohighlight">\(e &gt; 0\)</span>.</p>
+<p>(b) In <span class="math notranslate nohighlight">\(B_1\)</span>, <span class="math notranslate nohighlight">\(\sum w_i h_i = \sum w_i h_0(x_i)\)</span>, as the
+<span class="math notranslate nohighlight">\(e_i\)</span> cancel. Every <span class="math notranslate nohighlight">\(h_i \ge 0\)</span>. So for the failure <span class="math notranslate nohighlight">\(f\)</span> in it
+<span class="math notranslate nohighlight">\(\log h_f \le c + \log M_1\)</span>, with <span class="math notranslate nohighlight">\(M_1\)</span> the largest <span class="math notranslate nohighlight">\(h_0\)</span> at the
+times of <span class="math notranslate nohighlight">\(B_1\)</span>.</p>
+<p>(c) In <span class="math notranslate nohighlight">\(B_2\)</span>, <span class="math notranslate nohighlight">\(\sum (w_i / x_i) H_i = \sum (w_i / x_i) H_0(x_i)\)</span>, and
+every <span class="math notranslate nohighlight">\(H_i \ge 0\)</span>. So <span class="math notranslate nohighlight">\(\sum_{B_2} n_i H_i \ge 2 \kappa H_0(\bar x)\)</span>
+for a <span class="math notranslate nohighlight">\(\kappa &gt; 0\)</span> that depends on the data only, with <span class="math notranslate nohighlight">\(\bar x\)</span> the
+last time in <span class="math notranslate nohighlight">\(B_2\)</span>.</p>
+<p>Use (b) for <span class="math notranslate nohighlight">\(f\)</span>, (a) for every other failure, and (c) for the halves of
+<span class="math notranslate nohighlight">\(H_i\)</span> that (a) leaves over in <span class="math notranslate nohighlight">\(B_2\)</span> (a running unit has its whole
+<span class="math notranslate nohighlight">\(H_i\)</span>). With <span class="math notranslate nohighlight">\(X\)</span> the last failure,</p>
+<div class="math notranslate nohighlight" id="equation-ceiling">
+<span class="eqno">(1)<a class="headerlink" href="#equation-ceiling" title="Link to this equation"></a></span>\[\ell \;\le\; c + n_f \log M_1 + \sum_{i \in F} n_i (\log h_0(x_i))^+
+- \kappa H_0(\bar x) .\]</div>
+<p><strong>Step 2: a baseline of a place and a spread that runs off.</strong> Take a sequence of
+<span class="math notranslate nohighlight">\((m, s)\)</span> that leaves every closed and bounded set of
+<span class="math notranslate nohighlight">\(\mathbb{R} \times (0, \infty)\)</span>. It is enough that the right side of
+<a class="reference internal" href="#equation-ceiling">(1)</a> goes to <span class="math notranslate nohighlight">\(-\infty\)</span> along a part of it. Go to a part on which
+<span class="math notranslate nohighlight">\(s\)</span> has a limit in <span class="math notranslate nohighlight">\([0, \infty]\)</span>. Let <span class="math notranslate nohighlight">\(y_1\)</span> be the last time of
+<span class="math notranslate nohighlight">\(B_1\)</span> on the scale of <span class="math notranslate nohighlight">\(y\)</span>, <span class="math notranslate nohighlight">\(y_2 &gt; y_1\)</span> the first of <span class="math notranslate nohighlight">\(B_2\)</span>,
+<span class="math notranslate nohighlight">\(y^*\)</span> halfway, and <span class="math notranslate nohighlight">\(\delta = (y_2 - y_1) / 2\)</span>. As <span class="math notranslate nohighlight">\(g\)</span> rises,
+<span class="math notranslate nohighlight">\(\log M_1 \le c + \log s + \log g(z_1)\)</span>, with <span class="math notranslate nohighlight">\(z_1 = s (y_1 - m)\)</span>. Let
+<span class="math notranslate nohighlight">\(z_X\)</span> and <span class="math notranslate nohighlight">\(\bar z\)</span> be the <span class="math notranslate nohighlight">\(z\)</span> of <span class="math notranslate nohighlight">\(X\)</span> and <span class="math notranslate nohighlight">\(\bar x\)</span>.</p>
+<p><em>Case 1:</em> <span class="math notranslate nohighlight">\(s \to \infty\)</span> <em>and</em> <span class="math notranslate nohighlight">\(m \ge y^*\)</span> <em>(for infinitely many: go to
+those).</em> Then <span class="math notranslate nohighlight">\(z_1 \le -s \delta\)</span>, and
+<span class="math notranslate nohighlight">\(z_X \le c s\)</span>.</p>
+<ul class="simple">
+<li><p>Logistic law: the sum in <a class="reference internal" href="#equation-ceiling">(1)</a> is at most <span class="math notranslate nohighlight">\(c + c \log s\)</span>, and
+<span class="math notranslate nohighlight">\(\log M_1 \le c + \log s - s \delta\)</span>.</p></li>
+<li><p>Normal law: the sum is at most <span class="math notranslate nohighlight">\(c + c \log s\)</span>, as
+<span class="math notranslate nohighlight">\(g(z) \le 1 + z^+\)</span>, and
+<span class="math notranslate nohighlight">\(\log M_1 \le c + \log s - s^2 \delta^2 / 2\)</span>.</p></li>
+<li><p>Weibull, Gumbel: the sum is at most <span class="math notranslate nohighlight">\(c + c \log s + c \, z_X^+\)</span>, and
+<span class="math notranslate nohighlight">\(\bar z \ge z_X\)</span>, so with the last term it is at most
+<span class="math notranslate nohighlight">\(c + c \log s + c \, z_X^+ - \kappa e^{z_X^+} + \kappa \le c + c \log s\)</span>.
+And <span class="math notranslate nohighlight">\(\log M_1 \le c + \log s - s \delta\)</span>.</p></li>
+</ul>
+<p><em>Case 2:</em> <span class="math notranslate nohighlight">\(s \to \infty\)</span> <em>and</em> <span class="math notranslate nohighlight">\(m &lt; y^*\)</span>. Now
+<span class="math notranslate nohighlight">\(\bar z \ge z_2 = s (y_2 - m) \ge s \delta\)</span>, and <span class="math notranslate nohighlight">\(z\)</span> at any time is at
+most <span class="math notranslate nohighlight">\(z_2 + c s \le c z_2\)</span>. So <span class="math notranslate nohighlight">\(\log s \le c + \log z_2\)</span>.</p>
+<ul class="simple">
+<li><p>Logistic law: the first two terms are at most <span class="math notranslate nohighlight">\(c + c \log z_2\)</span>, and the last
+is at most <span class="math notranslate nohighlight">\(-\kappa z_2\)</span>.</p></li>
+<li><p>Normal law: the same, with <span class="math notranslate nohighlight">\(-\kappa z_2^2 / 2\)</span>.</p></li>
+<li><p>Weibull, Gumbel: here <span class="math notranslate nohighlight">\(\bar z\)</span> is at least the <span class="math notranslate nohighlight">\(z\)</span> of every failure,
+and of every time in <span class="math notranslate nohighlight">\(B_1\)</span>. The first two terms are at most
+<span class="math notranslate nohighlight">\(c + c \log \bar z + c \bar z\)</span>, and the last is <span class="math notranslate nohighlight">\(-\kappa e^{\bar z}\)</span>.</p></li>
+</ul>
+<p><em>Case 3:</em> <span class="math notranslate nohighlight">\(s\)</span> <em>has a finite limit.</em> The <span class="math notranslate nohighlight">\(z\)</span> of any two times differ by at
+most a constant. Go to a part on which <span class="math notranslate nohighlight">\(z_1\)</span> has a limit in
+<span class="math notranslate nohighlight">\([-\infty, \infty]\)</span>. If it is <span class="math notranslate nohighlight">\(\infty\)</span>, the first two terms are at most
+<span class="math notranslate nohighlight">\(c + c \log(1 + z_1)\)</span>, or <span class="math notranslate nohighlight">\(c + c z_1\)</span> for the Weibull and Gumbel, and the
+last is at most <span class="math notranslate nohighlight">\(-\kappa G(z_1 - c)\)</span>, which outgrows that. If it is not
+<span class="math notranslate nohighlight">\(\infty\)</span>, every <span class="math notranslate nohighlight">\(h_0(x_i)\)</span> is bounded, so the sum is, and
+<span class="math notranslate nohighlight">\(M_1 \to 0\)</span>: either <span class="math notranslate nohighlight">\(s \to 0\)</span> with <span class="math notranslate nohighlight">\(g\)</span> bounded, or <span class="math notranslate nohighlight">\(s\)</span> has a
+limit above 0, and then <span class="math notranslate nohighlight">\(|m| \to \infty\)</span>, so that
+<span class="math notranslate nohighlight">\(z_1 \to -\infty\)</span> and <span class="math notranslate nohighlight">\(g \to 0\)</span>.</p>
+<p>In every case the right side goes to <span class="math notranslate nohighlight">\(-\infty\)</span>.</p>
+<p><strong>Step 3: a Gamma that runs off.</strong> Let its shape be <span class="math notranslate nohighlight">\(a\)</span> and its rate
+<span class="math notranslate nohighlight">\(b\)</span>. Write <span class="math notranslate nohighlight">\(t = b x\)</span>, <span class="math notranslate nohighlight">\(\Gamma(a, t) = \int_t^\infty u^{a-1} e^{-u}
+du\)</span>. Then</p>
+<div class="math notranslate nohighlight">
+\[h_0(x) = \frac{1}{x} \, \frac{t^a e^{-t}}{\Gamma(a, t)} , \qquad
+H_0(x) = -\log \frac{\Gamma(a, t)}{\Gamma(a)} .\]</div>
+<p>Let <span class="math notranslate nohighlight">\(I(r) = r - 1 - \log r\)</span>, which is 0 at 1 and above 0 elsewhere. These
+hold:</p>
+<p>(i) <em>for</em> <span class="math notranslate nohighlight">\(a \ge 1\)</span>, <span class="math notranslate nohighlight">\(h_0 \le b\)</span> (a Gamma’s hazard rises to
+<span class="math notranslate nohighlight">\(b\)</span>); <em>for</em> <span class="math notranslate nohighlight">\(a &lt; 1\)</span>, <span class="math notranslate nohighlight">\(h_0(x) \le (2 / x) (1 + t)\)</span>, as
+<span class="math notranslate nohighlight">\(\Gamma(a, t) \ge \int_t^{t+1} \ge (1 - 1/e) (t + 1)^{a - 1} e^{-t}\)</span>;</p>
+<p>(ii) <span class="math notranslate nohighlight">\(H_0(x) \ge t / 2 - a \log 2\)</span>, as
+<span class="math notranslate nohighlight">\(P(U &gt; t) \le e^{-t/2} E e^{U / 2}\)</span>;</p>
+<ol class="lowerroman simple" start="3">
+<li><p><em>for</em> <span class="math notranslate nohighlight">\(r = t / a \ge 1\)</span>, <span class="math notranslate nohighlight">\(H_0(x) \ge a I(r)\)</span> (Chernoff’s bound);</p></li>
+</ol>
+<p>(iv) <em>for</em> <span class="math notranslate nohighlight">\(r = t / a \le 1\)</span> <em>and</em> <span class="math notranslate nohighlight">\(a \ge 1\)</span>,
+<span class="math notranslate nohighlight">\(h_0(x) \le c \sqrt a \, e^{-a I(r)}\)</span>: by Stirling’s formula
+<span class="math notranslate nohighlight">\(t^a e^{-t} / \Gamma(a) \le c \sqrt a \, e^{-a I(r)}\)</span>, and the chance of a
+Gamma above its mean is at least a constant for <span class="math notranslate nohighlight">\(a \ge 1\)</span> (it is above 0,
+continuous in <span class="math notranslate nohighlight">\(a\)</span>, and tends to one half).</p>
+<p>Take a sequence of <span class="math notranslate nohighlight">\((a, b)\)</span> that leaves every closed and bounded set of
+<span class="math notranslate nohighlight">\((0, \infty)^2\)</span>, and go to a part on which <span class="math notranslate nohighlight">\(a\)</span> and <span class="math notranslate nohighlight">\(b\)</span> have limits
+in <span class="math notranslate nohighlight">\([0, \infty]\)</span>. Let <span class="math notranslate nohighlight">\(x_1\)</span> be the last time of <span class="math notranslate nohighlight">\(B_1\)</span>,
+<span class="math notranslate nohighlight">\(x_2\)</span> the first of <span class="math notranslate nohighlight">\(B_2\)</span> and <span class="math notranslate nohighlight">\(x^*\)</span> halfway.</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(a \to \infty\)</span> and <span class="math notranslate nohighlight">\(a / b \ge x^*\)</span>. By (i)
+the sum in <a class="reference internal" href="#equation-ceiling">(1)</a> is at most <span class="math notranslate nohighlight">\(c + c (\log b)^+ \le c + c \log a\)</span>. At
+the times of <span class="math notranslate nohighlight">\(B_1\)</span>, <span class="math notranslate nohighlight">\(r \le x_1 / x^* &lt; 1\)</span>, where <span class="math notranslate nohighlight">\(I\)</span> falls with
+<span class="math notranslate nohighlight">\(r\)</span>, so by (iv) <span class="math notranslate nohighlight">\(\log M_1 \le c + \log a - a I(x_1 / x^*)\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(a \to \infty\)</span> and <span class="math notranslate nohighlight">\(a / b &lt; x^*\)</span>. Then <span class="math notranslate nohighlight">\(b \to \infty\)</span>, and the
+first two terms are at most <span class="math notranslate nohighlight">\(c + c \log b\)</span>. At <span class="math notranslate nohighlight">\(\bar x\)</span>,
+<span class="math notranslate nohighlight">\(r = b \bar x / a \ge x_2 / x^* &gt; 1\)</span>. <span class="math notranslate nohighlight">\(I(r) / r\)</span> is above some
+<span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span> there (it is continuous, above 0, and tends to 1), so by (iii)
+<span class="math notranslate nohighlight">\(H_0(\bar x) \ge a \epsilon r = \epsilon b \bar x\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(a\)</span> has a finite limit and <span class="math notranslate nohighlight">\(b \to \infty\)</span>. By (i) the first two terms
+are at most <span class="math notranslate nohighlight">\(c + c \log b\)</span>, and by (ii)
+<span class="math notranslate nohighlight">\(H_0(\bar x) \ge b \bar x / 2 - c\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(a\)</span> has a limit above 0 and <span class="math notranslate nohighlight">\(b \to 0\)</span>. Then <span class="math notranslate nohighlight">\(t^a \to 0\)</span> and
+<span class="math notranslate nohighlight">\(\Gamma(a, t)\)</span> is bounded away from 0: every <span class="math notranslate nohighlight">\(h_0(x_i) \to 0\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(a \to 0\)</span> and <span class="math notranslate nohighlight">\(b\)</span> has a limit above 0, not <span class="math notranslate nohighlight">\(\infty\)</span>. By (i) the
+first two terms are bounded. <span class="math notranslate nohighlight">\(\Gamma(a, t)\)</span> is bounded and
+<span class="math notranslate nohighlight">\(\Gamma(a) \to \infty\)</span>, so <span class="math notranslate nohighlight">\(H_0(\bar x) \to \infty\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(a \to 0\)</span> and <span class="math notranslate nohighlight">\(b \to 0\)</span>. For <span class="math notranslate nohighlight">\(t \le u \le 1\)</span>,
+<span class="math notranslate nohighlight">\(u^{a - 1} \ge t^a / u\)</span>, so <span class="math notranslate nohighlight">\(\Gamma(a, t) \ge e^{-1} t^a \log(1 / t)\)</span>
+and <span class="math notranslate nohighlight">\(h_0(x) \le (e / x) / \log(1 / t) \to 0\)</span> at every time.</p></li>
+</ul>
+<p>Again the right side of <a class="reference internal" href="#equation-ceiling">(1)</a> goes to <span class="math notranslate nohighlight">\(-\infty\)</span> in every case.</p>
+<p><strong>Step 4: the coefficients run off.</strong> Let <span class="math notranslate nohighlight">\(\theta\)</span> stay in a closed and bounded
+set of <span class="math notranslate nohighlight">\(\Theta\)</span> and <span class="math notranslate nohighlight">\(|\beta| \to \infty\)</span>. As no combination of the
+covariates is 0 in every row, <span class="math notranslate nohighlight">\(|e_i| \to \infty\)</span> for some row, on a part of the
+sequence. If <span class="math notranslate nohighlight">\(e_i \to -\infty\)</span> then <span class="math notranslate nohighlight">\(H_i &lt; 0\)</span>: the sequence is not in the
+support. If <span class="math notranslate nohighlight">\(e_i \to \infty\)</span>, that row’s part, at most
+<span class="math notranslate nohighlight">\(n_i [\log(h_0(x_i) + e_i) - x_i e_i]\)</span> or <span class="math notranslate nohighlight">\(-n_i x_i e_i\)</span>, goes to
+<span class="math notranslate nohighlight">\(-\infty\)</span>, and the others are bounded above by (a).</p>
+<p><strong>Step 5.</strong> Let <span class="math notranslate nohighlight">\(\ell_0\)</span> be a finite value of <span class="math notranslate nohighlight">\(\ell\)</span>. By steps 2 to 4 the
+points with <span class="math notranslate nohighlight">\(\ell \ge \ell_0\)</span> are a bounded set that keeps away from the ends of
+<span class="math notranslate nohighlight">\(\Theta\)</span>: any sequence of them that left every such set would have
+<span class="math notranslate nohighlight">\(\ell \to -\infty\)</span> along a part. The set is closed, as the support is and
+<span class="math notranslate nohighlight">\(\ell\)</span> is continuous. So <span class="math notranslate nohighlight">\(\ell\)</span> has a highest value on it, which is the
+highest of all. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For a Weibull less is enough: a unit of <span class="math notranslate nohighlight">\(B_2\)</span> seen as late as the last failure, and that unit after all
+those of <span class="math notranslate nohighlight">\(B_1\)</span>. The others of <span class="math notranslate nohighlight">\(B_2\)</span> can have any age (Theorem 5 of <a class="reference internal" href="additive_weibull.html"><span class="doc">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</span></a>).</p>
+<p>The three steps cover every path, straight or not: nothing is assumed of a sequence
+but that it leaves the closed and bounded sets.</p>
+<p><em>In plain words.</em> Among units whose covariates are all 0, two failures at different
+times, or a failure and a unit still running at a later time, are enough for a
+Normal, LogNormal, Logistic, LogLogistic and Gamma. For a Weibull or a Gumbel one
+such unit must also have been seen as late as the last failure of all.</p>
+<p><strong>Theorem A4.</strong> (a Weibull or a Gumbel, in groups) <em>Suppose that every unit has at
+most one covariate that is not 0, and that one above 0. The units with covariate</em>
+<span class="math notranslate nohighlight">\(j\)</span> <em>are group</em> <span class="math notranslate nohighlight">\(j\)</span>, <em>the others group 0. If two units of group 0 failed
+at different times, and the units of every other group were not all seen at one time,
+then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has a highest point.</em></p>
+<p><em>Proof.</em> Step 4 and step 5 above hold as they are. Let the baseline run off, with
+<span class="math notranslate nohighlight">\(v_i = s (y(x_i) - m)\)</span>, so that <span class="math notranslate nohighlight">\(H_0(x_i) = e^{v_i}\)</span> and
+<span class="math notranslate nohighlight">\(\log h_0(x_i) \le c + \log s + v_i\)</span>.</p>
+<p><em>A group</em> <span class="math notranslate nohighlight">\(j\)</span> <em>with</em> <span class="math notranslate nohighlight">\(\beta_j \ge 0\)</span>. By (a) without the half, a failure
+adds at most <span class="math notranslate nohighlight">\(c\)</span>, or <span class="math notranslate nohighlight">\(c + \log s + v_i - e^{v_i} \le c + \log s\)</span>: at
+most <span class="math notranslate nohighlight">\(c + (\log s)^+\)</span>.</p>
+<p><em>A group</em> <span class="math notranslate nohighlight">\(j\)</span> <em>with</em> <span class="math notranslate nohighlight">\(\beta_j &lt; 0\)</span>. Then <span class="math notranslate nohighlight">\(h_i \le h_0(x_i)\)</span>. Let
+<span class="math notranslate nohighlight">\(\sigma\)</span> be its first time, seen at a unit <span class="math notranslate nohighlight">\(k\)</span>. The support asks
+<span class="math notranslate nohighlight">\(x_k |\beta_j| Z_{kj} \le H_0(\sigma)\)</span>, so a unit of the group at a later time
+has</p>
+<div class="math notranslate nohighlight">
+\[H_i \ge H_0(x_i) - c H_0(\sigma) = H_0(x_i) \left( 1 - c \, e^{-s (y(x_i) -
+y(\sigma))} \right) .\]</div>
+<p>For <span class="math notranslate nohighlight">\(s\)</span> above some <span class="math notranslate nohighlight">\(s_0\)</span> that is at least
+<span class="math notranslate nohighlight">\(\tfrac12 H_0(x_i)\)</span>. Then a failure at a later time adds at most
+<span class="math notranslate nohighlight">\(c + \log s\)</span>. Those at <span class="math notranslate nohighlight">\(\sigma\)</span> add at most
+<span class="math notranslate nohighlight">\(c + c \log s + c \, v^+\)</span>, <span class="math notranslate nohighlight">\(v = s (y(\sigma) - m)\)</span>, and a unit at a later
+time of the group takes at least
+<span class="math notranslate nohighlight">\(c^{-1} e^{v}\)</span> (of the half above, a quarter is enough for its own
+<span class="math notranslate nohighlight">\(v_i\)</span>). Together that is at most <span class="math notranslate nohighlight">\(c + c \log s\)</span>. If
+<span class="math notranslate nohighlight">\(s \le s_0\)</span>, all that is said is that each failure adds at most
+<span class="math notranslate nohighlight">\(c + (\log h_0(x_i))^+\)</span>.</p>
+<p><em>Group 0.</em> Let two of its failures be at <span class="math notranslate nohighlight">\(y_a &lt; y_b\)</span>, of the weights
+<span class="math notranslate nohighlight">\(n_a\)</span> and <span class="math notranslate nohighlight">\(n_b\)</span>. They add at most</p>
+<div class="math notranslate nohighlight">
+\[c + (n_a + n_b) (\log s + v_b) - n_a s (y_b - y_a) - n_b e^{v_b} .\]</div>
+<p>Any other unit of the group adds at most <span class="math notranslate nohighlight">\(c + c (\log s)^+\)</span>.</p>
+<p>If <span class="math notranslate nohighlight">\(s \to \infty\)</span>: <span class="math notranslate nohighlight">\((n_a + n_b) v_b - n_b e^{v_b}\)</span> is bounded, and
+<span class="math notranslate nohighlight">\(\ell \le c + c \log s - n_a s (y_b - y_a) \to -\infty\)</span>. If <span class="math notranslate nohighlight">\(s\)</span> has a
+finite limit, the <span class="math notranslate nohighlight">\(v_i\)</span> differ by at most a constant. Where
+<span class="math notranslate nohighlight">\(v_b \to \infty\)</span> on a part, all failures together add at most
+<span class="math notranslate nohighlight">\(c + c v_b\)</span>, and the failure at <span class="math notranslate nohighlight">\(y_b\)</span> takes <span class="math notranslate nohighlight">\(n_b e^{v_b}\)</span>. Else
+the <span class="math notranslate nohighlight">\(v_i\)</span> are bounded above, every other term is at most a constant, and
+<span class="math notranslate nohighlight">\(\log s + v_b \to -\infty\)</span> (as <span class="math notranslate nohighlight">\(s \to 0\)</span>, or <span class="math notranslate nohighlight">\(|m| \to \infty\)</span>
+with <span class="math notranslate nohighlight">\(s\)</span> away from 0). <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Which side is exact.</strong> Theorems A3 and A4 are <em>enough</em>. On data that meet none of
+A1 to A4 it is not known whether there is a highest point.</p>
+</section>
+<section id="where-the-hazard-is-a-line">
+<h2>Where the hazard is a line<a class="headerlink" href="#where-the-hazard-is-a-line" title="Link to this heading"></a></h2>
+<p>For an Exponential baseline (<span class="math notranslate nohighlight">\(h_0 = \lambda\)</span>) and a Rayleigh
+(<span class="math notranslate nohighlight">\(h_0 = \lambda x\)</span>), <span class="math notranslate nohighlight">\(h_i\)</span> and <span class="math notranslate nohighlight">\(H_i\)</span> are linear in
+<span class="math notranslate nohighlight">\((\lambda, \beta)\)</span>, the support with <span class="math notranslate nohighlight">\(\lambda \ge 0\)</span> is a closed cone
+with flat sides, and <span class="math notranslate nohighlight">\(\ell\)</span> is concave on it. (<span class="math notranslate nohighlight">\(\lambda = 0\)</span> is no
+Exponential: a fit whose highest point has it is reported as such.) Let no
+combination of the covariates be the same in every row for the Exponential.</p>
+<p><strong>Theorem A5.</strong> <em>With</em> <span class="math notranslate nohighlight">\(\lambda \ge 0\)</span> <em>allowed,</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has a highest
+point: for an Exponential always, and for a Rayleigh if and only if no</em>
+<span class="math notranslate nohighlight">\(\beta\)</span> <em>has</em> <span class="math notranslate nohighlight">\(\beta' Z_i = -x_i\)</span> <em>in every row. Every peak is a highest
+point.</em></p>
+<p><em>Proof.</em> A concave function that is continuous on a closed convex set, with values in
+<span class="math notranslate nohighlight">\([-\infty, \infty)\)</span>, and that falls to <span class="math notranslate nohighlight">\(-\infty\)</span> along every ray in the
+set, has a highest point: its level sets are closed, convex and hold no ray, so they
+are bounded. A ray goes in a direction <span class="math notranslate nohighlight">\((\dot\lambda, \dot\beta) \ne 0\)</span> in the
+cone, along which every <span class="math notranslate nohighlight">\(\dot h_i \ge 0\)</span> and <span class="math notranslate nohighlight">\(\dot H_i \ge 0\)</span>. If some
+<span class="math notranslate nohighlight">\(\dot H_i &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\ell\)</span> loses in proportion to the way gone and gains
+at most logs of it. So a ray without a fall has every <span class="math notranslate nohighlight">\(\dot H_i = 0\)</span>. For an
+Exponential <span class="math notranslate nohighlight">\(\dot H_i = x_i (\dot\lambda + \dot\beta' Z_i)\)</span>, so
+<span class="math notranslate nohighlight">\(\dot\beta' Z_i = -\dot\lambda\)</span> in every row, which the covariates rule out. For
+a Rayleigh <span class="math notranslate nohighlight">\(\dot\beta' Z_i = -\dot\lambda x_i / 2\)</span>; as the columns are
+independent <span class="math notranslate nohighlight">\(\dot\lambda &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(\beta = 2 \dot\beta / \dot\lambda\)</span> is
+the one of the theorem. With such a <span class="math notranslate nohighlight">\(\beta\)</span> there is this ray from every point,
+every <span class="math notranslate nohighlight">\(\dot h_i = \dot\lambda x_i / 2 &gt; 0\)</span>, no <span class="math notranslate nohighlight">\(H_i\)</span> moves, and
+<span class="math notranslate nohighlight">\(\ell\)</span> rises without limit. A concave function has no peak that is not a highest
+point. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="exponential-and-rayleigh-with-every-kind-of-row">
+<h2>Exponential and Rayleigh, with every kind of row<a class="headerlink" href="#exponential-and-rayleigh-with-every-kind-of-row" title="Link to this heading"></a></h2>
+<p>Now a row can be of more kinds, and a parameter can be held at a value. Unit <span class="math notranslate nohighlight">\(i\)</span> entered at the age
+<span class="math notranslate nohighlight">\(e_i \ge 0\)</span> (0 if it was watched from the start) and was alive for certain until the age
+<span class="math notranslate nohighlight">\(a_i \ge e_i\)</span>. Then one of three things is known. It failed at <span class="math notranslate nohighlight">\(a_i &gt; e_i\)</span> (<span class="math notranslate nohighlight">\(i \in F\)</span>); it was found
+failed at <span class="math notranslate nohighlight">\(b_i &gt; a_i\)</span> (<span class="math notranslate nohighlight">\(i \in G\)</span>; a unit found failed at its first look has <span class="math notranslate nohighlight">\(a_i = e_i\)</span>); or nothing
+more. (A row that was seen alive for no time and says nothing more has no term in <span class="math notranslate nohighlight">\(\ell\)</span>, but its conditions
+stay in <span class="math notranslate nohighlight">\(S\)</span>, below: a unit still running at the age 0, say, asks that its hazard is not below 0 there.) No row has a window that ends (right truncation), but for Theorem A15. With</p>
+<div class="math notranslate nohighlight">
+\[h_i(t) = \lambda g(t) + \beta' Z_i , \qquad H_i(t) = \lambda G(t) + t \beta' Z_i , \qquad G' = g , \; G(0) = 0 ,\]</div>
+<p><span class="math notranslate nohighlight">\(g = 1\)</span> for the Exponential, <span class="math notranslate nohighlight">\(g(t) = t\)</span> for the Rayleigh (<span class="math notranslate nohighlight">\(\lambda = 1 / \sigma^2\)</span>),</p>
+<div class="math notranslate nohighlight" id="equation-everyrow">
+<span class="eqno">(2)<a class="headerlink" href="#equation-everyrow" title="Link to this equation"></a></span>\[\ell = \sum_F n_i \log h_i(a_i) + \sum_G n_i \log\left(1 - e^{-u_i}\right) - \sum_i n_i \Lambda_i , \qquad
+\Lambda_i = H_i(a_i) - H_i(e_i) , \quad u_i = H_i(b_i) - H_i(a_i) .\]</div>
+<p>The support <span class="math notranslate nohighlight">\(S\)</span>, as the code has it: <span class="math notranslate nohighlight">\(\lambda \ge 0\)</span>; <span class="math notranslate nohighlight">\(h_i \ge 0\)</span> and <span class="math notranslate nohighlight">\(H_i \ge 0\)</span> at <span class="math notranslate nohighlight">\(a_i\)</span> and <span class="math notranslate nohighlight">\(b_i\)</span>, of
+every row, where only <span class="math notranslate nohighlight">\(H_i \ge 0\)</span> is asked at an <span class="math notranslate nohighlight">\(a_i\)</span> of a unit found failed that is the age of entry; and <span class="math notranslate nohighlight">\(H_i(e_i) \ge 0\)</span>. These are
+finitely many linear conditions. Suppose that <span class="math notranslate nohighlight">\(\ell\)</span> is finite somewhere on <span class="math notranslate nohighlight">\(S\)</span>. (With nothing held it is, at
+<span class="math notranslate nohighlight">\(\beta = 0\)</span>.)</p>
+<p><strong>Lemma A2.</strong> <em>On</em> <span class="math notranslate nohighlight">\(S\)</span> <em>every</em> <span class="math notranslate nohighlight">\(\Lambda_i \ge 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(u_i \ge 0\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is concave.</em></p>
+<p><em>Proof.</em> If <span class="math notranslate nohighlight">\(H_i(a) \ge 0\)</span> at an age <span class="math notranslate nohighlight">\(a &gt; 0\)</span>, then for <span class="math notranslate nohighlight">\(0 \le e \le a\)</span></p>
+<div class="math notranslate nohighlight">
+\[H_i(a) - H_i(e) \ge 0 .\]</div>
+<p>For the Exponential this is <span class="math notranslate nohighlight">\((a - e) / a\)</span> times <span class="math notranslate nohighlight">\(H_i(a)\)</span>. For the Rayleigh it is
+<span class="math notranslate nohighlight">\((a - e) (\lambda (a + e) / 2 + \beta' Z_i)\)</span>, and <span class="math notranslate nohighlight">\(H_i(a) \ge 0\)</span> says that
+<span class="math notranslate nohighlight">\(\beta' Z_i \ge - \lambda a / 2\)</span>, so it is at least <span class="math notranslate nohighlight">\((a - e) \lambda e / 2 \ge 0\)</span>. Taken at <span class="math notranslate nohighlight">\(a_i\)</span> and
+<span class="math notranslate nohighlight">\(e_i\)</span>, and at <span class="math notranslate nohighlight">\(b_i\)</span> and <span class="math notranslate nohighlight">\(a_i\)</span>, that is the first part. (At <span class="math notranslate nohighlight">\(a_i = 0\)</span>, <span class="math notranslate nohighlight">\(\Lambda_i = 0\)</span>.)
+<span class="math notranslate nohighlight">\(h_i\)</span>, <span class="math notranslate nohighlight">\(\Lambda_i\)</span> and <span class="math notranslate nohighlight">\(u_i\)</span> are linear in the parameters, or a constant more where some are held;
+<span class="math notranslate nohighlight">\(\log h\)</span> is concave, and so is <span class="math notranslate nohighlight">\(\log(1 - e^{-u})\)</span>, whose slope <span class="math notranslate nohighlight">\(1 / (e^u - 1)\)</span> falls.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A <em>direction</em> is a <span class="math notranslate nohighlight">\(d = (\dot\lambda, \dot\beta) \ne 0\)</span>, with 0 for what is held, that can be followed for ever
+from any point of <span class="math notranslate nohighlight">\(S\)</span>: <span class="math notranslate nohighlight">\(\dot\lambda \ge 0\)</span>, and the conditions of <span class="math notranslate nohighlight">\(S\)</span> hold for the hazards that
+<span class="math notranslate nohighlight">\(d\)</span> itself gives, <span class="math notranslate nohighlight">\(\dot h_i(t) = \dot\lambda g(t) + \dot\beta' Z_i\)</span>. By Lemma A2 it has every
+<span class="math notranslate nohighlight">\(\dot\Lambda_i \ge 0\)</span> and <span class="math notranslate nohighlight">\(\dot u_i \ge 0\)</span>.</p>
+<p><strong>Theorem A12.</strong> (exactly when) <span class="math notranslate nohighlight">\(\ell\)</span> <em>has a highest point on</em> <span class="math notranslate nohighlight">\(S\)</span> <em>if and only if there is no direction with</em>
+<span class="math notranslate nohighlight">\(\dot\Lambda_i = 0\)</span> <em>in every row, and</em> <span class="math notranslate nohighlight">\(\dot h_i(a_i) &gt; 0\)</span> <em>for a failure or</em> <span class="math notranslate nohighlight">\(\dot u_i &gt; 0\)</span> <em>for a unit
+found failed. Every peak is a highest point, and all highest points give each failure the same hazard</em> <span class="math notranslate nohighlight">\(h_i(a_i)\)</span>
+<em>and each unit found failed the same</em> <span class="math notranslate nohighlight">\(u_i\)</span>.</p>
+<p><em>Proof.</em> <em>None.</em> From a point where <span class="math notranslate nohighlight">\(\ell\)</span> is finite, go along such a <span class="math notranslate nohighlight">\(d\)</span>. No <span class="math notranslate nohighlight">\(\Lambda_i\)</span> changes, no
+<span class="math notranslate nohighlight">\(h_i(a_i)\)</span> or <span class="math notranslate nohighlight">\(u_i\)</span> falls, and one of them rises for ever. So <span class="math notranslate nohighlight">\(\ell\)</span> rises all the way, from every such point,
+and none is a highest.</p>
+<p><em>One.</em> Let <span class="math notranslate nohighlight">\(A\)</span> take a point of <span class="math notranslate nohighlight">\(S\)</span> to its numbers <span class="math notranslate nohighlight">\(y = (h_i(a_i))_F, (u_i)_G, (\Lambda_i)\)</span>, all at least 0.
+<span class="math notranslate nohighlight">\(\ell\)</span> depends on <span class="math notranslate nohighlight">\(y\)</span> alone, by <a class="reference internal" href="#equation-everyrow">(2)</a>: <span class="math notranslate nohighlight">\(\ell = \varphi(y)\)</span>, and <span class="math notranslate nohighlight">\(\varphi\)</span> is concave, and
+continuous with values in <span class="math notranslate nohighlight">\([-\infty, \infty)\)</span>. <span class="math notranslate nohighlight">\(S\)</span> is the convex hull of finitely many points plus the cone of
+its directions (Minkowski and Weyl), so <span class="math notranslate nohighlight">\(A(S)\)</span> is the hull of their images plus the cone of the images of the
+directions, and is closed and convex. A ray in <span class="math notranslate nohighlight">\(A(S)\)</span> goes along such an image <span class="math notranslate nohighlight">\(\dot y \ne 0\)</span>, of a direction
+<span class="math notranslate nohighlight">\(d\)</span>. If some <span class="math notranslate nohighlight">\(\dot\Lambda_i &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\varphi\)</span> loses in proportion to the way gone, and gains at most logs of
+it. If none is, some <span class="math notranslate nohighlight">\(\dot h_i(a_i)\)</span> or <span class="math notranslate nohighlight">\(\dot u_i\)</span> is above 0, as <span class="math notranslate nohighlight">\(\dot y \ne 0\)</span>, which was ruled out. So
+<span class="math notranslate nohighlight">\(\varphi\)</span> falls to <span class="math notranslate nohighlight">\(-\infty\)</span> along every ray. The set of <span class="math notranslate nohighlight">\(y\)</span> in <span class="math notranslate nohighlight">\(A(S)\)</span> with
+<span class="math notranslate nohighlight">\(\varphi(y) \ge \varphi(y_0)\)</span>, with <span class="math notranslate nohighlight">\(\varphi(y_0)\)</span> finite, is closed, convex and holds no ray, so it is
+bounded, and <span class="math notranslate nohighlight">\(\varphi\)</span> has a highest value on it.</p>
+<p><em>Peaks.</em> A concave function has no peak that is not a highest point. Between two highest points <span class="math notranslate nohighlight">\(\ell\)</span> is constant. If an
+<span class="math notranslate nohighlight">\(h_i(a_i)\)</span> or a <span class="math notranslate nohighlight">\(u_i\)</span> were not the same at both, <span class="math notranslate nohighlight">\(\ell\)</span> would be higher between them, as
+<span class="math notranslate nohighlight">\(\log h\)</span> and <span class="math notranslate nohighlight">\(\log(1 - e^{-u})\)</span> are strictly concave and the rest is concave. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>In words: there is none exactly where some change, made for ever, costs no unit anything while it was known to be
+alive, and makes some failure likelier.</p>
+<p><strong>Theorem A13.</strong> (enough, in words) <em>Let nothing be held, and call a row</em> watched <em>if</em> <span class="math notranslate nohighlight">\(a_i &gt; e_i\)</span>.
+<em>Rows that are not watched were found failed at their first look, or have no term.</em></p>
+<p>(a) <em>Exponential.</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has a highest point if every row with a term is watched. More exactly, it has none if and only if
+some</em> <span class="math notranslate nohighlight">\((\dot\lambda, \dot\beta)\)</span>, <span class="math notranslate nohighlight">\(\dot\lambda \ge 0\)</span>, <em>has</em> <span class="math notranslate nohighlight">\(\dot\lambda + \dot\beta' Z_i = 0\)</span> <em>in every
+watched row, at least 0 in the others, and above 0 in one that was found failed at its first look.</em></p>
+<p>(b) <em>Rayleigh.</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has a highest point if every row with a term is watched, and either one of them has</em> <span class="math notranslate nohighlight">\(e_i &gt; 0\)</span> <em>or no</em>
+<span class="math notranslate nohighlight">\(\beta\)</span> <em>has</em> <span class="math notranslate nohighlight">\(\beta' Z_i = -a_i\)</span> <em>in all of them.</em></p>
+<p>(c) <em>If moreover some</em> <span class="math notranslate nohighlight">\(w_i \ge 0\)</span> <em>have</em> <span class="math notranslate nohighlight">\(\sum w_i Z_i = 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(w_i &gt; 0\)</span> <em>for a failure or a unit found
+failed, every highest point has</em> <span class="math notranslate nohighlight">\(\lambda &gt; 0\)</span>, <em>and is a member of the model.</em></p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\dot h_i = \dot\lambda + \dot\beta' Z_i =: r_i\)</span> at every age, <span class="math notranslate nohighlight">\(\dot\Lambda_i = (a_i - e_i) r_i\)</span> and
+<span class="math notranslate nohighlight">\(\dot u_i = (b_i - a_i) r_i\)</span>. So a direction with every <span class="math notranslate nohighlight">\(\dot\Lambda_i = 0\)</span> is one with <span class="math notranslate nohighlight">\(r_i = 0\)</span> in the
+watched rows, and the conditions of <span class="math notranslate nohighlight">\(S\)</span> are <span class="math notranslate nohighlight">\(\dot\lambda \ge 0\)</span> and <span class="math notranslate nohighlight">\(r_i \ge 0\)</span> (at the age 0 it is
+<span class="math notranslate nohighlight">\(h_i\)</span> that asks it). Every failure is watched, so the one that gains is a unit found failed that is not. Theorem A12.</p>
+<p>(b) In a watched row <span class="math notranslate nohighlight">\(\dot\Lambda_i = 0\)</span> says <span class="math notranslate nohighlight">\(\dot\beta' Z_i = -\dot\lambda (a_i + e_i) / 2\)</span>. Then
+<span class="math notranslate nohighlight">\(\dot H_i(a_i) = -\dot\lambda a_i e_i / 2\)</span>, which has to be at least 0. So with an <span class="math notranslate nohighlight">\(e_i &gt; 0\)</span>,
+<span class="math notranslate nohighlight">\(\dot\lambda = 0\)</span>; without one <span class="math notranslate nohighlight">\(\dot\lambda &gt; 0\)</span> would give <span class="math notranslate nohighlight">\(\beta = 2 \dot\beta / \dot\lambda\)</span> with
+<span class="math notranslate nohighlight">\(\beta' Z_i = -a_i\)</span> in every watched row. So <span class="math notranslate nohighlight">\(\dot\lambda = 0\)</span> and each of those has <span class="math notranslate nohighlight">\(\dot\beta' Z_i = 0\)</span>: no
+<span class="math notranslate nohighlight">\(\dot h_i\)</span> or <span class="math notranslate nohighlight">\(\dot u_i\)</span> is above 0. Theorem A12.</p>
+<p>(c) At <span class="math notranslate nohighlight">\(\lambda = 0\)</span> the hazard of row <span class="math notranslate nohighlight">\(i\)</span> is <span class="math notranslate nohighlight">\(\beta' Z_i\)</span> at every age, at least 0 on <span class="math notranslate nohighlight">\(S\)</span>, and
+<span class="math notranslate nohighlight">\(\sum w_i \beta' Z_i = 0\)</span>. So it is 0 in the row of that failure, and <span class="math notranslate nohighlight">\(\ell = -\infty\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For failures and units still running, watched from 0, (a) and (b) are Theorem A5. A group in which every unit was found
+failed at its first look, with a covariate of its own, is what (a) is about: any higher hazard there explains it better.</p>
+<p><strong>Theorem A14.</strong> (the fit in hand) <em>Let</em> <span class="math notranslate nohighlight">\(c_k(v) \ge 0\)</span> <em>be the conditions of</em> <span class="math notranslate nohighlight">\(S\)</span>, <em>for the free parameters</em>
+<span class="math notranslate nohighlight">\(v\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\hat v\)</span> <em>the fit. Let</em> <span class="math notranslate nohighlight">\(p_j\)</span> <em>be points where</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is finite, with slopes</em> <span class="math notranslate nohighlight">\(s_j\)</span>,
+<em>let</em> <span class="math notranslate nohighlight">\(\hat s\)</span> <em>be the slope at</em> <span class="math notranslate nohighlight">\(\hat v\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(w_j &gt; 0\)</span>, <span class="math notranslate nohighlight">\(m_k &gt; 0\)</span> <em>(for some of the</em> <span class="math notranslate nohighlight">\(k\)</span><em>) with</em></p>
+<div class="math notranslate nohighlight" id="equation-level">
+<span class="eqno">(3)<a class="headerlink" href="#equation-level" title="Link to this equation"></a></span>\[\sum_j w_j = 1 , \qquad \sum_j w_j s_j + \sum_k m_k \nabla c_k = 0 .\]</div>
+<p><em>Then on all of</em> <span class="math notranslate nohighlight">\(S\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell(v) \le \ell(\hat v) + \sum_j w_j (\hat s - s_j)' (p_j - \hat v) + \sum_k m_k c_k(\hat v) .\]</div>
+<p><em>Proof.</em> A concave function is nowhere above its tangent planes, and <span class="math notranslate nohighlight">\(m_k c_k(v) \ge 0\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[\ell(v) \le \sum_j w_j \left[ \ell(p_j) + s_j' (v - p_j) \right] + \sum_k m_k c_k(v) .\]</div>
+<p>By <a class="reference internal" href="#equation-level">(3)</a> the right side is the same at every <span class="math notranslate nohighlight">\(v\)</span>: take it at <span class="math notranslate nohighlight">\(\hat v\)</span>. There
+<span class="math notranslate nohighlight">\(\ell(p_j) \le \ell(\hat v) + \hat s' (p_j - \hat v)\)</span>, again by concavity. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>What the gap rests on.</em> The code (<code class="docutils literal notranslate"><span class="pre">_proof.py</span></code>) places the <span class="math notranslate nohighlight">\(p_j\)</span> about the end of the next Newton step, and takes for
+the <span class="math notranslate nohighlight">\(c_k\)</span> those that hold the fit. <a class="reference internal" href="#equation-level">(3)</a> is a linear system <span class="math notranslate nohighlight">\(C \omega = \tau\)</span> for
+<span class="math notranslate nohighlight">\(\omega = (w, m)\)</span>, which the computer solves only nearly. Let <span class="math notranslate nohighlight">\(\tilde C\)</span> be the matrix it has, with
+<span class="math notranslate nohighlight">\(|C - \tilde C| \le E\)</span> in every entry, <span class="math notranslate nohighlight">\(T\)</span> a matrix with <span class="math notranslate nohighlight">\(\tilde C T = 1\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[\kappa = |T| \left( |\tau - \tilde C \omega| + E \omega \right) .\]</div>
+<p><em>If</em> <span class="math notranslate nohighlight">\(2 \kappa &lt; \omega\)</span> <em>in every entry, there is an</em> <span class="math notranslate nohighlight">\(\omega^* &gt; 0\)</span> <em>with</em> <span class="math notranslate nohighlight">\(C \omega^* = \tau\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(\omega^* \le \omega + 2 \kappa\)</span>. For the map <span class="math notranslate nohighlight">\(\delta \to \delta + T (\tau - C (\omega + \delta))\)</span>, on the
+<span class="math notranslate nohighlight">\(\delta = T z\)</span>, is <span class="math notranslate nohighlight">\(\delta \to T (\tau - C \omega) + T (\tilde C - C) \delta\)</span>. Where
+<span class="math notranslate nohighlight">\(|\delta| \le 2 \kappa &lt; \omega\)</span> that is at most <span class="math notranslate nohighlight">\(\kappa + |T| E \omega \le 2 \kappa\)</span>. So it takes the closed, bounded
+and convex set of those <span class="math notranslate nohighlight">\(\delta\)</span> into itself, and has a fixed point (Brouwer), where
+<span class="math notranslate nohighlight">\(T (\tau - C (\omega + \delta)) = 0\)</span>; and <span class="math notranslate nohighlight">\(T z = 0\)</span> only for <span class="math notranslate nohighlight">\(z = 0\)</span>. The terms that <span class="math notranslate nohighlight">\(w\)</span> and <span class="math notranslate nohighlight">\(m\)</span>
+multiply in the theorem are not below 0, so the ceiling with <span class="math notranslate nohighlight">\(\omega + 2 \kappa\)</span> in the place of <span class="math notranslate nohighlight">\(\omega\)</span> is one,
+and it is the gap that is reported. (For what
+rounding does to one failure’s hazard the code takes <span class="math notranslate nohighlight">\(|T \, h'|\)</span>, with <span class="math notranslate nohighlight">\(h'\)</span> the row that reads that hazard, in place of
+<span class="math notranslate nohighlight">\(|T| \, |h'|\)</span>: it is no larger, and bounds the same change.) The size of <span class="math notranslate nohighlight">\(E\)</span> is an estimate of the rounding, and no bound
+on it.</p>
+<p><strong>Theorem A15.</strong> (an Exponential in windows that end) <em>Let rows also have a window that ends at</em> <span class="math notranslate nohighlight">\(f_i\)</span>, <em>with</em>
+<span class="math notranslate nohighlight">\(a_i \le f_i\)</span> <em>and</em> <span class="math notranslate nohighlight">\(b_i \le f_i\)</span>, <em>so that only units that failed by</em> <span class="math notranslate nohighlight">\(f_i\)</span> <em>were seen. With an Exponential
+baseline</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is concave where every row’s hazard is above 0.</em></p>
+<p><em>Proof.</em> The hazard <span class="math notranslate nohighlight">\(r = \lambda + \beta' Z_i\)</span> of a row is linear in the parameters, so it is enough that each row’s term is
+concave in <span class="math notranslate nohighlight">\(r &gt; 0\)</span>. Let <span class="math notranslate nohighlight">\(D = f_i - e_i\)</span>. A failure has, with <span class="math notranslate nohighlight">\(x = a_i - e_i\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\log \frac{r e^{-r x}}{1 - e^{-r D}} = - r x - \log \int_0^D e^{-r s} \, ds ,\]</div>
+<p>and the log of an integral of <span class="math notranslate nohighlight">\(e^{-r s}\)</span> is convex in <span class="math notranslate nohighlight">\(r\)</span> (Hölder). A unit that was found failed at
+<span class="math notranslate nohighlight">\(b_i\)</span>, or was still running at <span class="math notranslate nohighlight">\(a_i\)</span> and failed by <span class="math notranslate nohighlight">\(b_i = f_i\)</span>, has with <span class="math notranslate nohighlight">\(\delta = b_i - a_i \le D\)</span></p>
+<div class="math notranslate nohighlight">
+\[- r (a_i - e_i) + \log\left(1 - e^{-r \delta}\right) - \log\left(1 - e^{-r D}\right) .\]</div>
+<p>The second derivative of <span class="math notranslate nohighlight">\(\log(1 - e^{-r \delta})\)</span> is
+<span class="math notranslate nohighlight">\(- [\delta / (2 \sinh(r \delta / 2))]^2\)</span>. As <span class="math notranslate nohighlight">\(\delta / \sinh(r \delta / 2)\)</span> falls in <span class="math notranslate nohighlight">\(\delta\)</span>, that is no higher than the same with
+<span class="math notranslate nohighlight">\(D\)</span>, and the difference of the two is not above 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So there every peak is a highest point, and the fit in hand is shown to be one as in Theorems 5 and 6 of
+<a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a>, whose ceilings ask only that <span class="math notranslate nohighlight">\(\ell\)</span> is concave. The code leaves a fit
+on the edge of the model without a proof. <em>With a Rayleigh baseline this is not known</em>: the hazard of a row is then two numbers and
+not one, and the terms need not be concave in both. The code gives no proof for it.</p>
+<p><strong>Theorem A16.</strong> (an Exponential in windows, groups) <em>Let nothing be held, and let the covariates name groups: the rows of</em>
+<span class="math notranslate nohighlight">\(Z\)</span> <em>that differ are 0 and vectors none of which is a combination of the others. What is known of a failure is a</em> range:
+<em>its age,</em> <span class="math notranslate nohighlight">\(b_i = a_i\)</span>; <span class="math notranslate nohighlight">\(a_i\)</span> <em>to</em> <span class="math notranslate nohighlight">\(b_i\)</span>, <em>for a unit found failed; or</em> <span class="math notranslate nohighlight">\(a_i\)</span> <em>to</em> <span class="math notranslate nohighlight">\(b_i = f_i\)</span>, <em>for one
+still running</em> (<span class="math notranslate nohighlight">\(f_i = \infty\)</span> <em>where the window does not end). Leave out the rows whose range is their window, which
+say nothing (the group is there, so their conditions ask nothing new), and let each group have a row left. Write for a group</em> <span class="math notranslate nohighlight">\(g\)</span></p>
+<div class="math notranslate nohighlight">
+\[M_g = \sum_{f_i &lt; \infty} n_i \left( \frac{e_i + f_i}{2} - \frac{a_i + b_i}{2} \right) - \sum_{f_i = \infty} n_i (a_i - e_i) .\]</div>
+<p><em>There is a best answer in the model, with every hazard above 0, if and only if in every group</em></p>
+<ol class="loweralpha simple">
+<li><p><em>some unit was seen alive for a time</em> (<span class="math notranslate nohighlight">\(a_i &gt; e_i\)</span>), <em>and</em></p></li>
+<li><p><em>some unit whose window does not end failed or was found failed, or</em> <span class="math notranslate nohighlight">\(M_g &gt; 0\)</span>.</p></li>
+</ol>
+<p><em>Its hazards are then the only ones, and its coefficients too if the columns of</em> <span class="math notranslate nohighlight">\(Z\)</span> <em>are independent.</em></p>
+<p><em>Proof.</em> The hazards <span class="math notranslate nohighlight">\(r_g &gt; 0\)</span> of the groups can be chosen freely, one by one (<span class="math notranslate nohighlight">\(\lambda\)</span> is that of the group at 0), and
+<span class="math notranslate nohighlight">\(\ell = \sum_g \ell_g(r_g)\)</span>. So take one group. By the proof of Theorem A15 each row’s term is concave in <span class="math notranslate nohighlight">\(r\)</span>. It is
+strictly so but for a unit still running whose window does not end, <span class="math notranslate nohighlight">\(- n_i r (a_i - e_i)\)</span>: the difference of the second
+derivatives there is below 0 as <span class="math notranslate nohighlight">\(b_i - a_i &lt; f_i - e_i\)</span>, and a failure’s is less the variance of a law on its window, or
+<span class="math notranslate nohighlight">\(-1 / r^2\)</span>. If a group has only such running units, <span class="math notranslate nohighlight">\(\ell_g\)</span> falls everywhere and has no highest
+point, and (b) fails, as <span class="math notranslate nohighlight">\(M_g &lt; 0\)</span>. Else <span class="math notranslate nohighlight">\(\ell_g\)</span> is strictly concave.</p>
+<p><em>As</em> <span class="math notranslate nohighlight">\(r \to \infty\)</span>, a row with <span class="math notranslate nohighlight">\(a_i &gt; e_i\)</span> falls to <span class="math notranslate nohighlight">\(-\infty\)</span> in proportion to <span class="math notranslate nohighlight">\(r\)</span>, but for a log, and a row with
+<span class="math notranslate nohighlight">\(a_i = e_i\)</span> rises to 0. So with (a) <span class="math notranslate nohighlight">\(\ell_g\)</span> falls in the end, and without it <span class="math notranslate nohighlight">\(\ell_g\)</span> rises for ever and has no
+highest point.</p>
+<p><em>As</em> <span class="math notranslate nohighlight">\(r \to 0\)</span>, a failure or a unit found failed whose window does not end has a term that falls to <span class="math notranslate nohighlight">\(-\infty\)</span>, and no
+other term rises without limit: then <span class="math notranslate nohighlight">\(\ell_g\)</span> rises from 0 on. If there is none, <span class="math notranslate nohighlight">\(\log[(1 - e^{-r \delta}) / r] = \log \delta - r \delta / 2 +
+O(r^2)\)</span> gives each term with a window that ends a limit at <span class="math notranslate nohighlight">\(r = 0\)</span>, and there the slope <span class="math notranslate nohighlight">\((f_i - e_i) / 2 - (a_i - e_i)\)</span> for a
+failure, and <span class="math notranslate nohighlight">\((f_i - e_i) / 2 - (a_i - e_i) - (b_i - a_i) / 2\)</span> for the others: the middle of the window less that of the range. So
+<span class="math notranslate nohighlight">\(\ell_g\)</span> has the slope <span class="math notranslate nohighlight">\(M_g\)</span> at 0. If <span class="math notranslate nohighlight">\(M_g &gt; 0\)</span> it rises at first, and if not it falls all the way, as it is strictly concave,
+and is highest only in the limit of a hazard of 0.</p>
+<p>With (a) and (b) it rises at first and falls in the end, so it has a highest point, and only one. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>In words: units that were seen only because they failed in time show a hazard above 0 only if they failed, on the whole, before the middle of
+their windows. A group that falls short of (b)
+can still have its highest point on the edge of the support, at a hazard of 0: one with covariates that are not 0, whose units are all
+still running in windows that do not end, say. With other covariates it is not known here when a best answer exists.</p>
+</section>
+<section id="how-many-peaks-and-convergence">
+<h2>How many peaks, and convergence<a class="headerlink" href="#how-many-peaks-and-convergence" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><em>Exponential, Rayleigh</em>: one (Theorems A5 and A12; for an Exponential in windows that end Theorem A15), or a flat set of
+equally good points. A
+climb converges as in Theorem 4 of <a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a>
+where the highest point is inside the support and is the only one. On the
+support’s edge that theorem does not apply: <em>not proven</em>.</p></li>
+<li><p><em>The others</em>: the most is not known. That there is only one is <em>not proven</em> on any
+data. On the data of Theorems A1 and A2 a peak is never a highest point, and a
+climb that starts near the path in their proofs runs off. So no climb converges to
+a best answer from any start in general.</p></li>
+</ul>
+</section>
+<section id="the-fit-in-hand">
+<h2>The fit in hand<a class="headerlink" href="#the-fit-in-hand" title="Link to this heading"></a></h2>
+<p>For a Weibull, LogNormal, LogLogistic, Gumbel, Normal or Logistic baseline, with every
+parameter searched. Let <span class="math notranslate nohighlight">\(a = -s m\)</span>, so that <span class="math notranslate nohighlight">\(z_i = a + s y_i\)</span>, and
+<span class="math notranslate nohighlight">\(u_i = h_0(x_i) = s \, g(z_i) J_i\)</span>. The support is left out here: with fewer
+limits a ceiling is no lower.</p>
+<p><strong>Theorem A6.</strong> (a ceiling at every place and spread) <em>Let</em> <span class="math notranslate nohighlight">\(\mu_i &gt; 0\)</span>,
+<span class="math notranslate nohighlight">\(i \in F\)</span>, <em>have</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{i \in F} n_i \mu_i Z_i = \sum_i n_i x_i Z_i .\]</div>
+<p><em>Then for all</em> <span class="math notranslate nohighlight">\((a, s)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\beta\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell \;\le\; C(a, s) = \sum_{i \in F} n_i (\mu_i u_i - 1 - \log \mu_i)
+- \sum_i n_i G(z_i) .\]</div>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\log v \le \mu v - 1 - \log \mu\)</span> for <span class="math notranslate nohighlight">\(\mu, v &gt; 0\)</span>. Use it with
+<span class="math notranslate nohighlight">\(v = h_i = u_i + \beta' Z_i\)</span>. What is left of <span class="math notranslate nohighlight">\(\beta\)</span> is
+<span class="math notranslate nohighlight">\(\beta' (\sum_F n_i \mu_i Z_i - \sum n_i x_i Z_i) = 0\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(At one <span class="math notranslate nohighlight">\((a, s)\)</span> the <span class="math notranslate nohighlight">\(\mu_i = 1 / h_i\)</span> at the best <span class="math notranslate nohighlight">\(\beta\)</span> balance,
+as that is where the slope in <span class="math notranslate nohighlight">\(\beta\)</span> is 0, and the two sides are equal. So the
+ceiling touches.)</p>
+<p><strong>Theorem A7.</strong> (over a box) <em>Let</em> <span class="math notranslate nohighlight">\((a_0, s_0)\)</span> <em>be the middle of a box with the
+half sides</em> <span class="math notranslate nohighlight">\(\alpha\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\tau &lt; s_0\)</span>. <em>With</em> <span class="math notranslate nohighlight">\(\mu\)</span> <em>as above, and
+with</em> <span class="math notranslate nohighlight">\(u_i^0\)</span>, <span class="math notranslate nohighlight">\(z_i^0\)</span> <em>at the middle and</em> <span class="math notranslate nohighlight">\(q = (\log g)'\)</span>, <em>no</em>
+<span class="math notranslate nohighlight">\(C\)</span> <em>in the box is above the largest, over the four corners</em>
+<span class="math notranslate nohighlight">\((\dot a, \dot s) = (\pm \alpha, \pm \tau)\)</span>, <em>of</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_F n_i \mu_i u_i^0 \exp\!\left[ \frac{\dot s}{s_0} + q(z_i^0) (\dot a +
+\dot s y_i) \right] - \sum_i n_i \left[ G(z_i^0) + g(z_i^0) (\dot a + \dot s
+y_i) \right] - \sum_F n_i (1 + \log \mu_i) .\]</div>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\log u_i = \log s + \log g(z_i) + \log J_i\)</span> is concave in
+<span class="math notranslate nohighlight">\((a, s)\)</span>, as <span class="math notranslate nohighlight">\(\log g\)</span> is concave for the three laws (<span class="math notranslate nohighlight">\(z\)</span>,
+<span class="math notranslate nohighlight">\(-\log(1 + e^{-z})\)</span>, and the log of the normal law’s hazard, whose slope
+<span class="math notranslate nohighlight">\(g - z\)</span> falls as <span class="math notranslate nohighlight">\(g' &lt; 1\)</span>). So it is at most its tangent at the middle,
+and <span class="math notranslate nohighlight">\(u_i\)</span> at most the exponential of that. <span class="math notranslate nohighlight">\(G\)</span> is convex, as <span class="math notranslate nohighlight">\(g\)</span>
+rises, so <span class="math notranslate nohighlight">\(-G\)</span> is at most its tangent. The sum of an exponential of a linear
+function and a linear function is convex, and a convex function over a box is highest
+at a corner. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem A8.</strong> (far off) <em>Let</em> <span class="math notranslate nohighlight">\(s_1 \le s \le s_2\)</span>.</p>
+<ol class="arabic">
+<li><p><em>For</em> <span class="math notranslate nohighlight">\(a \le A\)</span>, <span class="math notranslate nohighlight">\(\ell \le \sum_F n_i (\mu_i \hat u_i - 1 - \log
+\mu_i)\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(\hat u_i\)</span> <em>the hazard with the factor</em> <span class="math notranslate nohighlight">\(s_2\)</span> <em>and
+the largest</em> <span class="math notranslate nohighlight">\(z_i\)</span> <em>over</em> <span class="math notranslate nohighlight">\(a = A\)</span> <em>and the range of</em> <span class="math notranslate nohighlight">\(s\)</span>.</p></li>
+<li><p><em>For</em> <span class="math notranslate nohighlight">\(a \ge A\)</span>, <em>a Weibull or Gumbel, and a</em> <span class="math notranslate nohighlight">\(\mu\)</span> <em>that balances:
+if</em> <span class="math notranslate nohighlight">\(\sum_F n_i \mu_i u_i - \sum n_i G(z_i)\)</span> <em>is below 0 at</em> <span class="math notranslate nohighlight">\(a = A\)</span>
+<em>for every such</em> <span class="math notranslate nohighlight">\(s\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(C(a, s) \le C(A, s)\)</span>, <em>and it falls to</em>
+<span class="math notranslate nohighlight">\(-\infty\)</span> <em>with</em> <span class="math notranslate nohighlight">\(a\)</span>, <em>except for the constant of</em> <span class="math notranslate nohighlight">\(C\)</span>.</p></li>
+<li><p><em>For</em> <span class="math notranslate nohighlight">\(a \ge A\)</span> <em>and the other four: if, with every</em> <span class="math notranslate nohighlight">\(z_i\)</span> <em>at its
+least over the range,</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_F n_i \mu_i J_i s_2 \, \bar b(z_i) &lt; \sum_i n_i g(z_i) ,\]</div>
+<p><em>where</em> <span class="math notranslate nohighlight">\(\bar b\)</span> <em>is 1 for the normal law and</em> <span class="math notranslate nohighlight">\(\min(1/4, e^{-z^+})\)</span>
+<em>for the logistic, then</em> <span class="math notranslate nohighlight">\(C(a, s)\)</span> <em>falls with</em> <span class="math notranslate nohighlight">\(a\)</span> <em>from</em> <span class="math notranslate nohighlight">\(A\)</span>
+<em>on, at no less than a fixed rate.</em></p>
+</li>
+</ol>
+<p><em>Proof.</em> 1: <span class="math notranslate nohighlight">\(u_i\)</span> rises with <span class="math notranslate nohighlight">\(a\)</span>, and <span class="math notranslate nohighlight">\(G \ge 0\)</span>. 2: every
+<span class="math notranslate nohighlight">\(u_i\)</span> and <span class="math notranslate nohighlight">\(G(z_i)\)</span> is its value at <span class="math notranslate nohighlight">\(A\)</span> times
+<span class="math notranslate nohighlight">\(e^{a - A}\)</span>, so <span class="math notranslate nohighlight">\(C\)</span> is its constant and <span class="math notranslate nohighlight">\(e^{a - A}\)</span> times a number
+below 0. 3: the slope of <span class="math notranslate nohighlight">\(C\)</span> in <span class="math notranslate nohighlight">\(a\)</span> is
+<span class="math notranslate nohighlight">\(\sum_F n_i \mu_i J_i s g'(z_i) - \sum n_i g(z_i)\)</span>. <span class="math notranslate nohighlight">\(g' \le 1\)</span> for the
+normal law, and <span class="math notranslate nohighlight">\(g' = g (1 - g) \le \min(1/4, e^{-z^+})\)</span> for the logistic. The
+bounds on <span class="math notranslate nohighlight">\(g'\)</span> do not rise with <span class="math notranslate nohighlight">\(z\)</span>, and <span class="math notranslate nohighlight">\(g\)</span> does not fall. So the
+slope is at most its bound at the least <span class="math notranslate nohighlight">\(z_i\)</span>, for all larger <span class="math notranslate nohighlight">\(a\)</span> and
+every <span class="math notranslate nohighlight">\(s\)</span> in the range. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>What the code works out.</strong> A strip <span class="math notranslate nohighlight">\(s_1 \le s \le s_2\)</span> is covered by the two
+regions of Theorem A8 and boxes between them. A box whose corner is above the level
+is halved. When none is left, no fit in the strip, at any <span class="math notranslate nohighlight">\(a\)</span> and
+<span class="math notranslate nohighlight">\(\beta\)</span>, is above the level. The level is the fit’s log-likelihood
+<span class="math notranslate nohighlight">\(L\)</span> and <span class="math notranslate nohighlight">\(10^{-6}\)</span>. Strips are taken from the fit’s <span class="math notranslate nohighlight">\(s\)</span> down to 0
+and up to an end <span class="math notranslate nohighlight">\(S\)</span> that is reported. <em>This is a computation</em>, on doubles, in
+the steps of Theorems A6 to A8. The largest of the terms’ sizes times
+<span class="math notranslate nohighlight">\(64 \cdot 2.2 \cdot 10^{-16}\)</span> is added to each sum. <span class="math notranslate nohighlight">\(\mu\)</span> that do not
+balance quite are replaced by some that do: the change that is needed is bounded, and
+added to the <span class="math notranslate nohighlight">\(\mu_i\)</span> that multiply the <span class="math notranslate nohighlight">\(u_i\)</span> and to the constant. <em>Assumed,
+and not proven:</em> that the library’s <code class="docutils literal notranslate"><span class="pre">exp</span></code>, <code class="docutils literal notranslate"><span class="pre">log</span></code> and <code class="docutils literal notranslate"><span class="pre">log_ndtr</span></code> are right to
+that share.</p>
+<p><strong>Theorem A9.</strong> (there is a peak) <em>Let the strips cover</em> <span class="math notranslate nohighlight">\(0 \le s \le S\)</span> <em>with
+the level</em> <span class="math notranslate nohighlight">\(L + 10^{-6}\)</span>, <em>and let some ceilings on</em> <span class="math notranslate nohighlight">\(0 \le s \le
+\epsilon\)</span> <em>and at</em> <span class="math notranslate nohighlight">\(s = S\)</span> <em>be below</em> <span class="math notranslate nohighlight">\(L\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>on the
+support has a peak with</em> <span class="math notranslate nohighlight">\(s\)</span> <em>between</em> <span class="math notranslate nohighlight">\(\epsilon\)</span> <em>and</em> <span class="math notranslate nohighlight">\(S\)</span>, <em>at
+most</em> <span class="math notranslate nohighlight">\(10^{-6}\)</span> <em>above the fit.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(L^-  &lt; L\)</span> be above those ceilings. Take a sequence of points of
+the support with <span class="math notranslate nohighlight">\(\epsilon \le s \le S\)</span> along which <span class="math notranslate nohighlight">\(\ell\)</span> tends to its
+upper limit on that set, which is at least <span class="math notranslate nohighlight">\(L\)</span>. It is enough that it is bounded:
+then it gathers at a point where <span class="math notranslate nohighlight">\(\ell\)</span>, being continuous, has that value, and
+<span class="math notranslate nohighlight">\(s\)</span> is neither <span class="math notranslate nohighlight">\(\epsilon\)</span> nor <span class="math notranslate nohighlight">\(S\)</span> there, as <span class="math notranslate nohighlight">\(\ell \le L^-\)</span>
+at both. So the point is highest near itself: a peak.</p>
+<p>If <span class="math notranslate nohighlight">\(a \to \infty\)</span> on a part, Theorem A8 (2 and 3) gives
+<span class="math notranslate nohighlight">\(\ell \to -\infty\)</span>. If <span class="math notranslate nohighlight">\(a \to -\infty\)</span>, every <span class="math notranslate nohighlight">\(u_i \to 0\)</span> and
+<span class="math notranslate nohighlight">\(G(z_i) \to 0\)</span>. Then <span class="math notranslate nohighlight">\(\ell\)</span> tends to no more than</p>
+<div class="math notranslate nohighlight">
+\[K = \sup_\beta \left[ \sum_F n_i \log \beta' Z_i - \sum_i n_i x_i \beta' Z_i
+\right] ,\]</div>
+<p>over the <span class="math notranslate nohighlight">\(\beta\)</span> with every <span class="math notranslate nohighlight">\(\beta' Z_i \ge 0\)</span>, up to a set that shrinks to that one, as
+<span class="math notranslate nohighlight">\(\ell\)</span> is highest over a bounded set of <span class="math notranslate nohighlight">\(\beta\)</span> (step 4 of Theorem A3
+bounds <span class="math notranslate nohighlight">\(\beta\)</span> evenly while the <span class="math notranslate nohighlight">\(h_0(x_i)\)</span> and <span class="math notranslate nohighlight">\(H_0(x_i)\)</span> are
+bounded). But for any <span class="math notranslate nohighlight">\(s \le \epsilon\)</span>, letting <span class="math notranslate nohighlight">\(a \to -\infty\)</span> with a
+<span class="math notranslate nohighlight">\(\beta\)</span> near the best comes as near to <span class="math notranslate nohighlight">\(K\)</span>. So <span class="math notranslate nohighlight">\(K \le L^-\)</span>. If
+<span class="math notranslate nohighlight">\(a\)</span> stays bounded, <span class="math notranslate nohighlight">\(\beta\)</span> does, by step 4 of Theorem A3.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem A10.</strong> (a peak beside the fit, by enclosures) <em>Let</em> <span class="math notranslate nohighlight">\(L\)</span> <em>be twice
+differentiable on a closed box around the fit</em> <span class="math notranslate nohighlight">\(p_0\)</span>. <em>Write</em>
+<span class="math notranslate nohighlight">\(p = p_0 + T q\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(T T'\)</span> <em>near the inverse of the information. If
+at every point of the box the matrix of second derivatives in</em> <span class="math notranslate nohighlight">\(q\)</span> <em>is within</em>
+<span class="math notranslate nohighlight">\(e &lt; 1\)</span> <em>of minus the unit matrix, in the norm, and the ball</em>
+<span class="math notranslate nohighlight">\(|q| \le 2 |\gamma| / (1 - e)\)</span> <em>is in the box, with</em> <span class="math notranslate nohighlight">\(\gamma\)</span> <em>the slope
+in</em> <span class="math notranslate nohighlight">\(q\)</span> <em>at the fit, then there is exactly one point of slope 0 in the box, it
+is a peak, and it is in that ball.</em></p>
+<p><em>Proof.</em> In the box <span class="math notranslate nohighlight">\(L \le L(p_0) + |\gamma| |q| - (1 - e) |q|^2 / 2\)</span> by
+Taylor’s formula. On the edge of the ball that is at most <span class="math notranslate nohighlight">\(L(p_0)\)</span>, the value
+at its middle, and outside the ball it is less. So either some point inside the ball is
+above the edge, and the highest is inside, or nothing in the ball is above the fit, and
+the fit is a highest point itself. Either way there is a point of slope 0 in the ball.
+<span class="math notranslate nohighlight">\(L\)</span> is strictly concave on the box, so it is the only one, and the highest in
+the box. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>What it needs of a likelihood:</em> a formula, for which a range of the value and of the
+first and second derivatives can be worked out over a box, each operation rounded
+outwards (<code class="docutils literal notranslate"><span class="pre">utils/enclosures.py</span></code>). <em>What it gives:</em> a peak near the fit, and that it is
+the only one in the box. It says nothing of the rest: <em>the highest point</em> is not
+proven by it. Together with the strips it gives: no fit with <span class="math notranslate nohighlight">\(s \le S\)</span> is more
+than <span class="math notranslate nohighlight">\(10^{-6}\)</span> higher. The peak has to be one of the model with its support:
+the code checks that every <span class="math notranslate nohighlight">\(h_i\)</span> and <span class="math notranslate nohighlight">\(H_i\)</span> is above 0 all over the
+ball. Logs, quotients and sums of the data are worked out with ranges too, from the times
+and covariates as given. A fit held at a hazard of 0 is not covered.</p>
+</section>
+<section id="excesshazard">
+<h2><code class="docutils literal notranslate"><span class="pre">ExcessHazard</span></code><a class="headerlink" href="#excesshazard" title="Link to this heading"></a></h2>
+<p>Unit <span class="math notranslate nohighlight">\(i\)</span> has the weight <span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>, the covariates <span class="math notranslate nohighlight">\(Z_i\)</span>, the time
+<span class="math notranslate nohighlight">\(D_{ik}\)</span> watched in interval <span class="math notranslate nohighlight">\(k\)</span>, and, if it is an event, the population’s
+rate <span class="math notranslate nohighlight">\(p_i \ge 0\)</span> at it. With <span class="math notranslate nohighlight">\(r_i = e^{\beta' Z_i}\)</span>, the log-likelihood
+is a constant and <span class="math notranslate nohighlight">\(\sum_k \ell_k(\lambda_k, \beta)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\ell_k = \sum_{i \in E_k} n_i \log(p_i + \lambda_k r_i) - \lambda_k \sum_i n_i
+D_{ik} r_i , \qquad \lambda_k \ge 0 ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(E_k\)</span> the events in <span class="math notranslate nohighlight">\(k\)</span>. In every interval some unit was watched.
+Let every event have <span class="math notranslate nohighlight">\(D_{ik} &gt; 0\)</span> in its own interval.</p>
+<p><strong>Lemma E1.</strong> <em>At any</em> <span class="math notranslate nohighlight">\(\beta\)</span>, <span class="math notranslate nohighlight">\(\ell_k\)</span> <em>is concave in</em> <span class="math notranslate nohighlight">\(\lambda_k\)</span>
+<em>and has a highest point. It is at 0 exactly if</em></p>
+<div class="math notranslate nohighlight">
+\[\sigma_k(\beta) = \sum_{i \in E_k} \frac{n_i r_i}{p_i} - \sum_i n_i D_{ik} r_i
+\le 0 .\]</div>
+<p><em>It is the only one.</em></p>
+<p><em>Proof.</em> It is a sum of logs of lines, and a line whose slope is below 0. So it is
+concave, and falls to <span class="math notranslate nohighlight">\(-\infty\)</span>. <span class="math notranslate nohighlight">\(\sigma_k\)</span> is its slope at 0. If there
+are events the slope falls strictly, and if not it is below 0 everywhere.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem E2.</strong> (where an excess of 0 is best at every coefficient) <em>Suppose that for
+every distinct row</em> <span class="math notranslate nohighlight">\(\zeta\)</span> <em>of the covariates</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{i \in E_k, \, Z_i = \zeta} \frac{n_i}{p_i} \;\le\; \sum_{i : \, Z_i =
+\zeta} n_i D_{ik} .\]</div>
+<p><em>Then</em> <span class="math notranslate nohighlight">\(\lambda_k = 0\)</span> <em>is best at every</em> <span class="math notranslate nohighlight">\(\beta\)</span>. <em>If every interval is
+so, the best answer is no excess anywhere, and no coefficient has an effect.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\sigma_k(\beta)\)</span> is the sum over <span class="math notranslate nohighlight">\(\zeta\)</span> of
+<span class="math notranslate nohighlight">\(e^{\beta' \zeta}\)</span> times the difference of the two sides. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Call these intervals <em>settled</em>. They are the only ones that the code leaves out of a
+proof.</p>
+<p><strong>Theorem E3.</strong> (no covariates, or groups) <em>Without covariates a best answer exists,
+and it is each interval’s own. With one interval, and covariates that give each of</em>
+<span class="math notranslate nohighlight">\(p + 1\)</span> <em>groups a rate of its own (their rows, with a 1 before each, are
+independent), let</em> <span class="math notranslate nohighlight">\(\sigma^g\)</span> <em>be a group’s slope at a rate of 0. A best answer
+exists if and only if every</em> <span class="math notranslate nohighlight">\(\sigma^g &gt; 0\)</span>, <em>or none is.</em></p>
+<p>(A group is made of units that were watched, for a time above 0.)</p>
+<p><em>Proof.</em> Without covariates each <span class="math notranslate nohighlight">\(\lambda_k\)</span> is free: Lemma E1. With groups the
+log-likelihood is a sum of functions as in Lemma E1, each of
+<span class="math notranslate nohighlight">\(\eta_g = \lambda e^{\beta' \zeta_g}\)</span>. The <span class="math notranslate nohighlight">\((\lambda, \beta)\)</span> with
+<span class="math notranslate nohighlight">\(\lambda &gt; 0\)</span> give every vector <span class="math notranslate nohighlight">\(\eta\)</span> of numbers above 0, once each, and
+<span class="math notranslate nohighlight">\(\lambda = 0\)</span> gives <span class="math notranslate nohighlight">\(\eta = 0\)</span>. Each function has one highest point,
+at 0 where <span class="math notranslate nohighlight">\(\sigma^g \le 0\)</span> and above 0 elsewhere. If all are above 0, or all
+are 0, some <span class="math notranslate nohighlight">\((\lambda, \beta)\)</span> gives them. If they are mixed, none does, and
+numbers above 0 come as near to them as wanted: the upper limit is not reached.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem E4.</strong> (covariates that separate) <em>Leave out the settled intervals. For an
+interval</em> <span class="math notranslate nohighlight">\(k\)</span> <em>and a distinct row</em> <span class="math notranslate nohighlight">\(\zeta\)</span> <em>watched in it, let</em>
+<span class="math notranslate nohighlight">\(\sigma_k^\zeta\)</span> <em>be the left side less the right side in Theorem E2. Suppose
+that numbers</em> <span class="math notranslate nohighlight">\(\dot\theta_k\)</span> <em>and a</em> <span class="math notranslate nohighlight">\(\dot\beta\)</span> <em>have</em>
+<span class="math notranslate nohighlight">\(\dot\theta_k + \dot\beta' \zeta = 0\)</span> <em>wherever</em> <span class="math notranslate nohighlight">\(\sigma_k^\zeta &gt; 0\)</span>,
+<em>and</em> <span class="math notranslate nohighlight">\(\le 0\)</span> <em>elsewhere. Suppose too that in some interval</em> <span class="math notranslate nohighlight">\(k_0\)</span> <em>every
+row has</em> <span class="math notranslate nohighlight">\(\sigma &gt; 0\)</span> <em>or moves down, with one of each kind. Then there is no
+best answer.</em></p>
+<p><em>Proof.</em> Move <span class="math notranslate nohighlight">\(\log \lambda_k\)</span> by <span class="math notranslate nohighlight">\(t \dot\theta_k\)</span> and <span class="math notranslate nohighlight">\(\beta\)</span> by
+<span class="math notranslate nohighlight">\(t \dot\beta\)</span>. A row with <span class="math notranslate nohighlight">\(\sigma_k^\zeta \le 0\)</span> has a part of the
+log-likelihood that does not rise with its <span class="math notranslate nohighlight">\(\lambda_k e^{\beta' \zeta}\)</span>, by
+Lemma E1 for that row alone, and that number does not rise. The parts of the others
+stay. So the log-likelihood never falls along the way. Suppose that
+<span class="math notranslate nohighlight">\((\lambda, \beta)\)</span> were best. If <span class="math notranslate nohighlight">\(\lambda_{k_0} &gt; 0\)</span>: a row of
+<span class="math notranslate nohighlight">\(k_0\)</span> moves down, and has <span class="math notranslate nohighlight">\(\sigma \le 0\)</span> and time watched, so its part is
+strictly higher at a lower rate: a contradiction. If <span class="math notranslate nohighlight">\(\lambda_{k_0} = 0\)</span>: go
+along the way, which changes nothing in <span class="math notranslate nohighlight">\(k_0\)</span> and lowers nothing elsewhere. The
+slope <span class="math notranslate nohighlight">\(\sigma_{k_0}\)</span> there, divided by the common factor of the rows that stay,
+tends to the sum over the rows with <span class="math notranslate nohighlight">\(\sigma &gt; 0\)</span> of
+<span class="math notranslate nohighlight">\(e^{\beta' \zeta} \sigma_{k_0}^\zeta &gt; 0\)</span>, as every other row’s share goes to 0.
+So far enough along, a small <span class="math notranslate nohighlight">\(\lambda_{k_0} &gt; 0\)</span> is better: a contradiction.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A row of <span class="math notranslate nohighlight">\(k_0\)</span> with <span class="math notranslate nohighlight">\(\sigma = 0\)</span> exactly may also stay still: it adds nothing to
+that sum. The code lets a row stay that it cannot tell from 0, to <span class="math notranslate nohighlight">\(10^{-9}\)</span> of its
+terms. <em>That such a slope is not below 0 is assumed.</em></p>
+<p><strong>Which side is exact.</strong> With several intervals, or covariates that are not groups,
+Theorem E4 is <em>enough</em> for there to be none. When there is a best answer is known only
+through Theorem E7 for one covariate, and through Theorem E5 for the fit in hand. Else
+<em>open</em>.</p>
+<p><strong>How many peaks.</strong> <em>More than one, the most not known.</em> Events at the times 1, 8 and 4
+with the covariate 0, 2 and 3 and the population rates 0.1, 0.1 and 0.01 have two peaks:
+near <span class="math notranslate nohighlight">\(\beta = -0.6\)</span>, where the log-likelihood is -6.2840 (but for the constant), and
+near <span class="math notranslate nohighlight">\(\beta = 1.92\)</span>, where it is -6.9246, with -6.9260 between them and the limits
+-7.8078 and -6.9515. A peak can also be lower than a limit, and then there is no best
+answer. Six units with one covariate have a peak and a higher limit as <span class="math notranslate nohighlight">\(\beta \to \infty\)</span> (times 1.4, 1.7, 5.4, 2.1,
+3.4, 1.8; running the third and fourth; covariate 3, 0, 1, 1, 2, 3; population rates
+0.02, 0.02, 0.002, 0.002, 1, 0.2). So a climb does not reach the best answer from every
+start. In the case of Theorem E5 every peak is a highest point.</p>
+<p><strong>Theorem E5.</strong> (concave data) <em>Let every event outside the settled intervals have</em>
+<span class="math notranslate nohighlight">\(p_i = 0\)</span> <em>or</em> <span class="math notranslate nohighlight">\(p_i D_{ik} \ge 1\)</span>. <em>Let the fit have</em> <span class="math notranslate nohighlight">\(\lambda_k = 0\)</span>
+<em>in the settled intervals and in a set</em> <span class="math notranslate nohighlight">\(V\)</span> <em>of others, and</em> <span class="math notranslate nohighlight">\(\lambda_k =
+e^{\theta_k}\)</span> <em>in the rest,</em> <span class="math notranslate nohighlight">\(R\)</span>. <em>Let</em></p>
+<div class="math notranslate nohighlight">
+\[Q(\theta_R, \beta) = \sum_{k \in R} \ell_k(e^{\theta_k}, \beta)
++ \sum_{k \in V} \max_{\lambda \ge 0} \ell_k(\lambda, \beta) .\]</div>
+<p><em>Then</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>is concave, no value of the log-likelihood is above it (up to the
+constant of the settled intervals), and where</em> <span class="math notranslate nohighlight">\(\sigma_k(\beta) &lt; 0\)</span> <em>for every</em>
+<span class="math notranslate nohighlight">\(k \in V\)</span> <em>it is the log-likelihood with</em> <span class="math notranslate nohighlight">\(\lambda_k = 0\)</span> <em>in</em> <span class="math notranslate nohighlight">\(V\)</span>,
+<em>with the same slopes. So planes tangent to that log-likelihood at such points are
+ceilings of the whole, and Theorem 5 of</em> <a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a>
+<em>applies to them.</em></p>
+<p><em>Proof.</em> The part of one event in <span class="math notranslate nohighlight">\(\eta = \theta_k + \beta' Z_i\)</span> is
+<span class="math notranslate nohighlight">\(\log(p_i + e^\eta) - D_{ik} e^\eta\)</span>. Its second derivative is
+<span class="math notranslate nohighlight">\(e^\eta \left[ p_i / (p_i + e^\eta)^2 - D_{ik} \right]\)</span>, not above 0 if
+<span class="math notranslate nohighlight">\(p_i = 0\)</span> or <span class="math notranslate nohighlight">\(1 / p_i \le D_{ik}\)</span>. That of a unit without an event is
+<span class="math notranslate nohighlight">\(-D_{ik} e^\eta\)</span>. The time watched in earlier intervals is of the second kind.
+So <span class="math notranslate nohighlight">\(\ell_k(e^\theta, \beta)\)</span> is concave in <span class="math notranslate nohighlight">\((\theta, \beta)\)</span> together. The
+upper limit of a concave function over some of its variables is concave in the others,
+where it is finite. Over <span class="math notranslate nohighlight">\(\theta \in \mathbb{R}\)</span> it is the
+<span class="math notranslate nohighlight">\(\max_{\lambda \ge 0}\)</span>, as <span class="math notranslate nohighlight">\(\ell_k\)</span> is continuous at
+<span class="math notranslate nohighlight">\(\lambda = 0\)</span>. (An event with <span class="math notranslate nohighlight">\(p_i = 0\)</span> makes it
+<span class="math notranslate nohighlight">\(-\infty\)</span> there, and then its maximum is not at 0.) So <span class="math notranslate nohighlight">\(Q\)</span> is concave.
+The settled intervals add the same at every <span class="math notranslate nohighlight">\(\beta\)</span> by Theorem E2. Where
+<span class="math notranslate nohighlight">\(\sigma_k(\beta) &lt; 0\)</span> the maximum is at 0 by Lemma E1, and so it is near that
+<span class="math notranslate nohighlight">\(\beta\)</span>, as <span class="math notranslate nohighlight">\(\sigma_k\)</span> is continuous. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It is not enough that the events in <span class="math notranslate nohighlight">\(R\)</span> are concave, or that the intervals in
+<span class="math notranslate nohighlight">\(V\)</span> are best at 0 at the fit: with another <span class="math notranslate nohighlight">\(\beta\)</span> one of them can be best
+above 0, and higher than the fit. The code asks for the condition on every event
+outside the settled intervals, and for <span class="math notranslate nohighlight">\(\sigma_k &lt; 0\)</span>, clear of rounding, at
+every point at which it lays a plane.</p>
+<p><strong>Theorem E6.</strong> (one covariate, a ceiling over a range) <em>Let</em> <span class="math notranslate nohighlight">\(P(\beta)\)</span> <em>be the
+highest log-likelihood over the rates at one covariate’s coefficient. For</em>
+<span class="math notranslate nohighlight">\(\beta \in [\beta_0 - \tau, \beta_0 + \tau]\)</span></p>
+<div class="math notranslate nohighlight">
+\[P(\beta) \le c + \sum_k \max_{\pm} \; \sup_{\lambda \ge 0} \left[ \sum_{E_k} n_i
+\log(p_i + \lambda \, r_i^0 e^{\pm \tau (Z_i - \bar z_k)}) - \lambda T_k \right] ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(r_i^0 = e^{\beta_0 Z_i}\)</span>, <span class="math notranslate nohighlight">\(T_k = \sum_i n_i D_{ik} r_i^0\)</span>
+<em>and</em> <span class="math notranslate nohighlight">\(\bar z_k\)</span> <em>the mean of</em> <span class="math notranslate nohighlight">\(Z\)</span> <em>with the weights</em> <span class="math notranslate nohighlight">\(n_i D_{ik}
+r_i^0\)</span>.</p>
+<p><em>Proof.</em> Put <span class="math notranslate nohighlight">\(\lambda e^{(\beta - \beta_0) \bar z_k}\)</span> in the place of
+<span class="math notranslate nohighlight">\(\lambda\)</span>, which ranges over the same numbers. Then
+<span class="math notranslate nohighlight">\(\ell_k\)</span> is, with <span class="math notranslate nohighlight">\(h = \beta - \beta_0\)</span>,
+<span class="math notranslate nohighlight">\(\sum n_i \log(p_i + \lambda r_i^0 e^{h (Z_i - \bar z_k)}) - \lambda \sum n_i
+D_{ik} r_i^0 e^{h (Z_i - \bar z_k)}\)</span>. By <span class="math notranslate nohighlight">\(e^q \ge 1 + q\)</span> the last sum is at
+least <span class="math notranslate nohighlight">\(T_k\)</span>. The rest is convex in <span class="math notranslate nohighlight">\(h\)</span>, as
+<span class="math notranslate nohighlight">\(\log(p + e^{q})\)</span> is convex in <span class="math notranslate nohighlight">\(q\)</span>, so highest at an end.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(The code takes the larger of the two sums over <span class="math notranslate nohighlight">\(k\)</span>, one for each sign. That is
+also a ceiling: the sum over the intervals, each with a <span class="math notranslate nohighlight">\(\lambda\)</span> of its own, is
+convex in <span class="math notranslate nohighlight">\(h\)</span>.) Each upper limit over <span class="math notranslate nohighlight">\(\lambda\)</span> is bounded and not searched
+for: for any <span class="math notranslate nohighlight">\(c_i &gt; 0\)</span>,
+<span class="math notranslate nohighlight">\(\log(p_i + \lambda a_i) \le \log c_i + (p_i + \lambda a_i) / c_i - 1\)</span>, and with
+the <span class="math notranslate nohighlight">\(c_i\)</span> large enough that <span class="math notranslate nohighlight">\(\sum n_i a_i / c_i \le T_k\)</span> the right side less
+<span class="math notranslate nohighlight">\(\lambda T_k\)</span> is highest at <span class="math notranslate nohighlight">\(\lambda = 0\)</span>.</p>
+<p><strong>Theorem E7.</strong> (one covariate, existence) <em>Let</em> <span class="math notranslate nohighlight">\(P_+\)</span> <em>be the highest value over
+the rates of the likelihood in which each interval keeps only its units with the
+largest covariate</em> <span class="math notranslate nohighlight">\(z_k^*\)</span> <em>watched in it, each other event adding</em>
+<span class="math notranslate nohighlight">\(n_i \log p_i\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(P(\beta) \to P_+\)</span> <em>as</em> <span class="math notranslate nohighlight">\(\beta \to \infty\)</span>,
+<em>and likewise</em> <span class="math notranslate nohighlight">\(P_-\)</span> <em>for</em> <span class="math notranslate nohighlight">\(\beta \to -\infty\)</span>. <em>A best answer with some</em>
+<span class="math notranslate nohighlight">\(\lambda_k &gt; 0\)</span> <em>exists if some</em> <span class="math notranslate nohighlight">\(P(\beta) &gt; \max(P_+, P_-)\)</span>, <em>and none
+exists if</em> <span class="math notranslate nohighlight">\(P(\beta) &lt; \max(P_+, P_-)\)</span> <em>for every</em> <span class="math notranslate nohighlight">\(\beta\)</span>.</p>
+<p><em>Proof.</em> Put <span class="math notranslate nohighlight">\(\lambda_k e^{-\beta z_k^*}\)</span> in the place of <span class="math notranslate nohighlight">\(\lambda_k\)</span>. The
+units at <span class="math notranslate nohighlight">\(z_k^*\)</span> keep <span class="math notranslate nohighlight">\(r = 1\)</span>, and the others have
+<span class="math notranslate nohighlight">\(r_i = e^{\beta (Z_i - z_k^*)} \to 0\)</span>. At any fixed rates the likelihood tends to
+the one named, so <span class="math notranslate nohighlight">\(\liminf P \ge P_+\)</span>. The best rates stay bounded, as those
+units’ time watched is above 0, and on bounded rates the likelihood tends to its limit
+evenly if every other event has <span class="math notranslate nohighlight">\(p_i &gt; 0\)</span>, so <span class="math notranslate nohighlight">\(\limsup P \le P_+\)</span>. (If one
+has <span class="math notranslate nohighlight">\(p_i = 0\)</span> its part goes to <span class="math notranslate nohighlight">\(-\infty\)</span> evenly, and <span class="math notranslate nohighlight">\(P_+ = -\infty\)</span>.)
+<span class="math notranslate nohighlight">\(P\)</span> is continuous. If it is above both limits somewhere, it has a highest point,
+and the rates are those of Lemma E1. They are not all 0: with all rates 0 the likelihood
+is <span class="math notranslate nohighlight">\(\sum n_i \log p_i\)</span> at every <span class="math notranslate nohighlight">\(\beta\)</span>, and neither limit is below that, as a
+limit is highest over rates that include 0. If it is below one of them everywhere, that limit
+is its upper limit, and is not reached. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem E8.</strong> (one covariate, far off) <em>Let</em> <span class="math notranslate nohighlight">\(B &gt; 0\)</span>, <em>let</em> <span class="math notranslate nohighlight">\(z_k^*\)</span> <em>be as in
+Theorem E7 and</em> <span class="math notranslate nohighlight">\(T_k^*\)</span> <em>the time watched, by weight, of the units at it in interval</em>
+<span class="math notranslate nohighlight">\(k\)</span>. <em>For</em> <span class="math notranslate nohighlight">\(\beta \ge B\)</span></p>
+<div class="math notranslate nohighlight">
+\[P(\beta) \le c + \sum_k \sup_{\lambda \ge 0} \left[ \sum_{E_k} n_i \log \left(
+p_i + \lambda e^{B (Z_i - z_k^*)} \right) - \lambda T_k^* \right] .\]</div>
+<p><em>Let every event below its</em> <span class="math notranslate nohighlight">\(z_k^*\)</span> <em>have</em> <span class="math notranslate nohighlight">\(p_i &gt; 0\)</span>. <em>For each lower value</em>
+<span class="math notranslate nohighlight">\(\zeta\)</span> <em>watched in</em> <span class="math notranslate nohighlight">\(k\)</span> <em>let</em> <span class="math notranslate nohighlight">\(\sigma_k^\zeta\)</span> <em>be as in Theorem E4. Suppose
+that the nearest,</em> <span class="math notranslate nohighlight">\(\zeta_1\)</span>, <em>has</em> <span class="math notranslate nohighlight">\(\sigma_k^{\zeta_1} &lt; 0\)</span>, <em>and, if some have</em>
+<span class="math notranslate nohighlight">\(\sigma_k^\zeta &gt; 0\)</span>, <em>that</em></p>
+<div class="math notranslate nohighlight">
+\[B \, (\zeta_1 - \zeta_2) \ge \log \frac{\sum_\zeta \max(\sigma_k^\zeta, 0)}{-
+\sigma_k^{\zeta_1}} ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(\zeta_2\)</span> <em>the highest of those. If this holds in every interval that has a lower
+value, then</em> <span class="math notranslate nohighlight">\(P(\beta) \le P_+\)</span> <em>for</em> <span class="math notranslate nohighlight">\(\beta \ge B\)</span>, <em>and if</em> <span class="math notranslate nohighlight">\(P &lt; P_+\)</span> <em>somewhere then</em> <span class="math notranslate nohighlight">\(P(\beta) &lt; P_+\)</span> <em>for
+every</em> <span class="math notranslate nohighlight">\(\beta &gt; B\)</span>. <em>The same holds on the other side.</em></p>
+<p><em>Proof.</em> Put <span class="math notranslate nohighlight">\(\lambda e^{-\beta z_k^*}\)</span> in the place of <span class="math notranslate nohighlight">\(\lambda\)</span>. An event then has
+<span class="math notranslate nohighlight">\(\lambda e^{\beta (Z_i - z_k^*)}\)</span>, at most what it is at <span class="math notranslate nohighlight">\(B\)</span>, as
+<span class="math notranslate nohighlight">\(Z_i \le z_k^*\)</span> (its unit was watched there). The units below <span class="math notranslate nohighlight">\(z_k^*\)</span> have time
+watched, and leaving it out only raises the sum. That is the first part. For the second,
+<span class="math notranslate nohighlight">\(\log(p + \lambda r) \le \log p + \lambda r / p\)</span> at the lower events. So
+<span class="math notranslate nohighlight">\(\ell_k\)</span> is at most its part from the units at <span class="math notranslate nohighlight">\(z_k^*\)</span>, plus the
+<span class="math notranslate nohighlight">\(n_i \log p_i\)</span> of the lower events, plus</p>
+<div class="math notranslate nohighlight">
+\[\lambda \sum_{\zeta &lt; z_k^*} e^{\beta (\zeta - z_k^*)} \sigma_k^\zeta \;\le\; \lambda
+e^{\beta (\zeta_1 - z_k^*)} \left[ \sigma_k^{\zeta_1} + e^{-\beta (\zeta_1 - \zeta_2)}
+\sum_\zeta \max(\sigma_k^\zeta, 0) \right] \le 0 .\]</div>
+<p>What is left, at its highest over the rates and added up, is <span class="math notranslate nohighlight">\(P_+\)</span>. For
+<span class="math notranslate nohighlight">\(\beta &gt; B\)</span> the last term is below 0 if <span class="math notranslate nohighlight">\(\lambda &gt; 0\)</span>. So <span class="math notranslate nohighlight">\(P(\beta) = P_+\)</span>
+only if the best rates there are 0 in every interval with a lower value. The parts of the
+other intervals do not move with <span class="math notranslate nohighlight">\(\beta\)</span>, so with the same <span class="math notranslate nohighlight">\(\lambda\)</span> (measured
+from <span class="math notranslate nohighlight">\(z_k^*\)</span>) the value <span class="math notranslate nohighlight">\(P_+\)</span> is had at every <span class="math notranslate nohighlight">\(\beta\)</span>, and <span class="math notranslate nohighlight">\(P\)</span> is
+nowhere below it. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>“No best answer” is said where the higher limit is above <span class="math notranslate nohighlight">\(P\)</span> everywhere: by the second
+part from some <span class="math notranslate nohighlight">\(B\)</span> on, or by the first, and by Theorem E6 between.</p>
+<p>A tie of <span class="math notranslate nohighlight">\(P\)</span> with a limit is left undecided by the code.</p>
+<p><strong>The fit in hand.</strong> <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code> is claimed where Theorem E2 holds of every
+interval, where the rates share nothing (Theorem E3, each rate bracketed by the sign
+of its slope), and where Theorem E5 gives a ceiling within <span class="math notranslate nohighlight">\(10^{-6}\)</span>. On request,
+<code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code> covers the line with Theorem E6 for one covariate: a computation on
+doubles, with an allowance for rounding as above. With several covariates and data that
+are not concave nothing is proven.</p>
+</section>
+<section id="distributional-a-spread-on-covariates">
+<h2><code class="docutils literal notranslate"><span class="pre">Distributional</span></code>: a spread on covariates<a class="headerlink" href="#distributional-a-spread-on-covariates" title="Link to this heading"></a></h2>
+<p>The law of <span class="math notranslate nohighlight">\(y\)</span>, the age or its log, has a place <span class="math notranslate nohighlight">\(x_i' m\)</span> and a spread.
+With <span class="math notranslate nohighlight">\(b_i\)</span> one over the spread (a Weibull’s shape)</p>
+<div class="math notranslate nohighlight">
+\[z_i = b_i (y_i - x_i' m) , \qquad b_i = b_0 e^{w_i' g} , \quad b_0 &gt; 0 .\]</div>
+<p><span class="math notranslate nohighlight">\(x_i\)</span> has a 1 in it, <span class="math notranslate nohighlight">\(w_i\)</span> has not, and is measured from its mean over the
+failures, by weight. Rows are failures at known ages (<span class="math notranslate nohighlight">\(F\)</span>, of the weight
+<span class="math notranslate nohighlight">\(R &gt; 0\)</span>), units still running and units found failed, all watched from the
+start. Put <span class="math notranslate nohighlight">\(c = b_0 m\)</span>, so that <span class="math notranslate nohighlight">\(z_i = e^{w_i' g} u_i\)</span> with
+<span class="math notranslate nohighlight">\(u_i = b_0 y_i - x_i' c\)</span>. As the <span class="math notranslate nohighlight">\(w_i\)</span> of the failures add to 0,</p>
+<div class="math notranslate nohighlight">
+\[\ell(b_0, c, g) = R \log b_0 + \sum_i n_i \, l_i(z_i) ,\]</div>
+<p>where <span class="math notranslate nohighlight">\(l_i\)</span> is the log density <span class="math notranslate nohighlight">\(h\)</span>, or the log of the chance of being above
+<span class="math notranslate nohighlight">\(z\)</span>, or below it. The laws are the seven of <a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a>, whose <span class="math notranslate nohighlight">\(h\)</span> is strictly concave and smooth, with its highest value at 0.
+So every <span class="math notranslate nohighlight">\(l_i\)</span> is strictly concave, and the logs of chances are below 0.</p>
+<p>The theorems are of this likelihood: no penalty, both parameters under their usual links (the
+log of a scale, a shape or a spread, a place itself), and no parameter held but coefficients at
+0, which leave a column out. Nothing is claimed of other fits.</p>
+<p><strong>Theorem D1.</strong> (groups) <em>Let the rows of</em> <span class="math notranslate nohighlight">\(w\)</span> <em>with a 1 before each be</em> <span class="math notranslate nohighlight">\(G\)</span>
+<em>distinct rows, independent, as many as there are parameters of the spread. Let</em>
+<span class="math notranslate nohighlight">\(X_s\)</span> <em>be the rows</em> <span class="math notranslate nohighlight">\(x_i\)</span> <em>of the group</em> <span class="math notranslate nohighlight">\(s\)</span>, <em>and let the ranks of the</em>
+<span class="math notranslate nohighlight">\(X_s\)</span> <em>add to the number of columns of</em> <span class="math notranslate nohighlight">\(X\)</span>, <em>which are independent. Then
+the likelihood is a product of one likelihood to a group, with no parameter in common.
+There is a best answer if and only if each group has one, and it is made of theirs.</em></p>
+<p><em>Proof.</em> The <span class="math notranslate nohighlight">\(G\)</span> values of <span class="math notranslate nohighlight">\(\log b\)</span> are any <span class="math notranslate nohighlight">\(G\)</span> numbers, each choice
+from one <span class="math notranslate nohighlight">\((b_0, g)\)</span>, as the matrix of the rows is square and invertible. The map
+that takes <span class="math notranslate nohighlight">\(m\)</span> to the vectors <span class="math notranslate nohighlight">\(X_1 m, \ldots, X_G m\)</span> is one-to-one, as the
+columns of <span class="math notranslate nohighlight">\(X\)</span> are independent. It goes into the product of the column spaces,
+whose dimension is the sum of the ranks, so the same as that of <span class="math notranslate nohighlight">\(m\)</span>: it reaches
+every element. So the choices in the groups are free of each other, and a sum of
+functions of separate variables is highest where each is. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(Each group is then a regression with one spread, or one law: Theorems 1 to 3 of
+<a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a> where it has a place alone.)</p>
+<p><strong>Theorem D2.</strong> (existence) <em>Suppose that for every direction</em> <span class="math notranslate nohighlight">\(d \ne 0\)</span> <em>of</em>
+<span class="math notranslate nohighlight">\(g\)</span> <em>no</em> <span class="math notranslate nohighlight">\(m\)</span> <em>has</em> <span class="math notranslate nohighlight">\(y_i = x_i' m\)</span> <em>at all failures with</em>
+<span class="math notranslate nohighlight">\(w_i' d &gt; 0\)</span>, <em>and that the</em> <span class="math notranslate nohighlight">\(x_i\)</span> <em>of the failures span the whole space.
+Then there is a best answer.</em></p>
+<p><em>Proof.</em> There are <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(k &gt; 0\)</span> with <span class="math notranslate nohighlight">\(h(z) \le A - k |z|\)</span>
+(Lemma 2 of that page). As the other rows add at most 0,</p>
+<div class="math notranslate nohighlight" id="equation-spread">
+<span class="eqno">(4)<a class="headerlink" href="#equation-spread" title="Link to this equation"></a></span>\[\ell \le R \log b_0 + R A - k b_0 \sum_F n_i e^{w_i' g} |y_i - x_i' m| .\]</div>
+<p><em>Far off in</em> <span class="math notranslate nohighlight">\(g\)</span>. Let <span class="math notranslate nohighlight">\(|d| = 1\)</span>. There are
+failures with <span class="math notranslate nohighlight">\(w_i' d &gt; 0\)</span>: with none, every <span class="math notranslate nohighlight">\(m\)</span> would do. Let <span class="math notranslate nohighlight">\(2 \epsilon\)</span> be the
+least such <span class="math notranslate nohighlight">\(w_i' d\)</span>. For directions <span class="math notranslate nohighlight">\(d'\)</span> near <span class="math notranslate nohighlight">\(d\)</span> those failures have
+<span class="math notranslate nohighlight">\(w_i' d' \ge \epsilon\)</span>. The least of <span class="math notranslate nohighlight">\(\sum n_i |y_i - x_i' m|\)</span> over them, for
+all <span class="math notranslate nohighlight">\(m\)</span>, is reached (it is a distance to a linear space) and so is some
+<span class="math notranslate nohighlight">\(D &gt; 0\)</span>. So at <span class="math notranslate nohighlight">\(g = r d'\)</span>, <a class="reference internal" href="#equation-spread">(4)</a> is at most
+<span class="math notranslate nohighlight">\(R \log b_0 + R A - k b_0 e^{r \epsilon} D\)</span>, and at its best <span class="math notranslate nohighlight">\(b_0\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell \le R \left[ \log \frac{R}{k D} - 1 + A \right] - R \, r \, \epsilon .\]</div>
+<p>The directions are a closed and bounded set, so finitely many such neighbourhoods cover
+them, and with the least <span class="math notranslate nohighlight">\(\epsilon\)</span> and <span class="math notranslate nohighlight">\(D\)</span> of these the bound holds for all.
+So <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span> as <span class="math notranslate nohighlight">\(|g| \to \infty\)</span>, whatever <span class="math notranslate nohighlight">\(b_0\)</span> and <span class="math notranslate nohighlight">\(c\)</span>
+do.</p>
+<p><em>With</em> <span class="math notranslate nohighlight">\(g\)</span> <em>bounded.</em> The sum in <a class="reference internal" href="#equation-spread">(4)</a> is at least some <span class="math notranslate nohighlight">\(D' &gt; 0\)</span>,
+since the failures are on no plane. So <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span> if <span class="math notranslate nohighlight">\(b_0 \to 0\)</span> or
+<span class="math notranslate nohighlight">\(b_0 \to \infty\)</span>. If <span class="math notranslate nohighlight">\(b_0\)</span> stays between two numbers above 0 and
+<span class="math notranslate nohighlight">\(|c| \to \infty\)</span>, some failure has <span class="math notranslate nohighlight">\(|x_i' c| \to \infty\)</span> on a part of the
+sequence, and <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span>. The points as good as any given one are then a
+closed and bounded set with <span class="math notranslate nohighlight">\(b_0 &gt; 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem D3.</strong> (no upper limit) <em>Suppose that some</em> <span class="math notranslate nohighlight">\(d \ne 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(m\)</span>
+<em>have: every failure with</em> <span class="math notranslate nohighlight">\(w_i' d \ge 0\)</span> <em>is at</em> <span class="math notranslate nohighlight">\(y_i = x_i' m\)</span>; <em>every
+running unit with</em> <span class="math notranslate nohighlight">\(w_i' d \ge 0\)</span> <em>has</em> <span class="math notranslate nohighlight">\(y_i \le x_i' m\)</span>, <em>and every one
+found failed</em> <span class="math notranslate nohighlight">\(y_i \ge x_i' m\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has no upper limit.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(\tau &lt; 0\)</span> be above every negative <span class="math notranslate nohighlight">\(w_i' d\)</span>. Keep <span class="math notranslate nohighlight">\(m\)</span>, and
+let <span class="math notranslate nohighlight">\(g = r d\)</span>, <span class="math notranslate nohighlight">\(b_0 = e^{-r \tau}\)</span>, so that <span class="math notranslate nohighlight">\(b_i = e^{r v_i}\)</span> with
+<span class="math notranslate nohighlight">\(v_i = w_i' d - \tau\)</span>. If <span class="math notranslate nohighlight">\(v_i &gt; 0\)</span> then <span class="math notranslate nohighlight">\(w_i' d \ge 0\)</span>: a failure has
+<span class="math notranslate nohighlight">\(z_i = 0\)</span>, and a unit running or found failed a chance of at least that at 0. If
+<span class="math notranslate nohighlight">\(v_i &lt; 0\)</span> then <span class="math notranslate nohighlight">\(z_i \to 0\)</span>, and every <span class="math notranslate nohighlight">\(l_i(z_i) \to l_i(0)\)</span>. So
+the sum over the rows is bounded below, and <span class="math notranslate nohighlight">\(R \log b_0 = -R \tau r \to \infty\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Which side is exact.</strong> D1 is exact, group by group. D2 and D3 are <em>enough</em>. Between
+them are data in which a plane goes through the failures with <span class="math notranslate nohighlight">\(w_i' d &gt; 0\)</span> and not
+through, or not rightly past, the units with <span class="math notranslate nohighlight">\(w_i' d = 0\)</span>: not known in general.
+(With one covariate on both the place and the spread, failures alone and running units,
+<code class="docutils literal notranslate"><span class="pre">_no_ceiling.py</span></code> claims more, that its test is exact. That is <em>not proven</em> here.)</p>
+<p><strong>How many peaks.</strong> At a given <span class="math notranslate nohighlight">\(g\)</span>, one: <span class="math notranslate nohighlight">\(\ell\)</span> is strictly concave in
+<span class="math notranslate nohighlight">\((b_0, c)\)</span> under the hypotheses of Theorem D2. Over <span class="math notranslate nohighlight">\(g\)</span> <em>more than one, the
+most not known</em>: a Normal with one mean and a spread to each of two groups, with failures
+at 0, 0.1, 0.2, 0.3 and at 4, 4.1, 4.2, 4.4, has two, near 0.153 and 4.17. With 4.3 in
+the place of 4.4 the data are their own mirror image, and the two are equally good. So a
+climb need not reach the best answer.</p>
+<p><strong>Theorem D4.</strong> (a ceiling at every <span class="math notranslate nohighlight">\(g\)</span>) <em>Let</em> <span class="math notranslate nohighlight">\(\psi_i(s) = \sup_z
+[l_i(z) - s z]\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(P(g)\)</span> <em>the highest</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>at</em> <span class="math notranslate nohighlight">\(g\)</span>. <em>Let
+numbers</em> <span class="math notranslate nohighlight">\(s_i\)</span> <em>and a</em> <span class="math notranslate nohighlight">\(g_0\)</span> <em>be such that</em> <span class="math notranslate nohighlight">\(q_i = n_i s_i e^{w_i'
+g_0}\)</span> <em>has</em> <span class="math notranslate nohighlight">\(\sum q_i x_i = 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(K = -\sum q_i y_i &gt; 0\)</span>. <em>Then for every</em>
+<span class="math notranslate nohighlight">\(d\)</span></p>
+<div class="math notranslate nohighlight">
+\[P(g_0 + d) \le R \log \frac{R}{K} - R + \sum_i n_i \, \psi_i(s_i e^{-w_i' d}) .\]</div>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(l_i(z) \le s z + \psi_i(s)\)</span> for every <span class="math notranslate nohighlight">\(s\)</span>. At
+<span class="math notranslate nohighlight">\(g_0 + d\)</span> take <span class="math notranslate nohighlight">\(s = s_i e^{-w_i' d}\)</span>. As
+<span class="math notranslate nohighlight">\(z_i = e^{w_i' (g_0 + d)} u_i\)</span>, <span class="math notranslate nohighlight">\(\sum n_i s_i e^{-w_i' d} z_i = \sum q_i u_i
+= b_0 \sum q_i y_i - c' \sum q_i x_i = -K b_0\)</span>. And
+<span class="math notranslate nohighlight">\(R \log b_0 - K b_0 \le R \log(R / K) - R\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(With the <span class="math notranslate nohighlight">\(s_i = l_i'(z_i)\)</span> at the best <span class="math notranslate nohighlight">\((b_0, c)\)</span> for <span class="math notranslate nohighlight">\(g_0\)</span>, the
+<span class="math notranslate nohighlight">\(q_i\)</span> are level, <span class="math notranslate nohighlight">\(K = R / b_0\)</span>, and the two sides are equal at
+<span class="math notranslate nohighlight">\(d = 0\)</span>.)</p>
+<p><strong>Theorem D5.</strong> (over a box) <em>With</em> <span class="math notranslate nohighlight">\(t = w_i' d\)</span>, <span class="math notranslate nohighlight">\(\psi_i(s_i e^{-t})\)</span> <em>is
+convex in</em> <span class="math notranslate nohighlight">\(t\)</span> <em>for a failure, and</em> <span class="math notranslate nohighlight">\(\psi_i(s_i e^{-t}) + t^2 / 2\)</span> <em>is for a
+unit running or found failed. So over a box of</em> <span class="math notranslate nohighlight">\(d\)</span> <em>the ceiling of Theorem D4 is
+at most its largest value over the corners, each with</em>
+<span class="math notranslate nohighlight">\(\tfrac12 \sum_{i \notin F} n_i (w_i' d)^2\)</span> <em>added.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(\sigma = s_i e^{-t}\)</span>, and <span class="math notranslate nohighlight">\(z(\sigma)\)</span> the place with
+<span class="math notranslate nohighlight">\(l_i'(z) = \sigma\)</span>. <span class="math notranslate nohighlight">\(\psi_i' (\sigma) = -z\)</span>, and <span class="math notranslate nohighlight">\(z'(\sigma) = 1 /
+l_i''(z)\)</span>. So the first derivative of <span class="math notranslate nohighlight">\(\psi_i(s_i e^{-t})\)</span> in <span class="math notranslate nohighlight">\(t\)</span> is
+<span class="math notranslate nohighlight">\(\sigma z\)</span>, and the second</p>
+<div class="math notranslate nohighlight">
+\[-\sigma \frac{d (\sigma z)}{d \sigma} = \frac{l_i'(z)^2}{-l_i''(z)} - z \, l_i'(z) .\]</div>
+<p>For a failure <span class="math notranslate nohighlight">\(z \, l_i'(z) \le 0\)</span>, as <span class="math notranslate nohighlight">\(h\)</span> is highest at 0 and concave. For
+the log of a chance, with <span class="math notranslate nohighlight">\(\varphi = e^h\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[z \, l_i'(z) = \frac{\int (v \varphi(v))' \, dv}{\int \varphi(v) \, dv}
+= \text{the mean of } 1 + v h'(v) \text{ over the range} \le 1 ,\]</div>
+<p>the integrals being over the range whose chance it is, since <span class="math notranslate nohighlight">\(v \varphi(v) \to 0\)</span>
+at its infinite end. So the second derivative is at least 0, or at least
+<span class="math notranslate nohighlight">\(-1\)</span>. (At an end of the slopes that <span class="math notranslate nohighlight">\(l_i\)</span> has, <span class="math notranslate nohighlight">\(\psi_i\)</span> is infinite
+or its limit, and stays convex in this sense.) A convex function over a box is highest at
+a corner, and <span class="math notranslate nohighlight">\(t^2 \ge 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>A Normal or LogNormal on failures alone.</strong> Here the log of the spread is
+<span class="math notranslate nohighlight">\(g_0 + w_i' g\)</span>, so that <span class="math notranslate nohighlight">\(g\)</span> has the other sign. With <span class="math notranslate nohighlight">\(\kappa_i = n_i e^{-2 w_i'
+g}\)</span> and <span class="math notranslate nohighlight">\(Q(\kappa)\)</span> the least of <span class="math notranslate nohighlight">\(\sum \kappa_i (y_i - x_i' m)^2\)</span>, the best
+<span class="math notranslate nohighlight">\(g_0\)</span> gives <span class="math notranslate nohighlight">\(P(g) = -\tfrac{R}{2} (\log(Q / R) + 1)\)</span> and a constant.</p>
+<p><strong>Theorem D6.</strong> <em>Over a box of</em> <span class="math notranslate nohighlight">\(d\)</span> <em>with every</em> <span class="math notranslate nohighlight">\(w_i' d \le 1/2\)</span>,
+<span class="math notranslate nohighlight">\(Q\)</span> <em>at</em> <span class="math notranslate nohighlight">\(g + d\)</span> <em>is at least the least, over the corners, of</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>with
+the weights</em> <span class="math notranslate nohighlight">\(\kappa_i (1 - 2 w_i' d)\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(e^{-2t} \ge 1 - 2t \ge 0\)</span>, and <span class="math notranslate nohighlight">\(Q\)</span> does not fall as a weight rises.
+<span class="math notranslate nohighlight">\(Q\)</span> is the least of functions linear in the weights, so concave in them, and those
+are linear in <span class="math notranslate nohighlight">\(d\)</span>. A concave function over a box is least at a corner.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>The fit in hand.</strong> Far off, the bound in the proof of Theorem D2, or for the Normal
+<span class="math notranslate nohighlight">\(P \le -\tfrac{R}{2} (\log(Q_S / R) + 1) - R r \epsilon\)</span> with <span class="math notranslate nohighlight">\(Q_S\)</span> the least
+sum over the failures <span class="math notranslate nohighlight">\(S\)</span> that have <span class="math notranslate nohighlight">\(w_i' d \le -\epsilon\)</span>, is below the fit
+from some distance on. The directions are cut into finitely many pieces of the faces of a
+cube, each with one <span class="math notranslate nohighlight">\(S\)</span>. Inside, boxes are covered by Theorems D5 and D6, down to
+the fit’s log-likelihood and <span class="math notranslate nohighlight">\(10^{-6}\)</span>. <em>This is a computation</em> on doubles, with the
+allowance for rounding of the first part. <em>Assumed, and not proven:</em> the accuracy of the
+library’s functions; and where <span class="math notranslate nohighlight">\(\psi\)</span> is a search (a Normal’s and a GumbelLEV’s
+chances), that it brackets the top, which is tested by the sign of the slope on either
+side.</p>
+</section>
+<section id="acceleratedlife-a-life-that-is-a-line-in-one-stress">
+<h2><code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code>: a life that is a line in one stress<a class="headerlink" href="#acceleratedlife-a-life-that-is-a-line-in-one-stress" title="Link to this heading"></a></h2>
+<p>The law is a Weibull, an Exponential or a LogNormal, with its scale (the median of a
+LogNormal) <span class="math notranslate nohighlight">\(\alpha + \gamma S\)</span>, above 0 at every stress tested. Let <span class="math notranslate nohighlight">\(w_i\)</span> be
+the stress measured from the lowest, 0, to the highest, 1. The lines above 0 at both are</p>
+<div class="math notranslate nohighlight">
+\[c \, \rho_i(t) , \qquad \rho_i(t) = (1 - t)(1 - w_i) + t w_i , \qquad c &gt; 0 ,
+\; 0 &lt; t &lt; 1 ,\]</div>
+<p>each once: the scale is <span class="math notranslate nohighlight">\(c (1 - t)\)</span> at the lowest stress and <span class="math notranslate nohighlight">\(c t\)</span> at the
+highest. Then with <span class="math notranslate nohighlight">\(y\)</span> the log age and <span class="math notranslate nohighlight">\(r_i(t) = \log \rho_i(t)\)</span></p>
+<div class="math notranslate nohighlight">
+\[z_i = b (y_i - r_i(t)) - a , \qquad a = b \log c , \qquad \ell = R \log b
++ \sum_i n_i \, l_i(z_i)\]</div>
+<p>and a constant, <span class="math notranslate nohighlight">\(b\)</span> being 1 for an Exponential. Rows are failures (at least one),
+running units and units found failed, all at ages above 0 and watched from the start.</p>
+<p><strong>Theorem L1.</strong> (a ceiling at every <span class="math notranslate nohighlight">\(t\)</span>) <em>Let</em> <span class="math notranslate nohighlight">\(P(t)\)</span> <em>be the highest</em>
+<span class="math notranslate nohighlight">\(\ell\)</span> <em>at</em> <span class="math notranslate nohighlight">\(t\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(\sum n_i s_i = 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(K(t) = -\sum n_i
+s_i (y_i - r_i(t)) &gt; 0\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(P(t) \le R \log(R / K(t)) - R + \sum n_i
+\psi_i(s_i)\)</span>, <em>and with</em> <span class="math notranslate nohighlight">\(b = 1\)</span> <em>held,</em> <span class="math notranslate nohighlight">\(P(t) \le \sum n_i \psi_i(s_i) -
+K(t)\)</span>, <em>whatever the sign of</em> <span class="math notranslate nohighlight">\(K\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(l_i(z_i) \le s_i z_i + \psi_i(s_i)\)</span>, and <span class="math notranslate nohighlight">\(\sum n_i s_i z_i = -b
+K(t)\)</span>. The rest is as in Theorem D4. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem L2.</strong> (over a range of <span class="math notranslate nohighlight">\(t\)</span>) <em>Let</em> <span class="math notranslate nohighlight">\(q_j\)</span> <em>be the sum of the</em>
+<span class="math notranslate nohighlight">\(n_i s_i\)</span> <em>at the stress</em> <span class="math notranslate nohighlight">\(j\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(r_j\)</span> <em>its</em> <span class="math notranslate nohighlight">\(r\)</span>. <em>On</em> <span class="math notranslate nohighlight">\([t_1, t_2]\)</span> <em>with</em>
+<span class="math notranslate nohighlight">\(0 &lt; t_1\)</span>, <span class="math notranslate nohighlight">\(t_2 &lt; 1\)</span>, <span class="math notranslate nohighlight">\(K\)</span> <em>is at least the smaller of its two values at
+the ends, with</em> <span class="math notranslate nohighlight">\(q_j r_j(t)\)</span> <em>replaced by</em> <span class="math notranslate nohighlight">\(q_j\)</span> <em>times a tangent of</em>
+<span class="math notranslate nohighlight">\(r_j\)</span> <em>wherever</em> <span class="math notranslate nohighlight">\(q_j &lt; 0\)</span>. <em>On</em> <span class="math notranslate nohighlight">\((0, t_2]\)</span> <em>the same holds if the
+highest stress has</em> <span class="math notranslate nohighlight">\(q_j \le 0\)</span> <em>and its</em> <span class="math notranslate nohighlight">\(q_j r_j(t)\)</span> <em>is replaced by</em>
+<span class="math notranslate nohighlight">\(q_j r_j(t_2)\)</span>; <em>and likewise at 1 with the lowest.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(K(t) = -\sum n_i s_i y_i + \sum_j q_j r_j(t)\)</span>. <span class="math notranslate nohighlight">\(r_j\)</span> is the log of
+a linear function, so concave. For <span class="math notranslate nohighlight">\(q_j &gt; 0\)</span> so is <span class="math notranslate nohighlight">\(q_j r_j\)</span>. For
+<span class="math notranslate nohighlight">\(q_j &lt; 0\)</span>, <span class="math notranslate nohighlight">\(r_j\)</span> is at most its tangent, so <span class="math notranslate nohighlight">\(q_j r_j\)</span> is at least
+<span class="math notranslate nohighlight">\(q_j\)</span> times it, which is linear. The sum is concave, and least at an end. The
+highest stress has <span class="math notranslate nohighlight">\(r_j = \log t\)</span>, which rises, so for <span class="math notranslate nohighlight">\(q_j \le 0\)</span>
+<span class="math notranslate nohighlight">\(q_j r_j(t) \ge q_j r_j(t_2)\)</span>. Every other <span class="math notranslate nohighlight">\(r_j\)</span> is finite at 0.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem L3.</strong> (existence) <em>Suppose that ceilings from Theorems L1 and L2 on</em> <span class="math notranslate nohighlight">\((0,
+t_1]\)</span> <em>and on</em> <span class="math notranslate nohighlight">\([t_2, 1)\)</span> <em>are below</em> <span class="math notranslate nohighlight">\(P(t)\)</span> <em>for some</em> <span class="math notranslate nohighlight">\(t\)</span>, <em>and that</em>
+<span class="math notranslate nohighlight">\([t_1, t_2]\)</span> <em>is covered by finitely many ranges on each of which some</em> <span class="math notranslate nohighlight">\(s_i\)</span>,
+<em>each inside the open range of slopes of its</em> <span class="math notranslate nohighlight">\(l_i\)</span>, <em>have</em> <span class="math notranslate nohighlight">\(\sum n_i s_i = 0\)</span>
+<em>and</em> <span class="math notranslate nohighlight">\(K &gt; 0\)</span>. <em>Then there is a best answer.</em></p>
+<p><em>Proof.</em> The points as good as the one given have <span class="math notranslate nohighlight">\(t \in [t_1, t_2]\)</span>. Take one of
+the ranges. Raise, or lower, the <span class="math notranslate nohighlight">\(s\)</span> of a failure by so little that it stays in its
+range and <span class="math notranslate nohighlight">\(K \ge \kappa &gt; 0\)</span>, with the same formula for <span class="math notranslate nohighlight">\(K\)</span>. Then
+<span class="math notranslate nohighlight">\(\sum n_i s_i = \pm \epsilon\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[\ell \le R \log b - \kappa b \mp \epsilon a + C ,\]</div>
+<p>with both signs. So <span class="math notranslate nohighlight">\(\ell \le R \log b - \kappa b - \epsilon |a| + C\)</span>, which goes to
+<span class="math notranslate nohighlight">\(-\infty\)</span> as <span class="math notranslate nohighlight">\(b \to 0\)</span>, as <span class="math notranslate nohighlight">\(b \to \infty\)</span> or as <span class="math notranslate nohighlight">\(|a| \to \infty\)</span>.
+So those points are a closed and bounded set with <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. For an Exponential,
+<span class="math notranslate nohighlight">\(b = 1\)</span> and the same bound is used for <span class="math notranslate nohighlight">\(a\)</span> alone. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>This condition rests on a computation.</em> The next one is on the data alone.</p>
+<p><strong>Theorem L4.</strong> (existence, from the data) <em>Suppose that at the lowest stress and at the
+highest some unit failed at a known age or was still running. Suppose that one failed at a
+known age or was found failed at a stress above the lowest, and one (it may be the same) at a
+stress below the highest. Suppose too, but for an
+Exponential, that no</em> <span class="math notranslate nohighlight">\(\alpha + \gamma S\)</span>, <em>0 or above at every stress tested, is the
+age of every failure at its stress. Then there is a best answer.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(\alpha_0 = c (1 - t)\)</span> and <span class="math notranslate nohighlight">\(\alpha_1 = c t\)</span> be the scales at the
+lowest and the highest stress. They are any two numbers above 0, one pair for each
+<span class="math notranslate nohighlight">\((c, t)\)</span>, and the scale of row <span class="math notranslate nohighlight">\(i\)</span> is <span class="math notranslate nohighlight">\(A_i = (1 - w_i) \alpha_0 + w_i
+\alpha_1\)</span>, with <span class="math notranslate nohighlight">\(z_i = b (y_i - \log A_i)\)</span>. A failure adds at most <span class="math notranslate nohighlight">\(n_i (\log b
++ C)\)</span>, less <span class="math notranslate nohighlight">\(k |z_i|\)</span> as in Lemma 2 of the other page, and any other row at most 0.
+Take a sequence of <span class="math notranslate nohighlight">\((\alpha_0, \alpha_1, b)\)</span> that leaves every closed and bounded set
+of numbers above 0, and go to a part on which all three have limits in <span class="math notranslate nohighlight">\([0,
+\infty]\)</span>.</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(b \to 0\)</span>: the failures add at most <span class="math notranslate nohighlight">\(R (\log b + C) \to -\infty\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(b\)</span> <em>has a limit between</em> (always so for an Exponential). If <span class="math notranslate nohighlight">\(\alpha_0 \to 0\)</span>,
+the unit at the lowest stress has <span class="math notranslate nohighlight">\(z \to \infty\)</span>: the log density of a failure, and
+the log of a running unit’s chance, go to <span class="math notranslate nohighlight">\(-\infty\)</span>. So too for
+<span class="math notranslate nohighlight">\(\alpha_1 \to 0\)</span> at the highest. If neither does, one of them goes to
+<span class="math notranslate nohighlight">\(\infty\)</span>: <span class="math notranslate nohighlight">\(\alpha_1\)</span>, say, and with it every <span class="math notranslate nohighlight">\(A_i\)</span> above the lowest stress.
+The unit of the second kind there has <span class="math notranslate nohighlight">\(z \to
+-\infty\)</span>, and the log density of a failure, and the log of the chance of having failed,
+go to <span class="math notranslate nohighlight">\(-\infty\)</span>. Nothing else grows.</p></li>
+<li><p><span class="math notranslate nohighlight">\(b \to \infty\)</span>. If some failure keeps <span class="math notranslate nohighlight">\(|y_i - \log A_i| \ge \delta &gt; 0\)</span> on a
+part, then <span class="math notranslate nohighlight">\(\ell \le R (\log b + C) - k n_i \delta b \to -\infty\)</span>. If none does,
+every failure has <span class="math notranslate nohighlight">\(A_i \to e^{y_i}\)</span>. If both limits of the scales are finite, the
+line through them is 0 or above, and is the age of every failure at its stress, which was
+ruled out. If one is <span class="math notranslate nohighlight">\(\infty\)</span>, <span class="math notranslate nohighlight">\(\alpha_1\)</span> say, the unit of the second kind above the
+lowest stress has <span class="math notranslate nohighlight">\(A_i \to \infty\)</span>. It is not
+a failure, as <span class="math notranslate nohighlight">\(e^{y_i}\)</span> is finite, so it was found failed: its log chance is at most
+<span class="math notranslate nohighlight">\(C - k |z_i|\)</span> with <span class="math notranslate nohighlight">\(|z_i| \ge b\)</span> from some point on (the chance of being below
+<span class="math notranslate nohighlight">\(z &lt; 0\)</span> falls at least so fast, by Lemma 2), which outweighs <span class="math notranslate nohighlight">\(R \log b\)</span>.</p></li>
+</ul>
+<p>So <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span> along a part of every such sequence, and the points as good as
+any given one are a closed and bounded set. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It is <em>enough</em>. What data have no best answer is <em>open</em>.</p>
+<p><strong>How many peaks.</strong> At a given <span class="math notranslate nohighlight">\(t\)</span> one, as <span class="math notranslate nohighlight">\(\ell\)</span> is concave in <span class="math notranslate nohighlight">\((a,
+b)\)</span>. Over <span class="math notranslate nohighlight">\(t\)</span> <em>more than one, the most not known</em>: Exponential failures at 0.048,
+33.34, 0.8 and 0.252, one at each of the stresses 1, 3, 4 and 8, have two, near
+<span class="math notranslate nohighlight">\(t = 0.016\)</span> and <span class="math notranslate nohighlight">\(t = 0.9988\)</span>. So a climb need not reach the best answer.</p>
+<p><strong>The fit in hand.</strong> <span class="math notranslate nohighlight">\((0, 1)\)</span> is cut into ranges, halved until the ceiling of
+Theorems L1 and L2 is at most the fit’s log-likelihood and <span class="math notranslate nohighlight">\(10^{-6}\)</span>, and at the two
+ends below the fit. <em>This is a computation</em> on doubles, with the allowance for rounding of
+the first part. <em>Assumed, and not proven:</em> the library’s accuracy, and that slopes that
+are level only to rounding cost no more than four times their first-order effect.</p>
+</section>
+<section id="what-is-open-here">
+<h2>What is open here<a class="headerlink" href="#what-is-open-here" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Additive hazards: data that meet none of Theorems A1 to A4 and A11; the number of peaks;
+a hazard of 0 that holds the fit; for a best answer and the ceilings, units found
+failed, intervals, late entry and windows; for the ceilings, a Gamma and the baselines of three and more
+parameters. (With a Weibull or a Gompertz baseline <a class="reference internal" href="additive_weibull.html"><span class="doc">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</span></a> has a ceiling over every shape, which
+leaves fewer of these open.)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ExcessHazard</span></code>: several covariates.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Distributional</span></code>: the data between Theorems D2 and D3; intervals and windows; a Gamma
+with a shape on covariates.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code>: which data have no best answer, for a life on a line; several
+stresses in a life that is a sum; intervals and windows; a life model of the user’s own.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="aalen_weights.html" class="btn btn-neutral float-left" title="The Variance of Aalen’s Additive Model With Weights" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="additive_weibull.html" class="btn btn-neutral float-right" title="Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -1,0 +1,529 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Best Answer Where There Are Several Peaks &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proofs for Fits to Truncated Data" href="truncated.html" />
+    <link rel="prev" title="The Best Gompertz Where There Are Several Peaks" href="solved_gompertz.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Best Answer Where There Are Several Peaks</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-curve-and-the-rows">The curve and the rows</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-ceiling-of-the-second-order">A ceiling of the second order</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-two-ends">The two ends</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-method-and-that-it-ends">The method, and that it ends</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-many-looks">How many looks</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#where-the-best-shape-is">Where the best shape is</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#all-the-peaks">All the peaks</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#rounding">Rounding</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#in-numbers">In numbers</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-normal-and-the-lognormal">The Normal and the LogNormal</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-open">What is open</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Best Answer Where There Are Several Peaks</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/solved_many_peaks.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-best-answer-where-there-are-several-peaks">
+<h1>The Best Answer Where There Are Several Peaks<a class="headerlink" href="#the-best-answer-where-there-are-several-peaks" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em> With units found failed, intervals and windows, the likelihood of a Weibull can have any number of peaks. A search that climbs from a start finds one of them. Here the best answer is solved for without a start: <code class="docutils literal notranslate"><span class="pre">fit(...,</span> <span class="pre">solve=True)</span></code>. At each shape there is one best scale, so the likelihood is one curve over the shapes. The shapes are cut into pieces, and for each piece a number is worked out that the curve does not pass on it. A piece whose number is below a value already seen
+is dropped, the others are halved. It is proven that this ends for all data that have a best answer, but for those with an exact failure at the start of its own window (Theorem 1), how many looks it takes (Theorem 2), where the best shape is (Theorem 3), and when all peaks are found and not only the highest (Theorem 4).</p>
+<p><strong>What is known.</strong> A search by pieces with a ceiling for each is old: from a bound of the first slope (Piyavskii 1972, Shubert 1972), or of the second. So are Newton’s method on intervals (Moore, Hansen) and the likelihood with the other parameters at their best. <em>These are named from memory and were not looked up. Nothing here is claimed as new.</em> What is worked out here is that the ceilings of this family do what such a search asks for, at the two ends of the shapes as well, and at a rate of 0.</p>
+<p>The page <code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code> is called <em>the counting page</em> here, and <code class="docutils literal notranslate"><span class="pre">truncated</span></code> <em>the page on windows</em>. Their theorems are named with their numbers.</p>
+<section id="the-curve-and-the-rows">
+<h2>The curve and the rows<a class="headerlink" href="#the-curve-and-the-rows" title="Link to this heading"></a></h2>
+<p>The cumulative hazard is <span class="math notranslate nohighlight">\(\theta e^{b y}\)</span>, <span class="math notranslate nohighlight">\(b &gt; 0\)</span>: a Weibull on the log <span class="math notranslate nohighlight">\(y\)</span> of the age, a Gumbel on the age, a GumbelLEV on minus the age with starts and ends exchanged. The ages are scaled so that <span class="math notranslate nohighlight">\(|y| \le \frac12\)</span> for every finite end. A row says that a unit failed between <span class="math notranslate nohighlight">\(p\)</span> and <span class="math notranslate nohighlight">\(q\)</span>, or at <span class="math notranslate nohighlight">\(p = q\)</span>, or was running at <span class="math notranslate nohighlight">\(p\)</span>
+(<span class="math notranslate nohighlight">\(q = \infty\)</span>), and is seen only if it failed between <span class="math notranslate nohighlight">\(l\)</span> and <span class="math notranslate nohighlight">\(r\)</span>. It has the weight <span class="math notranslate nohighlight">\(n &gt; 0\)</span>. All rows in all windows are allowed, but for one case.</p>
+<p><strong>(D)</strong> <em>No exact failure is at the start of its own window. With</em> <span class="math notranslate nohighlight">\(s^*\)</span> <em>the largest</em> <span class="math notranslate nohighlight">\(p\)</span> <em>of the rows with</em> <span class="math notranslate nohighlight">\(p &gt; l\)</span> <em>and</em> <span class="math notranslate nohighlight">\(e^*\)</span> <em>the least</em> <span class="math notranslate nohighlight">\(q\)</span> <em>of those with</em> <span class="math notranslate nohighlight">\(q &lt; r\)</span>: <span class="math notranslate nohighlight">\(s^* &gt; e^*\)</span>, <em>or</em> <span class="math notranslate nohighlight">\(s^* = e^*\)</span> <em>and no row is an exact failure.</em></p>
+<p>If the second part does not hold there is no best answer (the page on windows, Theorem 3), so for a likelihood that has one it asks for nothing.</p>
+<p><span class="math notranslate nohighlight">\(\ell(b, \theta)\)</span> is the log-likelihood, and <span class="math notranslate nohighlight">\(\ell^*(b)\)</span> its highest value over <span class="math notranslate nohighlight">\(\theta\)</span>, or its limit as <span class="math notranslate nohighlight">\(\theta \to 0\)</span> where that is higher than every member at this <span class="math notranslate nohighlight">\(b\)</span>. By the counting page, Theorem 2, <span class="math notranslate nohighlight">\(\ell(b, \cdot)\)</span> is strictly concave in <span class="math notranslate nohighlight">\(\theta\)</span>, so there is one best <span class="math notranslate nohighlight">\(\theta\)</span> at most. <span class="math notranslate nohighlight">\(L\)</span> is the least upper bound of <span class="math notranslate nohighlight">\(\ell\)</span>. So <span class="math notranslate nohighlight">\(\ell^* \le L\)</span>. <em>A look</em> at a piece is one passage over the rows
+for the value and slopes at its middle and for its ceiling.</p>
+</section>
+<section id="a-ceiling-of-the-second-order">
+<h2>A ceiling of the second order<a class="headerlink" href="#a-ceiling-of-the-second-order" title="Link to this heading"></a></h2>
+<p>Write <span class="math notranslate nohighlight">\(N_F\)</span> for the weight of the units known to have failed (a unit still running in a window that ends is one of these), and <span class="math notranslate nohighlight">\(N_O\)</span> for the weight of those of them whose window has no end, <span class="math notranslate nohighlight">\(r = \infty\)</span>. <span class="math notranslate nohighlight">\(N_X \le N_O\)</span> is the weight of the <em>exact failures</em> whose window has no end.</p>
+<p><strong>Lemma 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\([b_0, B]\)</span>, <span class="math notranslate nohighlight">\(0 &lt; b_0 &lt; B\)</span>, <em>be given. There are numbers</em> <span class="math notranslate nohighlight">\(h_0 &gt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(C\)</span> <em>that depend on the rows,</em> <span class="math notranslate nohighlight">\(b_0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(B\)</span> <em>only, and for every piece of it, with the middle m and the half length</em> <span class="math notranslate nohighlight">\(h \le h_0\)</span>, <em>a ceiling</em></p>
+<div class="math notranslate nohighlight">
+\[U = \ell^*(m) + |\ell_b| \, h + \tfrac12 C_P h^2 , \qquad C_P \le C ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(\ell_b\)</span> <em>the slope in b at the best</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>of m, such that</em></p>
+<div class="math notranslate nohighlight">
+\[\sup_{\text{piece}} \ell^* \; \le \; U \; \le \; \sup_{\text{piece}} \ell^* + C h^2 , \qquad \ell^*(b) \ge \ell^*(m) + \ell_b (b - m) - \tfrac12 C_P (b - m)^2 \text{ on it} .\]</div>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(\theta_0 \ge 0\)</span> be the best rate at <span class="math notranslate nohighlight">\(m\)</span>, or 0 for the limit. Let <span class="math notranslate nohighlight">\(M \ge |\ell_{bb}|\)</span>, <span class="math notranslate nohighlight">\(T \ge |\ell_{b \theta}|\)</span> and <span class="math notranslate nohighlight">\(- \ell_{\theta \theta} \ge \mu &gt; 0\)</span> hold at every b of the piece for the rates from the level line <span class="math notranslate nohighlight">\(\theta = \theta_0\)</span> to the best ones. By Taylor’s theorem <span class="math notranslate nohighlight">\(\ell(b, \theta_0)\)</span> is within <span class="math notranslate nohighlight">\(\frac12 M (b - m)^2\)</span> of <span class="math notranslate nohighlight">\(\ell^*(m) + \ell_b (b - m)\)</span>. As <span class="math notranslate nohighlight">\(\ell^*(b) \ge \ell(b, \theta_0)\)</span> that is the last claim, for any <span class="math notranslate nohighlight">\(C_P \ge M\)</span>.</p>
+<p><em>What a better rate adds.</em> If <span class="math notranslate nohighlight">\(\theta_0 &gt; 0\)</span> then <span class="math notranslate nohighlight">\(\ell_\theta(m, \theta_0) = 0\)</span>, so <span class="math notranslate nohighlight">\(|\ell_\theta(b, \theta_0)| \le T h\)</span>, and by concavity <span class="math notranslate nohighlight">\(\ell^*(b) - \ell(b, \theta_0) \le T^2 h^2 / (2 \mu)\)</span>. If <span class="math notranslate nohighlight">\(\theta_0 = 0\)</span> then <span class="math notranslate nohighlight">\(\ell_\theta(m, 0) \le 0\)</span>, so
+<span class="math notranslate nohighlight">\(\ell_\theta(b, 0) \le T h\)</span>, only larger rates are to be had, and the bound is the same. So <span class="math notranslate nohighlight">\(U\)</span> with <span class="math notranslate nohighlight">\(C_P = M + T^2 / \mu\)</span> is a ceiling. At that end of the piece to which <span class="math notranslate nohighlight">\(\ell_b\)</span> points, <span class="math notranslate nohighlight">\(\ell^* \ge \ell^*(m) + |\ell_b| h - \frac12 M h^2\)</span>. So <span class="math notranslate nohighlight">\(U\)</span> is above the highest value by at most <span class="math notranslate nohighlight">\(\frac12 (M + C_P) h^2 \le C_P h^2\)</span>.</p>
+<p><em>That there are such numbers.</em> Every hazard over a stretch is <span class="math notranslate nohighlight">\(\theta\)</span> times a smooth function of <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. If <span class="math notranslate nohighlight">\(N_O = 0\)</span>, there are as many terms <span class="math notranslate nohighlight">\(\log(1 - e^{-z})\)</span> or <span class="math notranslate nohighlight">\(\log \theta\)</span> of ranges and exact failures as there are of windows, with the opposite sign, so the <span class="math notranslate nohighlight">\(\log \theta\)</span> in them cancel, and <span class="math notranslate nohighlight">\(\ell\)</span> is analytic for <span class="math notranslate nohighlight">\(\theta \ge 0\)</span>, 0 included. <span class="math notranslate nohighlight">\(- \ell_{\theta \theta} &gt; 0\)</span> for <span class="math notranslate nohighlight">\(\theta &gt; 0\)</span> by the strict concavity, in the form of the counting page’s Theorem
+10b, and at 0 it is <span class="math notranslate nohighlight">\(\frac{1}{12} \sum n (E_2^2 - E_1^2)\)</span>, with <span class="math notranslate nohighlight">\(E_J = z_J / \theta = e^{b q_J} - e^{b p_J}\)</span> for the window and the range, from <span class="math notranslate nohighlight">\(p_J\)</span> to <span class="math notranslate nohighlight">\(q_J\)</span>, and <span class="math notranslate nohighlight">\(E_1 = 0\)</span> for an exact failure. It is above 0 as by (D) some row has <span class="math notranslate nohighlight">\(q &lt; r\)</span>. The best rates are at most <span class="math notranslate nohighlight">\(N_F / \sum_{p &gt; l} n (e^{b p} - e^{b l})\)</span>, which is bounded on <span class="math notranslate nohighlight">\([b_0, B]\)</span>: at the best rate the hazards before the ranges add up to <span class="math notranslate nohighlight">\(N_F\)</span> at most, as <span class="math notranslate nohighlight">\(\ell_\varphi = 0\)</span> with <span class="math notranslate nohighlight">\(\varphi = \log \theta\)</span> and the counting page’s formula for
+<span class="math notranslate nohighlight">\(\ell_\varphi\)</span>. So all is on a closed and bounded set, on which <span class="math notranslate nohighlight">\(M\)</span>, <span class="math notranslate nohighlight">\(T\)</span> and <span class="math notranslate nohighlight">\(1 / \mu\)</span> are bounded. If <span class="math notranslate nohighlight">\(N_O &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\ell_\varphi \to N_O\)</span> as <span class="math notranslate nohighlight">\(\theta \to 0\)</span>, evenly on <span class="math notranslate nohighlight">\([b_0, B]\)</span>, so the best rates stay above a number above 0 too, and the same holds. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 2.</strong> <em>(The numbers.) Let</em> <span class="math notranslate nohighlight">\(N_X &gt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\sigma = \frac12 + 1 / b_0\)</span>. <em>Then Lemma 1 holds with</em></p>
+<div class="math notranslate nohighlight">
+\[h_0 = \frac{N_X}{7.2 \, \sigma N_F} , \qquad C = \sigma^2 N_F \left( 9.5 + 26 \, \frac{N_F}{N_X} \right) .\]</div>
+<p><em>Proof.</em> Use <span class="math notranslate nohighlight">\(\varphi = \log k\)</span> with <span class="math notranslate nohighlight">\(k = \theta b\)</span>, the factor of the hazard <span class="math notranslate nohighlight">\(k e^{b y}\)</span>. At a held b that is the rate in another unit, so <span class="math notranslate nohighlight">\(\ell^*\)</span> is the same, and the proof of Lemma 1 holds with <span class="math notranslate nohighlight">\(k\)</span> in the place of <span class="math notranslate nohighlight">\(\theta\)</span>. The formulas are those of the counting page’s Theorem 10a (whose <span class="math notranslate nohighlight">\(\theta\)</span> is this <span class="math notranslate nohighlight">\(k\)</span>) on the level line, <span class="math notranslate nohighlight">\(\varphi_1 = 0\)</span>. The mean of <span class="math notranslate nohighlight">\(y\)</span> in a stretch, <span class="math notranslate nohighlight">\(s_J\)</span>, is at most <span class="math notranslate nohighlight">\(\frac12\)</span> in size for a stretch with two ends, and it is <span class="math notranslate nohighlight">\(q - 1 / b\)</span> for one from <span class="math notranslate nohighlight">\(- \infty\)</span> to <span class="math notranslate nohighlight">\(q\)</span>: at most <span class="math notranslate nohighlight">\(\sigma\)</span> in all cases. The variance is at most <span class="math notranslate nohighlight">\(\frac{1}{12}\)</span>, or is <span class="math notranslate nohighlight">\(1 / b^2\)</span>: at most <span class="math notranslate nohighlight">\(\sigma^2\)</span>. <span class="math notranslate nohighlight">\(0 \le \eta \le 1\)</span>, and <span class="math notranslate nohighlight">\(0 \le \gamma \le 0.42\)</span> (<code class="docutils literal notranslate"><span class="pre">weibull_direct_any</span></code>, Lemma 2, which rests on a computation for this
+number; <span class="math notranslate nohighlight">\(\gamma &lt; 1\)</span> is plain).</p>
+<p>The hazards before the ranges, <span class="math notranslate nohighlight">\(Z = \sum n z_0\)</span>, are at most <span class="math notranslate nohighlight">\(N_F\)</span> at the middle, and the log of each changes at the rate <span class="math notranslate nohighlight">\(s_0\)</span>. <span class="math notranslate nohighlight">\(h \sigma \le 1 / 7.2\)</span>, so <span class="math notranslate nohighlight">\(Z \le 1.15 N_F\)</span> on the piece. There are at most <span class="math notranslate nohighlight">\(N_F\)</span> ranges and exact failures, and <span class="math notranslate nohighlight">\(N_F\)</span> windows that end. So <span class="math notranslate nohighlight">\(|\ell_{bb}| \le 2 \sigma^2 Z + 2 N_F (\sigma^2 + 0.42 \sigma^2) \le 5.2 \sigma^2 N_F\)</span>, and <span class="math notranslate nohighlight">\(|\ell_{b \varphi}| \le \sigma Z + 0.84 \sigma N_F \le 2 \sigma N_F\)</span>.</p>
+<p>With <span class="math notranslate nohighlight">\(x = k / k_0\)</span>, <span class="math notranslate nohighlight">\(k_0\)</span> that of the line, minus the second slope is at least <span class="math notranslate nohighlight">\(N_X / x^2\)</span> at every <span class="math notranslate nohighlight">\(x &gt; 0\)</span>, by the counting page’s Theorem 10b put row by row (Lemma 4 (a)): an exact failure in a window without an end adds <span class="math notranslate nohighlight">\(n / x^2\)</span>, and no other row adds less than 0, as <span class="math notranslate nohighlight">\(\chi(x z_2) \ge \chi(x z_1)\)</span> in one row and <span class="math notranslate nohighlight">\(\chi \le 1\)</span>. (A unit found failed in a window without an end adds <span class="math notranslate nohighlight">\(n x^{-2} (1 - \chi(x z_1))\)</span>, which can be next to 0. So <span class="math notranslate nohighlight">\(N_X\)</span> stands here, and not <span class="math notranslate nohighlight">\(N_O\)</span>.) Let <span class="math notranslate nohighlight">\(S\)</span> be the slope in <span class="math notranslate nohighlight">\(x\)</span> at 1, and <span class="math notranslate nohighlight">\(u = S / N_X\)</span>. The gain at <span class="math notranslate nohighlight">\(x\)</span> is at most <span class="math notranslate nohighlight">\(S (x - 1) - N_X (x - 1 - \log x)\)</span>. For <span class="math notranslate nohighlight">\(u &lt; 1\)</span> that is highest at <span class="math notranslate nohighlight">\(x = 1 / (1 - u)\)</span>, and is
+<span class="math notranslate nohighlight">\(N_X (- u - \log(1 - u))\)</span> there. <span class="math notranslate nohighlight">\(|S| \le 2 \sigma N_F h\)</span>, so <span class="math notranslate nohighlight">\(|u| \le 0.28\)</span>, and then <span class="math notranslate nohighlight">\(- u - \log(1 - u) \le 0.63 u^2\)</span>. (It is <span class="math notranslate nohighlight">\(u^2 / 2 + u^3 / 3 + \ldots \le \frac12 u^2 (1 + \frac23 u + \frac24 u^2 + \ldots)\)</span>, for <span class="math notranslate nohighlight">\(u &gt; 0\)</span> at most <span class="math notranslate nohighlight">\(\frac12 u^2 (1 + \frac23 u / (1 - u))\)</span>, and at most <span class="math notranslate nohighlight">\(\frac12 u^2\)</span> for <span class="math notranslate nohighlight">\(u &lt; 0\)</span>.) So the gain is at most <span class="math notranslate nohighlight">\(2.6 \, \sigma^2 h^2 N_F^2 / N_X\)</span>, and <span class="math notranslate nohighlight">\(C_P = 5.2 \sigma^2 N_F + 5.2 \sigma^2 N_F^2 / N_X\)</span> will do.
+The numbers in the lemma are larger, and simpler to keep. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Where no exact failure has a window without an end,</em> <span class="math notranslate nohighlight">\(N_X = 0\)</span>, <em>there is no such formula here.</em> The likelihood can be as good as level in the rate, and <span class="math notranslate nohighlight">\(\mu\)</span> is what it is for the rows at hand: above 0, and as small as one likes for some data.</p>
+<p><strong>Lemma 3.</strong> <em>(A rate of 0.) Let</em> <span class="math notranslate nohighlight">\(N_O = 0\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(B^\infty\)</span> <em>be the best limit of the likelihood as the parameters run off (the page on windows, before its Theorem 1: a number that is known before the start). (a)</em> <span class="math notranslate nohighlight">\(\ell(b, 0) \le B^\infty\)</span> <em>at every b. (b) On a piece let</em> <span class="math notranslate nohighlight">\(\ell_\theta(b, 0) \le g\)</span>, <em>and with</em> <span class="math notranslate nohighlight">\(E_1, E_2\)</span> <em>as in Lemma 1, for some</em> <span class="math notranslate nohighlight">\(K &gt; 0\)</span>, <em>let</em></p>
+<div class="math notranslate nohighlight">
+\[\mu = \frac{1}{K^2} \sum n \, \chi(K \underline{E}_2) - \frac{1}{12} \sum n \, \overline{E}_1^2 , \qquad \underline{E}_2 \le E_2 , \; \overline{E}_1 \ge E_1 \text{ on the piece.}\]</div>
+<p><em>If</em> <span class="math notranslate nohighlight">\(g \le 0\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(\ell^* \le B^\infty\)</span> <em>there. If</em> <span class="math notranslate nohighlight">\(0 &lt; g \le K \mu\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(\ell^* \le B^\infty + g^2 / (2 \mu)\)</span>.</p>
+<p><em>Proof.</em> (a) As <span class="math notranslate nohighlight">\(\theta \to 0\)</span> at a held b the law in the windows tends to the one with the density <span class="math notranslate nohighlight">\(e^{b y}\)</span>. That is the limit that rises exponentially, <span class="math notranslate nohighlight">\(X_-(b)\)</span>, on the page on windows, and <span class="math notranslate nohighlight">\(B^\infty\)</span> is at least its highest value over all b. (b) By the counting page’s Theorem 10b with <span class="math notranslate nohighlight">\(N = 0\)</span>, minus the second slope in <span class="math notranslate nohighlight">\(\theta\)</span> is <span class="math notranslate nohighlight">\(\sum n (\chi(\theta E_2) - \chi(\theta E_1)) / \theta^2\)</span>. <span class="math notranslate nohighlight">\(\chi\)</span> rises and <span class="math notranslate nohighlight">\(\chi(v) / v^2\)</span> falls from
+<span class="math notranslate nohighlight">\(\frac{1}{12}\)</span>. So it is at least <span class="math notranslate nohighlight">\(\mu\)</span> for <span class="math notranslate nohighlight">\(\theta \le K\)</span>. By concavity nothing is gained if <span class="math notranslate nohighlight">\(g \le 0\)</span>, and else at most the highest value of <span class="math notranslate nohighlight">\(g \theta - \frac12 \mu \theta^2\)</span>, which is at <span class="math notranslate nohighlight">\(g / \mu \le K\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>The slope at a rate of 0.</em> With <span class="math notranslate nohighlight">\(E_v\)</span> the same for the stretch from <span class="math notranslate nohighlight">\(l\)</span> to <span class="math notranslate nohighlight">\(p\)</span> and <span class="math notranslate nohighlight">\(E_a\)</span> for that from <span class="math notranslate nohighlight">\(q\)</span> to <span class="math notranslate nohighlight">\(r\)</span>, <span class="math notranslate nohighlight">\(E_2 = E_v + E_1 + E_a\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[\ell_\theta(b, 0) = \tfrac12 \sum_{r &lt; \infty} n \, (E_a - E_v) - \sum_{r = \infty} n \, E_v ,\]</div>
+<p>with the first sum over the rows whose window ends and the second over the units still running in the others. The form <span class="math notranslate nohighlight">\(\frac12 (E_2 - E_1) - E_v\)</span> is the same number, but far out in the shapes a range can be all but the whole of its window, and then nothing is left of the difference in the digits of a computer.</p>
+<p>So the shapes at which the best rate is 0 need no ceiling of their own.</p>
+<p><strong>Lemma 4.</strong> <em>(What a better rate adds, row by row.) Let</em> <span class="math notranslate nohighlight">\(x = \theta / \theta_0\)</span> <em>on a piece, with</em> <span class="math notranslate nohighlight">\(\theta_0\)</span> <em>that of a line. (a) Minus the second slope of</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>in x is the sum over the rows known to have failed of</em> <span class="math notranslate nohighlight">\(n x^{-2} (A - \chi(x z_1))\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(A = 1\)</span> <em>for a window without an end and</em> <span class="math notranslate nohighlight">\(A = \chi(x z_2)\)</span> <em>for one with an end, and</em> <span class="math notranslate nohighlight">\(\chi(x z_1)\)</span> <em>left out for an exact failure. No term is below 0. For</em> <span class="math notranslate nohighlight">\(|x - 1| \le f\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\underline z \le z \le \overline z\)</span> <em>on the piece each is at least n times the
+largest of 0,</em></p>
+<div class="math notranslate nohighlight">
+\[\frac{\underline A}{(1 + f)^2} - \min \left( \frac{\chi((1 - f) \overline z_1)}{(1 - f)^2} , \frac{\overline z_1^2}{12} \right) , \qquad \text{and} \quad \frac{1 - \chi((1 + f) \overline z_1)}{(1 + f)^2} \text{ if the window has no end,}\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(\underline A = 1\)</span> <em>or</em> <span class="math notranslate nohighlight">\(\chi((1 + f) \underline z_2)\)</span>; <em>the first in the min is left out for</em> <span class="math notranslate nohighlight">\(f \ge 1\)</span>. <em>The sum can be put for</em> <span class="math notranslate nohighlight">\(\mu\)</span> <em>in Theorem 10b of the counting page. (b) Let</em> <span class="math notranslate nohighlight">\(1 = x_0 &lt; x_1 &lt; \dots &lt; x_m\)</span>, <em>let the slope of</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>in</em> <span class="math notranslate nohighlight">\(\log x\)</span> <em>be at most</em> <span class="math notranslate nohighlight">\(S_i\)</span> <em>at</em> <span class="math notranslate nohighlight">\(x_i\)</span> <em>and at least</em> <span class="math notranslate nohighlight">\(-S^-\)</span> <em>at 1, all over the piece, and</em> <span class="math notranslate nohighlight">\(S_m &lt; 0\)</span>. <em>Then the best rate adds at most</em></p>
+<div class="math notranslate nohighlight">
+\[\max \left( \sum_{i &lt; m} \max(S_i, 0) \left( \frac{x_{i+1}}{x_i} - 1 \right) , \; \max(S^-, 0) \right) .\]</div>
+<p><em>Proof.</em> (a) The formula is that of Theorem 10b with its terms put beside the rows they belong to: each window that ends is that of a row known to have failed. <span class="math notranslate nohighlight">\(z_1 \le z_2\)</span> in one row, and <span class="math notranslate nohighlight">\(\chi \le 1\)</span> rises. The first bound is from that proof. In the second <span class="math notranslate nohighlight">\(1 - \chi\)</span> falls and so does <span class="math notranslate nohighlight">\(x^{-2}\)</span>. (b) At one shape <span class="math notranslate nohighlight">\(\ell\)</span> is concave in <span class="math notranslate nohighlight">\(x\)</span>, and its slope in <span class="math notranslate nohighlight">\(x\)</span> at <span class="math notranslate nohighlight">\(x_i\)</span> is that in <span class="math notranslate nohighlight">\(\log x\)</span> over <span class="math notranslate nohighlight">\(x_i\)</span>. So from <span class="math notranslate nohighlight">\(x_i\)</span> to <span class="math notranslate nohighlight">\(x_{i+1}\)</span> it rises by at most <span class="math notranslate nohighlight">\(\max(S_i, 0) (x_{i+1} - x_i) / x_i\)</span>. Past <span class="math notranslate nohighlight">\(x_m\)</span> it falls. For <span class="math notranslate nohighlight">\(x &lt; 1\)</span> the gain is at most <span class="math notranslate nohighlight">\(S^- (1 - x)\)</span>. (Theorem 10 of the counting page is the case <span class="math notranslate nohighlight">\(m = 1\)</span>.) <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Why it is needed.</em> In the sum of Theorem 10b all ranges are taken at one end of the rates and all windows at the other. A unit simply found failed, of a very large hazard, adds next to nothing to the curvature, and is counted as <span class="math notranslate nohighlight">\((1 + f)^{-2} - (1 - f)^{-2} &lt; 0\)</span>. If the true curvature is less than that, no length of the piece makes the bound come out above 0. That is so for one unit found failed at a late age among failures in windows that end, far out in the shapes. <em>And why (b):</em> between two ages far apart the likelihood can be all but level in the rate, over many factors of ten, so that the curvature is next to nothing. With each <span class="math notranslate nohighlight">\(x_i\)</span> four times the one before, a slope that is known to within <span class="math notranslate nohighlight">\(w\)</span> costs <span class="math notranslate nohighlight">\(3 w\)</span> for each factor of 4, where the way to <span class="math notranslate nohighlight">\(x_m\)</span> in one step costs <span class="math notranslate nohighlight">\(w x_m\)</span>.</p>
+<p><em>The ceilings of the package</em> are those of Theorem 10a with Lemma 4, along a line in <span class="math notranslate nohighlight">\(\log \theta\)</span>, or that of Lemma 3 if it is lower. They are not those of Lemma 1, but serve Theorem 1 as well. That theorem needs only this: <em>as pieces shrink to a shape</em> <span class="math notranslate nohighlight">\(\bar b\)</span>, <em>the ceilings tend to no more than the larger of</em> <span class="math notranslate nohighlight">\(\ell^*(\bar b)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(B^\infty\)</span>. (Then it is so evenly on a closed stretch, and <span class="math notranslate nohighlight">\(H \ge B^\infty\)</span>.) If the best rate is above 0 at <span class="math notranslate nohighlight">\(\bar b\)</span>, the line is one through the best rates, all ranges shrink to a
+point, and the bound in (a) tends to the curvature there, which is above 0. If it is 0, <span class="math notranslate nohighlight">\(\ell_\theta(\bar b, 0) \le 0\)</span>, so <span class="math notranslate nohighlight">\(g\)</span> in Lemma 3 tends to 0 or less, and <span class="math notranslate nohighlight">\(\mu\)</span> for a small K to a number above 0.</p>
+</section>
+<section id="the-two-ends">
+<h2>The two ends<a class="headerlink" href="#the-two-ends" title="Link to this heading"></a></h2>
+<p><strong>Lemma 5.</strong> <em>Let (D) hold. For</em> <span class="math notranslate nohighlight">\(v &gt; 0\)</span> <em>there is a number</em> <span class="math notranslate nohighlight">\(E_0(v)\)</span>, <em>not below</em> <span class="math notranslate nohighlight">\(\ell^*\)</span> <em>on</em> <span class="math notranslate nohighlight">\((0, v]\)</span>, <em>and for</em> <span class="math notranslate nohighlight">\(B &gt; 0\)</span> <em>a number</em> <span class="math notranslate nohighlight">\(E_1(B)\)</span>, <em>not below</em> <span class="math notranslate nohighlight">\(\ell^*\)</span> <em>on</em> <span class="math notranslate nohighlight">\([B, \infty)\)</span>, <em>with</em></p>
+<div class="math notranslate nohighlight">
+\[\limsup_{v \to 0} E_0(v) \le \limsup_{b \to 0} \ell^*(b) , \qquad \limsup_{B \to \infty} E_1(B) \le \limsup_{b \to \infty} \ell^*(b) .\]</div>
+<p><em>They are those of the counting page’s Theorem 11.</em></p>
+<p><em>Proof.</em> <em>Large b.</em> Let <span class="math notranslate nohighlight">\(s^* &gt; e^*\)</span>. Take Theorem 11 (c), with <span class="math notranslate nohighlight">\(E\)</span> the rows with <span class="math notranslate nohighlight">\(e^* = q &lt; r\)</span> and <span class="math notranslate nohighlight">\(F\)</span> those with <span class="math notranslate nohighlight">\(s^* = p &gt; l\)</span>; its proof does not use that there is an exact failure, so it serves for <span class="math notranslate nohighlight">\(N = 0\)</span> as well. As <span class="math notranslate nohighlight">\(B \to \infty\)</span>, <span class="math notranslate nohighlight">\(\kappa \to 1\)</span>, <span class="math notranslate nohighlight">\(g\)</span> is held and <span class="math notranslate nohighlight">\(\zeta\)</span> grows as an exponential, so its three conditions hold from some <span class="math notranslate nohighlight">\(B\)</span> on, and both its bounds go to <span class="math notranslate nohighlight">\(- \infty\)</span>: <span class="math notranslate nohighlight">\(N \log B\)</span> is less than <span class="math notranslate nohighlight">\(B g n_E\)</span> and than <span class="math notranslate nohighlight">\(n_F \zeta\)</span>.</p>
+<p>Let <span class="math notranslate nohighlight">\(s^* = e^* = c\)</span>, without an exact failure. Take Theorem 11 (b) with <span class="math notranslate nohighlight">\(\tau = c\)</span>. An early row has <span class="math notranslate nohighlight">\(q \le c\)</span>, so <span class="math notranslate nohighlight">\(q = c\)</span>, and a late one <span class="math notranslate nohighlight">\(p = c\)</span>. Let <span class="math notranslate nohighlight">\(u\)</span> and <span class="math notranslate nohighlight">\(v\)</span> be their weights, <span class="math notranslate nohighlight">\(\lambda\)</span> the hazard up to <span class="math notranslate nohighlight">\(c\)</span>, <span class="math notranslate nohighlight">\(R = e^{B \min (r - c)}\)</span> and <span class="math notranslate nohighlight">\(\kappa = 1 - e^{- B \min (c - l)}\)</span> over these rows. The bound is at most the highest value over <span class="math notranslate nohighlight">\(\lambda\)</span> of</p>
+<div class="math notranslate nohighlight">
+\[u \log \frac{1 - e^{- \lambda}}{1 - e^{- \lambda R}} - v \kappa \lambda .\]</div>
+<p>The fraction is at most <span class="math notranslate nohighlight">\(1.6 \max(\lambda, 1 / R)\)</span> (as in the proof of Theorem 11 (c)). So for a <span class="math notranslate nohighlight">\(\lambda_1\)</span> small enough, all <span class="math notranslate nohighlight">\(\lambda &lt; \lambda_1\)</span> give less than <span class="math notranslate nohighlight">\(T - 1\)</span> once <span class="math notranslate nohighlight">\(R\)</span> is large, <span class="math notranslate nohighlight">\(T = u \log \frac{u}{u + v} + v \log \frac{v}{u + v}\)</span>. For <span class="math notranslate nohighlight">\(\lambda \ge \lambda_1\)</span> the denominator tends to 1 evenly, and what is left, <span class="math notranslate nohighlight">\(u \log (1 - e^{- \lambda}) - v \kappa \lambda\)</span>, is at most <span class="math notranslate nohighlight">\(T\)</span> in the limit. So <span class="math notranslate nohighlight">\(\limsup E_1 \le T\)</span>, and there are members with <span class="math notranslate nohighlight">\(b \to \infty\)</span> whose log-likelihood tends to <span class="math notranslate nohighlight">\(T\)</span> (the page on windows, Theorem 1).</p>
+<p><em>Small b.</em> As in Theorem 11 (a) hold a rate <span class="math notranslate nohighlight">\(\lambda\)</span> (one that may be the smaller, the smaller <span class="math notranslate nohighlight">\(v\)</span> is). It is <span class="math notranslate nohighlight">\(\theta\)</span> itself if some unit was watched from the start and running at some age, <span class="math notranslate nohighlight">\(l = - \infty &lt; p\)</span>, and it is <span class="math notranslate nohighlight">\(\theta b\)</span> if none was. In the second case the rows with <span class="math notranslate nohighlight">\(l = - \infty\)</span> have <span class="math notranslate nohighlight">\(p = - \infty\)</span> too; they add at most 0 and are left out. (What they add goes to 0 as <span class="math notranslate nohighlight">\(b \to 0\)</span>, as their hazards, <span class="math notranslate nohighlight">\(\theta e^{b q} = \lambda e^{b q} / b\)</span>, go to infinity. So nothing is lost in the limit.)</p>
+<p>Each other row has a limit as <span class="math notranslate nohighlight">\(b \to 0\)</span> at a held <span class="math notranslate nohighlight">\(\lambda &gt; 0\)</span>, evenly for <span class="math notranslate nohighlight">\(\lambda\)</span> in a closed and bounded set, and so has its slope in <span class="math notranslate nohighlight">\(\lambda\)</span>. With <span class="math notranslate nohighlight">\(\lambda = \theta\)</span>: a stretch from <span class="math notranslate nohighlight">\(- \infty\)</span> has the hazard <span class="math notranslate nohighlight">\(\theta e^{b q} \to \theta\)</span>, one with two ends <span class="math notranslate nohighlight">\(\theta (e^{b q} - e^{b p})\)</span>, which goes to 0 as <span class="math notranslate nohighlight">\(\theta b (q - p)\)</span>. So the row adds in the limit <span class="math notranslate nohighlight">\(- \theta\)</span> for having run from the start to <span class="math notranslate nohighlight">\(p\)</span>, <span class="math notranslate nohighlight">\(\log (1 - e^{- \theta})\)</span> for a unit found failed, not seen late, in a window
+without an end, <span class="math notranslate nohighlight">\(\log ((q - p) / (r - l))\)</span> or <span class="math notranslate nohighlight">\(- \log (r - l)\)</span> in a window with two ends, 0 if it has <span class="math notranslate nohighlight">\(l = p = - \infty\)</span> and a window that ends, or if it entered late and was still running in a window without an end; and it goes to <span class="math notranslate nohighlight">\(- \infty\)</span> in all other cases with a known failure. With <span class="math notranslate nohighlight">\(\lambda = \theta b\)</span> every stretch that is left has the hazard <span class="math notranslate nohighlight">\(\lambda (q - p)\)</span> in the limit, and the row adds what an exponential law gives it, which is never <span class="math notranslate nohighlight">\(- \infty\)</span>.</p>
+<p><em>(i) Some row goes to</em> <span class="math notranslate nohighlight">\(- \infty\)</span>. Hold any <span class="math notranslate nohighlight">\(\lambda\)</span>. The slope in <span class="math notranslate nohighlight">\(\log \lambda\)</span> at it is bounded on <span class="math notranslate nohighlight">\((0, v]\)</span>, and it is below 0 at <span class="math notranslate nohighlight">\(\lambda e^f\)</span> for some <span class="math notranslate nohighlight">\(f\)</span>, as the unit that was running at <span class="math notranslate nohighlight">\(p\)</span> has the slope <span class="math notranslate nohighlight">\(- \theta e^{b p}\)</span>. So the bound of Theorem 11 (a) goes to <span class="math notranslate nohighlight">\(- \infty\)</span> with <span class="math notranslate nohighlight">\(\ell\)</span> itself.</p>
+<p><em>(ii) None does.</em> Then the limit <span class="math notranslate nohighlight">\(\ell_0(\lambda)\)</span> is concave, and it falls in the end: with <span class="math notranslate nohighlight">\(\theta\)</span> by the same unit, and with <span class="math notranslate nohighlight">\(\theta b\)</span> by a row with <span class="math notranslate nohighlight">\(p &gt; l\)</span>, which there is by (D), as it adds <span class="math notranslate nohighlight">\(- \lambda (p - l)\)</span> and no other term rises faster than a logarithm. If it has a highest point take that for <span class="math notranslate nohighlight">\(\lambda\)</span>, and an <span class="math notranslate nohighlight">\(f\)</span> with <span class="math notranslate nohighlight">\(\ell_0' (\lambda e^f) &lt; 0\)</span>. The slope at <span class="math notranslate nohighlight">\(\lambda\)</span> tends to 0 evenly, so what Theorem 11 (a) adds for a better rate goes to 0, and <span class="math notranslate nohighlight">\(E_0 \to \ell_0(\lambda)\)</span>.
+And <span class="math notranslate nohighlight">\(\ell^*(b) \ge \ell(b, \cdot) \to \ell_0(\lambda)\)</span>. If it has none it falls all the way from a finite limit <span class="math notranslate nohighlight">\(\ell_0(0)\)</span>. For every <span class="math notranslate nohighlight">\(\epsilon' &gt; 0\)</span> there is a <span class="math notranslate nohighlight">\(\lambda\)</span> with <span class="math notranslate nohighlight">\(\ell_0(0) - \ell_0(\lambda) &lt; \epsilon'\)</span> and, by concavity, <span class="math notranslate nohighlight">\(- \lambda \ell_0'(\lambda) &lt; 2 \epsilon'\)</span> (the fall from <span class="math notranslate nohighlight">\(\lambda\)</span> to <span class="math notranslate nohighlight">\(2 \lambda\)</span> is at least <span class="math notranslate nohighlight">\(- \lambda \ell_0'(\lambda)\)</span>; take <span class="math notranslate nohighlight">\(\lambda\)</span> so small that all up to <span class="math notranslate nohighlight">\(2 \lambda\)</span> is within <span class="math notranslate nohighlight">\(2 \epsilon'\)</span>). There the bound tends to at
+most <span class="math notranslate nohighlight">\(\ell_0(\lambda) + 2 \epsilon'\)</span>, and <span class="math notranslate nohighlight">\(\ell^*(b)\)</span> to no less than <span class="math notranslate nohighlight">\(\ell_0(\lambda)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="the-method-and-that-it-ends">
+<h2>The method, and that it ends<a class="headerlink" href="#the-method-and-that-it-ends" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span>. <span class="math notranslate nohighlight">\(H\)</span> is the highest value of <span class="math notranslate nohighlight">\(\ell^*\)</span> seen so far, at any shape, or the best limit <span class="math notranslate nohighlight">\(B^\infty\)</span> if that is higher: it is known, and the likelihood comes as near to it as one likes, so <span class="math notranslate nohighlight">\(B^\infty \le L\)</span>. Take two ends <span class="math notranslate nohighlight">\(b_0 &lt; B\)</span>, and the piece between them. Then in rounds:</p>
+<ol class="arabic simple">
+<li><p>look at each new piece: its middle can raise <span class="math notranslate nohighlight">\(H\)</span>, and it gets a ceiling <span class="math notranslate nohighlight">\(U\)</span>;</p></li>
+<li><p>drop the pieces with <span class="math notranslate nohighlight">\(U &lt; H\)</span>;</p></li>
+<li><p>if <span class="math notranslate nohighlight">\(E_0(b_0) &gt; H + \epsilon\)</span> put <span class="math notranslate nohighlight">\(b_0 / 2\)</span> for <span class="math notranslate nohighlight">\(b_0\)</span>, and what comes in is a new piece; if <span class="math notranslate nohighlight">\(E_1(B) &gt; H + \epsilon\)</span> put <span class="math notranslate nohighlight">\(2 B\)</span> for <span class="math notranslate nohighlight">\(B\)</span> in the same way;</p></li>
+<li><p>if no end was moved and every piece left has <span class="math notranslate nohighlight">\(U \le H + \epsilon\)</span>, stop; else halve every piece left.</p></li>
+</ol>
+<p>More looks may be taken anywhere to raise <span class="math notranslate nohighlight">\(H\)</span>: near the highest one a few of Newton’s steps. <em>It matters that a piece is dropped only below</em> <span class="math notranslate nohighlight">\(H\)</span>, <em>and not below</em> <span class="math notranslate nohighlight">\(H + \epsilon\)</span>: so the piece with the best shape is never lost before the end.</p>
+<p><strong>Theorem 1.</strong> <em>Let (D) hold. The method stops for every</em> <span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(L - \epsilon \le H \le L\)</span>. <em>So it does wherever there is a best answer (and no exact failure is at the start of its own window), and the answer is then within</em> <span class="math notranslate nohighlight">\(\epsilon\)</span> <em>of the highest log-likelihood of all members. If H was seen at a rate of 0, or is the best limit, there are members as near to H as one likes.</em></p>
+<p><em>Proof.</em> <em>It is right when it stops.</em> Every shape is beyond an end, in a dropped piece or in one that is left. So <span class="math notranslate nohighlight">\(\ell^* \le H + \epsilon\)</span> everywhere, and <span class="math notranslate nohighlight">\(H \le L\)</span> as <span class="math notranslate nohighlight">\(\ell^* \le L\)</span>. The last sentence is what the limit means.</p>
+<p><em>It stops.</em> <span class="math notranslate nohighlight">\(L &lt; \infty\)</span>: near the ends <span class="math notranslate nohighlight">\(\ell^*\)</span> is bounded by Lemma 5, and it is continuous between them. Suppose that the method went on without end. <span class="math notranslate nohighlight">\(H\)</span> rises, and tends to some <span class="math notranslate nohighlight">\(H_\infty \le L\)</span>. Let <span class="math notranslate nohighlight">\(I\)</span> be the shapes that are between the two ends from some round on.</p>
+<p><em>On I</em> <span class="math notranslate nohighlight">\(\ell^* \le H_\infty\)</span>. Let <span class="math notranslate nohighlight">\(\hat b\)</span> be in it. If a piece with it is dropped, <span class="math notranslate nohighlight">\(\ell^*(\hat b) \le U &lt; H\)</span>. If none is, it is in a piece that is halved in every round, whose middle tends to <span class="math notranslate nohighlight">\(\hat b\)</span>. The values there are at most H in the end, and <span class="math notranslate nohighlight">\(\ell^*\)</span> is continuous.</p>
+<p><em>The ends stand still from some round on.</em> If the lower one moved for ever, all small shapes would be in I, so <span class="math notranslate nohighlight">\(\limsup_{b \to 0} \ell^* \le H_\infty\)</span>, and by Lemma 5 <span class="math notranslate nohighlight">\(E_0(b_0) \le H_\infty + \frac12 \epsilon \le H + \epsilon\)</span> from some round on. Then it does not move. The same holds for the upper one.</p>
+<p><em>So the pieces</em> are from then on those of finitely many, halved in each round, in one closed stretch. By Lemma 1 each has <span class="math notranslate nohighlight">\(U \le H_\infty + C h^2\)</span>, which is at most <span class="math notranslate nohighlight">\(H + \epsilon\)</span> from some round on. Then the method stops. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Whether there is a best answer</strong> is another question than where the likelihood is high, and the method does not settle it alone: it stops too where the likelihood only comes near to <span class="math notranslate nohighlight">\(L\)</span> and no member has it. By the page on windows there are three cases.</p>
+<ul class="simple">
+<li><p><em>The rows decide it before the start.</em> There is none if one time explains every row (Theorem 3 there), or in the cases of its Theorems 4 and 4a. There is one if the four things of its Theorem 5 hold, which is so for most data with an exact failure (its corollaries).</p></li>
+<li><p><em>The rows leave it to a number,</em> the best limit <span class="math notranslate nohighlight">\(B^\infty\)</span> that the likelihood has as the parameters run off. It is known before the start. There is a best answer if and only if some member has <span class="math notranslate nohighlight">\(\ell \ge B^\infty\)</span> (Theorem 2 there). So once a look has given <span class="math notranslate nohighlight">\(H \ge B^\infty\)</span> at a rate above 0 there is one.</p></li>
+<li><p><em>If the method stops and no look was above</em> <span class="math notranslate nohighlight">\(B^\infty\)</span>, then <span class="math notranslate nohighlight">\(H = B^\infty\)</span> and no member is higher by more than <span class="math notranslate nohighlight">\(\epsilon\)</span>. What is not known then is whether some member is higher by less than <span class="math notranslate nohighlight">\(\epsilon\)</span>. <em>No</em> <span class="math notranslate nohighlight">\(\epsilon\)</span> <em>settles that where there is none.</em> The answer is “within <span class="math notranslate nohighlight">\(\epsilon\)</span> of a limit that no member is; whether a member reaches it is not known”. (Theorem 6 there settles some of these by a slope.)</p></li>
+</ul>
+</section>
+<section id="how-many-looks">
+<h2>How many looks<a class="headerlink" href="#how-many-looks" title="Link to this heading"></a></h2>
+<p><strong>Theorem 2.</strong> <em>Let</em> <span class="math notranslate nohighlight">\([b_0, B]\)</span> <em>be the stretch at which the ends stand, of the length D, and</em> <span class="math notranslate nohighlight">\(h_0\)</span>, <em>C the numbers of Lemma 1 for it. Let the best shape be inside it, with</em> <span class="math notranslate nohighlight">\(\ell^* = L\)</span> <em>there, and let the pieces come from halving</em> <span class="math notranslate nohighlight">\([b_0, B]\)</span>.</p>
+<p><em>(a) The looks at pieces are at most</em></p>
+<div class="math notranslate nohighlight">
+\[1 + \frac{2 D}{h_0} + D \sqrt{\frac{6 C}{\epsilon}} .\]</div>
+<p><em>(b) Let L be reached at J shapes</em> <span class="math notranslate nohighlight">\(b_j\)</span> <em>only, and let</em> <span class="math notranslate nohighlight">\(c, r, \eta &gt; 0\)</span> <em>be such that</em> <span class="math notranslate nohighlight">\(\ell^*(b) \le L - \frac12 c (b - b_j)^2\)</span> <em>for</em> <span class="math notranslate nohighlight">\(|b - b_j| \le r\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\ell^* \le L - \eta\)</span> <em>farther than r from each of them. Then, for</em> <span class="math notranslate nohighlight">\(\epsilon \le \eta\)</span>, <em>they are at most</em></p>
+<div class="math notranslate nohighlight">
+\[1 + \frac{2 D}{h_0} + D \sqrt{\frac{6 C}{\eta}} + 2 J \left( \sqrt{\frac{3 C}{c}} + 3 \right) \left( 1 + \tfrac12 \log_2 \frac{\eta}{\epsilon} \right) .\]</div>
+<p><em>(c) No number holds for all data. For every K and</em> <span class="math notranslate nohighlight">\(\epsilon\)</span> <em>there are data of the counting page’s Theorem 8, and a stretch</em> <span class="math notranslate nohighlight">\([b_0, B]\)</span>, <em>on which the method with the ceilings of Lemma 1 takes at least K looks.</em></p>
+<p><em>Proof.</em> (a) Take a round in which the pieces have the half length <span class="math notranslate nohighlight">\(h \le h_0\)</span>. The piece that holds the best shape <span class="math notranslate nohighlight">\(b^*\)</span> was not dropped before, as its ceiling is not below <span class="math notranslate nohighlight">\(L \ge H\)</span>. <span class="math notranslate nohighlight">\(b^*\)</span> is a highest point, and the slopes of <span class="math notranslate nohighlight">\(\ell\)</span> there are 0 (or that in <span class="math notranslate nohighlight">\(\theta\)</span> is not above 0 at a rate of 0). So by the level line through the best rate of <span class="math notranslate nohighlight">\(b^*\)</span> its middle has <span class="math notranslate nohighlight">\(\ell^*(m) \ge L - \frac12 C h^2\)</span>: Lemma 1’s last claim, taken from <span class="math notranslate nohighlight">\(b^*\)</span>, with C for the whole
+stretch. So <span class="math notranslate nohighlight">\(H \ge L - \frac12 C h^2\)</span>. A piece on which <span class="math notranslate nohighlight">\(\ell^*\)</span> is at most <span class="math notranslate nohighlight">\(L - g\)</span> has <span class="math notranslate nohighlight">\(U \le L - g + C h^2\)</span>. It is left only if <span class="math notranslate nohighlight">\(U \ge H\)</span>, that is if</p>
+<div class="math notranslate nohighlight">
+\[g \le \tfrac32 C h^2 , \qquad (*)\]</div>
+<p>and the method goes on only if some <span class="math notranslate nohighlight">\(U &gt; H + \epsilon\)</span>, so only if <span class="math notranslate nohighlight">\(\frac32 C h^2 &gt; \epsilon\)</span>. So every piece that is looked at comes from halving one of a half length above <span class="math notranslate nohighlight">\(\min(h_0, \sqrt{2 \epsilon / (3 C)})\)</span>, and has more than half of that, or it is the first. There are at most <span class="math notranslate nohighlight">\(D / (2 h)\)</span> pieces of the half length h, and the sum over the h of the rounds, each half of the one before, is at most <span class="math notranslate nohighlight">\(D / h_{\min}\)</span>. That is at most <span class="math notranslate nohighlight">\(2 D / h_0 + 2 D \sqrt{3 C / (2 \epsilon)}\)</span>.</p>
+<p>(b) As long as <span class="math notranslate nohighlight">\(\frac32 C h^2 \ge \eta\)</span> count as in (a), with <span class="math notranslate nohighlight">\(\eta\)</span> for <span class="math notranslate nohighlight">\(\epsilon\)</span>. After that, by (*), a piece that is left has a point with <span class="math notranslate nohighlight">\(\ell^* \ge L - \frac32 C h^2 &gt; L - \eta\)</span>, so within r of some <span class="math notranslate nohighlight">\(b_j\)</span>, and there within <span class="math notranslate nohighlight">\(h \sqrt{3 C / c}\)</span> of it. Pieces of the length 2h that meet a stretch of the length <span class="math notranslate nohighlight">\(2 h \sqrt{3 C / c}\)</span> are at most <span class="math notranslate nohighlight">\(\sqrt{3 C / c} + 2\)</span> in number, or one more for those that touch its end. Each is halved: two looks. The rounds have <span class="math notranslate nohighlight">\(h^2\)</span> between <span class="math notranslate nohighlight">\(2 \epsilon / (3 C)\)</span> and <span class="math notranslate nohighlight">\(2 \eta / (3 C)\)</span>, a factor of 4 apart: at most <span class="math notranslate nohighlight">\(1
++ \frac12 \log_2 (\eta / \epsilon)\)</span> of them.</p>
+<p>(c) <em>A piece that holds a high top is short.</em> Let a piece have the ceiling <span class="math notranslate nohighlight">\(U\)</span> of Lemma 1, and hold a shape <span class="math notranslate nohighlight">\(t\)</span> at which <span class="math notranslate nohighlight">\(\ell^*\)</span> has the slope 0. By Theorem 1 (c) of the counting page the second slope of <span class="math notranslate nohighlight">\(\ell^*\)</span> is between <span class="math notranslate nohighlight">\(- M\)</span> and <span class="math notranslate nohighlight">\(M + T^2 / \mu\)</span>, so at most <span class="math notranslate nohighlight">\(C_P\)</span> in size. It is shown that <span class="math notranslate nohighlight">\(U - \ell^*(t) \ge \frac14 C_P h^2\)</span>. Let <span class="math notranslate nohighlight">\(m = 0\)</span> and <span class="math notranslate nohighlight">\(0 \le t \le h\)</span> (the other side is the mirror image), <span class="math notranslate nohighlight">\(d = \ell_b\)</span>, and
+<span class="math notranslate nohighlight">\(q = \ell^{*\prime\prime}\)</span>. Then <span class="math notranslate nohighlight">\(\int_0^t q = - d\)</span> and <span class="math notranslate nohighlight">\(\ell^*(t) = \ell^*(0) + d t + \int_0^t (t - y) q(y) dy\)</span>. With <span class="math notranslate nohighlight">\(|q| \le C_P\)</span> and its integral held the last integral is largest if <span class="math notranslate nohighlight">\(q\)</span> is <span class="math notranslate nohighlight">\(C_P\)</span> first and <span class="math notranslate nohighlight">\(- C_P\)</span> from some place on. With <span class="math notranslate nohighlight">\(w = d / C_P\)</span>, <span class="math notranslate nohighlight">\(|w| \le t\)</span>, that place is <span class="math notranslate nohighlight">\((t - w) / 2\)</span>, and the integral is <span class="math notranslate nohighlight">\(C_P (\frac14 t^2 - \frac12 t w - \frac14 w^2)\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[\frac{U - \ell^*(t)}{C_P} \ge |w| h + \tfrac12 h^2 - w t - \tfrac14 t^2 + \tfrac12 t w + \tfrac14 w^2 \ge \tfrac12 h^2 - \tfrac14 t^2 \ge \tfrac14 h^2 ,\]</div>
+<p>as <span class="math notranslate nohighlight">\(|w| h - \frac12 w t \ge 0\)</span>.</p>
+<p><em>So it holds no other.</em> When the method stops every piece, dropped or left, has <span class="math notranslate nohighlight">\(U \le H + \epsilon \le L + \epsilon\)</span>. If it holds a top with <span class="math notranslate nohighlight">\(\ell^*(t) \ge L - \epsilon\)</span>, then <span class="math notranslate nohighlight">\(C_P h^2 \le 8 \epsilon\)</span>, and from <span class="math notranslate nohighlight">\(t\)</span> no point of it is lower by more than <span class="math notranslate nohighlight">\(\frac12 C_P (2 h)^2 \le 16 \epsilon\)</span>. So if between any two of K such tops there is a shape with <span class="math notranslate nohighlight">\(\ell^* &lt; L - 17 \epsilon\)</span>, no piece holds two of them, and there are at least K pieces.</p>
+<p><em>Such data.</em> In Theorem 8 take <span class="math notranslate nohighlight">\(p_0 = 0.9\)</span>, <span class="math notranslate nohighlight">\(c = 1\)</span>, <span class="math notranslate nohighlight">\(d = 9\)</span>, so that <span class="math notranslate nohighlight">\(q_0 = 0.1\)</span>, and <span class="math notranslate nohighlight">\(p = \frac12\)</span>. Then the two limits there are the same, <span class="math notranslate nohighlight">\(\Psi_0 = \Psi_\infty = \frac{n}{2} \log 0.09\)</span>, and <span class="math notranslate nohighlight">\(\Psi^* = - n \log 2\)</span>. As <span class="math notranslate nohighlight">\(\rho \to \infty\)</span>, and N with it, the highest points of the K strips all tend to <span class="math notranslate nohighlight">\(N k(\beta_0) + (K - 1) \Psi_0 + \Psi^*\)</span>: they are at least that by the proof there, and no member has more, up to what goes to 0, as the K groups have at most
+<span class="math notranslate nohighlight">\(\Psi^*\)</span> in one strip and at the shapes of that strip the others tend to <span class="math notranslate nohighlight">\(\Psi_0\)</span>. And the lines between the strips tend to <span class="math notranslate nohighlight">\(N k(\beta_0) + K \Psi_0\)</span>, lower by <span class="math notranslate nohighlight">\(\Psi^* - \Psi_0 = 0.51 \, n\)</span>. So for n large enough beside <span class="math notranslate nohighlight">\(\epsilon\)</span>, and then <span class="math notranslate nohighlight">\(\rho\)</span> and N, all K tops are within <span class="math notranslate nohighlight">\(\epsilon\)</span> of L with a valley of more than <span class="math notranslate nohighlight">\(17 \epsilon\)</span> between them. Take a stretch that holds them all. (In the last step no more than <span class="math notranslate nohighlight">\(\limsup\)</span> of the sum over a strip is used, at
+places <span class="math notranslate nohighlight">\(b\)</span> near <span class="math notranslate nohighlight">\(\beta_0\)</span>; away from it <span class="math notranslate nohighlight">\(N (k(b) - k(\beta_0))\)</span> goes to <span class="math notranslate nohighlight">\(- \infty\)</span>.) <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>What it says.</strong></p>
+<ul class="simple">
+<li><p><em>More than two parts, and a better start.</em> Nothing changes if a piece is cut into more parts than two, but for the numbers, or if the first pieces are chosen after some looks, short by the places with high values and long away from them. That is only a way to be quick. The proof needs no such place to be right.</p></li>
+<li><p><em>How C grows.</em> With a failure at a known age in a window without an end, Lemma 2 gives C from the rows: about the number of failures, times <span class="math notranslate nohighlight">\((\frac12 + 1 / b_0)^2\)</span>, with a factor <span class="math notranslate nohighlight">\(N_F / N_X\)</span>, large where few of the failures are of this kind. It is a bound for the worst row at each place, and far above what is met. <span class="math notranslate nohighlight">\(c\)</span>, the curvature at a peak, grows with the number of failures as well. So the ratio <span class="math notranslate nohighlight">\(C / c\)</span> does not, for more data of the same kind.</p></li>
+<li><p><em>The digits are cheap.</em> <span class="math notranslate nohighlight">\(\epsilon\)</span> is in (b) through its logarithm only: a round more for each factor of 4. The root of <span class="math notranslate nohighlight">\(C / \epsilon\)</span> is met only where the likelihood is level at its highest point, to more than the second order.</p></li>
+<li><p><em>What costs is a rival.</em> A peak lower than the best by <span class="math notranslate nohighlight">\(\eta\)</span>, or a stretch of shapes that is nearly as good, is looked at down to a length of about <span class="math notranslate nohighlight">\(\sqrt{\eta / C}\)</span>.</p></li>
+</ul>
+</section>
+<section id="where-the-best-shape-is">
+<h2>Where the best shape is<a class="headerlink" href="#where-the-best-shape-is" title="Link to this heading"></a></h2>
+<p><strong>Theorem 3.</strong> <em>Go on halving after the stop. (a) At any time every shape with</em> <span class="math notranslate nohighlight">\(\ell^* = L\)</span> <em>is in a piece that is left, or beyond an end whose ceiling is not below H. Let the ends be moved until these are below H, which happens if</em> <span class="math notranslate nohighlight">\(L\)</span> <em>is above the limits of the likelihood at both ends. Then the largest distance from a point of the pieces that are left to the nearest best shape tends to 0. If there is one best shape, the stretch from the first piece left to the last holds it, and its length tends to 0. That is so for a top that is level to a higher order as well.</em></p>
+<p><em>(b) Let the best shapes be</em> <span class="math notranslate nohighlight">\(b_1, \dots, b_J\)</span>, <em>each with</em> <span class="math notranslate nohighlight">\(\ell^{*\prime\prime}(b_j) &lt; 0\)</span> <em>and a best rate above 0. After finitely many rounds the pieces left lie in J stretches that do not meet, each of the third kind of the counting page’s Theorem 18 (c), with one peak and no other point of slope 0. On such a stretch let</em> <span class="math notranslate nohighlight">\(\ell^{*\prime\prime} \le - c &lt; 0\)</span>. <em>Then for every b of it</em></p>
+<div class="math notranslate nohighlight">
+\[|b - b_j| \le \frac{|\ell^{*\prime}(b)|}{c} , \qquad 0 \le \ell^*(b_j) - \ell^*(b) \le \frac{\ell^{*\prime}(b)^2}{2 c} ,\]</div>
+<p><em>and Newton’s steps for the slope, each replaced by the middle of the stretch where it would leave it, with the stretch cut at each step by the sign of the slope, and halved where a step has not halved it, go to</em> <span class="math notranslate nohighlight">\(b_j\)</span>.</p>
+<p><em>(c) If two peaks have the same height the method cannot say which is the higher, and gives both, each with its shape and value.</em></p>
+<p><em>Proof.</em> (a) A piece with such a shape has <span class="math notranslate nohighlight">\(U \ge L \ge H\)</span> and is not dropped; an end with one has a ceiling of L at least. A piece that is left has by (*) a point with <span class="math notranslate nohighlight">\(\ell^* \ge L - \frac32 C h^2\)</span>. The sets of the shapes in <span class="math notranslate nohighlight">\([b_0, B]\)</span> with <span class="math notranslate nohighlight">\(\ell^* \ge L - \delta\)</span> are closed, bounded, and shrink to the set of the best shapes as <span class="math notranslate nohighlight">\(\delta \to 0\)</span>.</p>
+<p>(b) By (a) and as each <span class="math notranslate nohighlight">\(b_j\)</span> stands alone, the pieces that are left are close to the <span class="math notranslate nohighlight">\(b_j\)</span>, in J groups. A group is one stretch or can be put into one, from its first to its last end, whose length tends to 0. It holds <span class="math notranslate nohighlight">\(b_j\)</span> in its inside: the pieces on both sides of <span class="math notranslate nohighlight">\(b_j\)</span> are left, if it is an end of two. On a strip that shrinks to <span class="math notranslate nohighlight">\(b_j\)</span> the range of the second slope in Theorem 18 (b) tends to <span class="math notranslate nohighlight">\(\ell^{*\prime\prime}(b_j) &lt; 0\)</span>, as the best rate is above 0 and <span class="math notranslate nohighlight">\(\mu &gt; 0\)</span> there. So the slope falls all over it, is 0 at <span class="math notranslate nohighlight">\(b_j\)</span>, and has the two signs at the ends.
+The two inequalities are the mean value theorem, and Taylor’s from <span class="math notranslate nohighlight">\(b\)</span>. The stretch that holds <span class="math notranslate nohighlight">\(b_j\)</span> is at least halved in every second step, so its ends come together there.</p>
+<ol class="loweralpha simple" start="3">
+<li><p>Each has a value between a lower and an upper bound by (b), and the two ranges have a point in common however far one goes. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p></li>
+</ol>
+<p>So <em>two numbers are given with each best shape</em>: how far off it can be, and how much higher the likelihood can be. Where (b) does not hold, a top that is level to the second order, or one at which the best rate is 0, the first is the length of the stretch of (a).</p>
+<p><em>In the parameters of a Weibull</em> the shape is <span class="math notranslate nohighlight">\(b\)</span> over the scale of the ages, and the best rate at a given b is within a proven distance by the counting page’s Theorem 18 (a).</p>
+</section>
+<section id="all-the-peaks">
+<h2>All the peaks<a class="headerlink" href="#all-the-peaks" title="Link to this heading"></a></h2>
+<p><strong>Theorem 4.</strong> <em>(a) The method above says nothing of other peaks: a piece that is dropped can hold any number of them, all below H. (b) If the pieces are settled by the slope and not by the ceiling, by the three kinds of the counting page’s Theorem 18 (c), and the two ends by its Theorems 16 and 17, then the pieces of the third kind with a falling slope are one to one with the peaks. With Theorem 3 (b) on each the whole list is given, each with its shape and value to a proven distance. This ends in finitely many
+rounds if (1) the rows have ends in the sense of these two theorems, (2) at every shape between the ends at which</em> <span class="math notranslate nohighlight">\(\ell^{*\prime} = 0\)</span> <em>and the best rate is above 0,</em> <span class="math notranslate nohighlight">\(\ell^{*\prime\prime} \ne 0\)</span>, <em>and (3) at every shape with</em> <span class="math notranslate nohighlight">\(\ell_\theta(b, 0) = 0\)</span>, <span class="math notranslate nohighlight">\(\ell_b\)</span> <em>is not 0 at the rate 0. (c) It does not end, and the count stays not known, where a peak and a pass have met (</em><span class="math notranslate nohighlight">\(\ell^{*\prime} = \ell^{*\prime\prime} = 0\)</span>), <em>where a point of slope 0 is at a rate of 0; and it does not begin for rows that one age explains or that Theorem 17 leaves out.</em></p>
+<p><em>Proof.</em> (a) is plain: the ceiling asks for the value only. (b) That the count is right is Theorem 18 (c). It ends: suppose not. Then there are pieces that are not settled, ever shorter, and a shape <span class="math notranslate nohighlight">\(\bar b\)</span> to which some of them shrink. If the best rate is above 0 at <span class="math notranslate nohighlight">\(\bar b\)</span>, the ranges of Theorem 18 (b) tend to <span class="math notranslate nohighlight">\(\ell^{*\prime}(\bar b)\)</span> and <span class="math notranslate nohighlight">\(\ell^{*\prime\prime}(\bar b)\)</span>. If the first is not 0 the piece is of the second kind in the end. If it is, the other is not 0, and the piece is of the third kind,
+unless the slope is 0 at one of its ends. There are finitely many zeros, and cutting not in the middle but at a share that moves keeps the ends off them, but for finitely many tries. If the best rate is 0 at <span class="math notranslate nohighlight">\(\bar b\)</span> then <span class="math notranslate nohighlight">\(N_O = 0\)</span>, so every failure has a window that ends, and <span class="math notranslate nohighlight">\(\ell_\theta(\bar b, 0) \le 0\)</span>. If it is below 0 the piece is of the first kind by Theorem 18 (d), its first test. If it is 0 then the best rates near <span class="math notranslate nohighlight">\(\bar b\)</span> are near 0 or 0, and by (3) and continuity
+<span class="math notranslate nohighlight">\(\ell_b \ne 0\)</span> for all rates up to some K beyond which the likelihood falls. That is the second test there, with the slope at a held <span class="math notranslate nohighlight">\(\theta\)</span>. (c) At such a point all ranges hold 0 on every piece about it. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>The cost.</em> The list needs the sign of the slope everywhere, and not only where the likelihood is high. So it takes pieces all along the shapes, and the ceilings do not help. For the best answer alone the ceilings do.</p>
+</section>
+<section id="rounding">
+<h2>Rounding<a class="headerlink" href="#rounding" title="Link to this heading"></a></h2>
+<p>The ceilings and the slopes are worked out with outward rounding, on the assumption of the counting page: <code class="docutils literal notranslate"><span class="pre">exp</span></code>, <code class="docutils literal notranslate"><span class="pre">expm1</span></code> and <code class="docutils literal notranslate"><span class="pre">log</span></code> are right to four units of the last digit. The logs of the ages, as the computer has them, are taken for the data. <em>That is the one allowance, and it is said here once.</em> <em>Two numbers are in plain arithmetic:</em> the ceiling of the upper end where failures are at known ages, with a margin of <span class="math notranslate nohighlight">\(10^{-9}\)</span> of its size, and the best limit, with its own rounding taken off where it serves as H and added where it serves as a ceiling (Lemma 3). H has to be a value that the likelihood surely has: the look that raises it is taken once more with outward rounding, and its lower end is H. (In plain numbers it can be above the ceilings, for ages that differ in the last digits, and then the piece with the best shape would be dropped. That happened on data of Theorem 8 with six scales.) The rounding of H and of the ceilings is a part of <span class="math notranslate nohighlight">\(U - H\)</span>, so the method does not stop if it is more than <span class="math notranslate nohighlight">\(\epsilon\)</span>, and
+says so. The shape is known to about <span class="math notranslate nohighlight">\(\sqrt{\delta / c}\)</span> by the ceilings alone, with <span class="math notranslate nohighlight">\(\delta\)</span> the rounding of the value, and to <span class="math notranslate nohighlight">\(\delta' / c\)</span> by the slope, with <span class="math notranslate nohighlight">\(\delta'\)</span> that of the slope.</p>
+<p>“There is no best answer” is said only where the rows decide it, by comparisons between ages. It is never said because of a number that came out close to another.</p>
+</section>
+<section id="in-numbers">
+<h2>In numbers<a class="headerlink" href="#in-numbers" title="Link to this heading"></a></h2>
+<p>By the package’s own code (<code class="docutils literal notranslate"><span class="pre">fit(...,</span> <span class="pre">solve=True)</span></code>, <code class="docutils literal notranslate"><span class="pre">research/best_answer/solved_many_peaks/examples.py</span></code>), with <span class="math notranslate nohighlight">\(\epsilon = 10^{-6}\)</span>. <em>Nothing on this page rests on these.</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 38.0%" />
+<col style="width: 24.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 14.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Data</p></th>
+<th class="head"><p>Best shape</p></th>
+<th class="head"><p>Looks</p></th>
+<th class="head"><p>Rounds</p></th>
+<th class="head"><p>Gap at most</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>The counting page’s Theorem 7, three peaks, 200 units</p></td>
+<td><p>0.90575284</p></td>
+<td><p>140</p></td>
+<td><p>2</p></td>
+<td><p>3.4e-7</p></td>
+</tr>
+<tr class="row-odd"><td><p>The same, every count times 100</p></td>
+<td><p>0.90575284</p></td>
+<td><p>113</p></td>
+<td><p>2</p></td>
+<td><p>1.6e-8</p></td>
+</tr>
+<tr class="row-even"><td><p>Theorem 8, <span class="math notranslate nohighlight">\(K = 3, \rho = 40, N = 2000\)</span></p></td>
+<td><p>23,862.484</p></td>
+<td><p>233</p></td>
+<td><p>2</p></td>
+<td><p>2.2e-10</p></td>
+</tr>
+<tr class="row-odd"><td><p><span class="math notranslate nohighlight">\(K = 5, \rho = 40, N = 5000\)</span></p></td>
+<td><p>1,017,800.3</p></td>
+<td><p>413</p></td>
+<td><p>2</p></td>
+<td><p>1.7e-7</p></td>
+</tr>
+<tr class="row-even"><td><p><span class="math notranslate nohighlight">\(K = 7, \rho = 20, N = 9000\)</span></p></td>
+<td><p>28,160,013</p></td>
+<td><p>675</p></td>
+<td><p>2</p></td>
+<td><p>3.1e-7</p></td>
+</tr>
+</tbody>
+</table>
+<p>On each the best shape is shown to be the only peak on its stretch, and is known to the digits given (Theorem 3 (b)). The highest values were looked for first, on a grid of shapes, some hundreds of values without a ceiling; so the pieces are few, and the rounds two.</p>
+<p>The looks do not grow with the number of units: the first data with every count a hundred times as large take about as many. That is the ratio <span class="math notranslate nohighlight">\(C / c\)</span> of Theorem 2 (b).</p>
+</section>
+<section id="the-normal-and-the-lognormal">
+<h2>The Normal and the LogNormal<a class="headerlink" href="#the-normal-and-the-lognormal" title="Link to this heading"></a></h2>
+<p>The proofs of Theorems 1 to 3 use of the family that (H) of the counting page holds, that there is a ceiling of the second order on a closed stretch, and that the ceilings beyond the ends tend to no more than the limits of the likelihood there. The first is true for the Normal with one mean, by Theorem 2 of the counting page, and for the second its Theorem 13 has a ceiling that is off by a constant times <span class="math notranslate nohighlight">\(h^2\)</span>. <strong>The third is not proven here</strong> for its Theorems 14 and 15. If it is, Theorems 1, 2 (a) and (b) and 3 (a) hold for the two with <span class="math notranslate nohighlight">\(k = 1 / \sigma^2\)</span> in the place of b. Theorem 3 (b) needs besides a range of the second slope as in the counting page’s Theorem 18, which is for the hazard laws.</p>
+</section>
+<section id="what-is-open">
+<h2>What is open<a class="headerlink" href="#what-is-open" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>The third point for the Normal and the LogNormal.</p></li>
+<li><p>A formula for C where no exact failure has a window without an end (<span class="math notranslate nohighlight">\(N_X = 0\)</span>). It would need a bound from below of the curvature in the rate, from the rows.</p></li>
+<li><p>How far the ends have to go: Lemma 5 says that they stand still in the end, and not where.</p></li>
+<li><p>Whether another method could do with fewer looks. (c) of Theorem 2 is about this method with these ceilings, and not about all.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="solved_gompertz.html" class="btn btn-neutral float-left" title="The Best Gompertz Where There Are Several Peaks" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="truncated.html" class="btn btn-neutral float-right" title="Proofs for Fits to Truncated Data" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

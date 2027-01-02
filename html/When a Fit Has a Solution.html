@@ -1,0 +1,1406 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>When a Fit Has a Solution &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="When a Fit Has a Solution: the Mathematics" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html" />
+    <link rel="prev" title="Speed" href="Speed.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">When a Fit Has a Solution</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#what-counts-as-a-solution">What counts as a solution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#one-description-for-all-data">One description for all data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-a-condition-is-found">How a condition is found</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-conditions-for-one-sample">The conditions for one sample</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-is-in-the-package">What is in the package</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#one-sample">One sample</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#models-with-covariates">Models with covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#recurrent-events">Recurrent events</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#other-models">Other models</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#where-a-count-still-stands-in-for-a-condition">Where a count still stands in for a condition</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#written-and-being-checked">Written, and being checked</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-is-asked-of-a-claim">What is asked of a claim</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">When a Fit Has a Solution</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/When a Fit Has a Solution.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="when-a-fit-has-a-solution">
+<h1>When a Fit Has a Solution<a class="headerlink" href="#when-a-fit-has-a-solution" title="Link to this heading"></a></h1>
+<p>A fit looks for the parameters that are best by some measure: the most likely
+ones, say. For some data there are none. The likelihood of a Weibull with one
+failure at 100 and one unit still running at 40 rises for ever as the shape
+grows, and whatever a search returns there is only where it stopped.</p>
+<p><strong>The aim.</strong> For every model, and for any combination of observations,
+censoring and truncation, SurPyval should know the condition on the data that
+guarantees that the fitting method has a solution, one or more. Then:</p>
+<ul class="simple">
+<li><p>data that meet the condition are fitted;</p></li>
+<li><p>data that do not are refused, with the reason;</p></li>
+<li><p>nothing is refused, or let through, by a rule of thumb.</p></li>
+</ul>
+<p>This page gives the conditions known so far, and says for each model what is in
+the package and on what grounds, and what is open. It is not finished.</p>
+<p>A claim here is <strong>proven</strong> only where <a class="reference external" href="https://lean-lang.org">Lean</a>, a program that
+accepts a proof only if nothing is missing, has checked the whole of it. It is
+<strong>worked out, not checked by Lean</strong> where it names theorems that are written out in this
+documentation, on <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution: the Mathematics</span></a> or a page like it: they can be
+wrong. It is <strong>argued</strong> where the reasoning is only in the code’s documentation.
+<a class="reference internal" href="What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> has the first kind on one page, and <a class="reference internal" href="Proof%20Record.html"><span class="doc">Proof Record</span></a> has every row
+in detail.</p>
+<section id="what-counts-as-a-solution">
+<h2>What counts as a solution<a class="headerlink" href="#what-counts-as-a-solution" title="Link to this heading"></a></h2>
+<table class="wrap-cells docutils align-default">
+<colgroup>
+<col style="width: 18.0%" />
+<col style="width: 40.0%" />
+<col style="width: 42.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Fitting method</p></th>
+<th class="head"><p>A solution is</p></th>
+<th class="head"><p>There may be none because</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Maximum likelihood (<code class="docutils literal notranslate"><span class="pre">how=&quot;MLE&quot;</span></code>, the default)</p></td>
+<td><p>parameters that no others beat in likelihood</p></td>
+<td><p>the likelihood keeps rising as the parameters run off to the edge of
+their range</p></td>
+</tr>
+<tr class="row-odd"><td><p>Partial likelihood (Cox models)</p></td>
+<td><p>coefficients that no others beat</p></td>
+<td><p>the covariates separate the units that failed from those that did not</p></td>
+</tr>
+<tr class="row-even"><td><p>Spacings (<code class="docutils literal notranslate"><span class="pre">how=&quot;MPS&quot;</span></code>)</p></td>
+<td><p>parameters that no others beat in the product of the spacings</p></td>
+<td><p>as for the likelihood</p></td>
+</tr>
+<tr class="row-odd"><td><p>Least squares (<code class="docutils literal notranslate"><span class="pre">how=&quot;MSE&quot;</span></code>)</p></td>
+<td><p>the curve closest to the plotted points</p></td>
+<td><p>ever steeper or ever flatter curves can come closer than any member</p></td>
+</tr>
+<tr class="row-even"><td><p>Probability plot (<code class="docutils literal notranslate"><span class="pre">how=&quot;MPP&quot;</span></code>)</p></td>
+<td><p>the line closest to the plotted points</p></td>
+<td><p>without an offset, only where there are not failures at two ages</p></td>
+</tr>
+<tr class="row-odd"><td><p>Moments (<code class="docutils literal notranslate"><span class="pre">how=&quot;MOM&quot;</span></code>)</p></td>
+<td><p>parameters whose moments are the sample’s</p></td>
+<td><p>no member of the family has those moments</p></td>
+</tr>
+<tr class="row-even"><td><p>Estimating equations (<code class="docutils literal notranslate"><span class="pre">AdditiveHazards</span></code>, <code class="docutils literal notranslate"><span class="pre">BuckleyJames</span></code>, …)</p></td>
+<td><p>a root of the equations</p></td>
+<td><p>the equations need not have a root, or can have several</p></td>
+</tr>
+</tbody>
+</table>
+<p>There can be more than one solution:</p>
+<ul class="simple">
+<li><p><em>Two answers can be equally good.</em> Both are solutions, and a fit returns one.
+A Weibull’s fit has the other in <code class="docutils literal notranslate"><span class="pre">model.other_peaks</span></code> and warns of it.
+<a class="reference internal" href="proofs/equal_peaks.html"><span class="doc">When a Weibull Has Two Peaks, and When They Are Equally High</span></a> says for which data two Weibulls tie, with an example to
+check by hand.</p></li>
+<li><p><em>A whole curve of answers can be equally good.</em> Units all looked at once, at
+one age, say only what share had failed by then, and a Weibull of every shape
+can give that share. The data cannot choose, so SurPyval refuses them too. The
+conditions on this page are for a solution that is not one of a curve.</p></li>
+</ul>
+<p><em>A lower peak</em> is not a solution, though a search can stop there. A fit whose
+<code class="docutils literal notranslate"><span class="pre">maximum</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code> was found to be a solution: no parameters are more
+likely (by more than <span class="math notranslate nohighlight">\(10^{-6}\)</span> in the log-likelihood).
+<a class="reference internal" href="proofs/number_of_peaks.html"><span class="doc">How Many Peaks a Likelihood Can Have</span></a> says how many peaks there can be.
+For a mixture of Weibulls, <a class="reference internal" href="proofs/mixture_highest_peak.html"><span class="doc">The Highest Peak of a Mixture of Weibulls</span></a> shows how the highest
+peak could be found and be known to be the highest; no fit does so yet.</p>
+</section>
+<section id="one-description-for-all-data">
+<h2>One description for all data<a class="headerlink" href="#one-description-for-all-data" title="Link to this heading"></a></h2>
+<p>Observations, censoring and truncation can be mixed in any way because every
+row says the same two things: the <em>range</em> in which its unit failed, and the
+<em>window</em> in which it had to fail to be in the data at all.</p>
+<table class="wrap-cells docutils align-default">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 26.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>The row</p></th>
+<th class="head"><p>Given as</p></th>
+<th class="head"><p>Range of the failure time</p></th>
+<th class="head"><p>Window</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Failed at <span class="math notranslate nohighlight">\(x\)</span></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">c=0</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\(x\)</span> alone</p></td>
+<td><p>every time</p></td>
+</tr>
+<tr class="row-odd"><td><p>Still running at <span class="math notranslate nohighlight">\(x\)</span> (right censored)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">c=1</span></code></p></td>
+<td><p>after <span class="math notranslate nohighlight">\(x\)</span></p></td>
+<td><p>every time</p></td>
+</tr>
+<tr class="row-even"><td><p>Found failed at <span class="math notranslate nohighlight">\(x\)</span> (left censored)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">c=-1</span></code></p></td>
+<td><p>up to <span class="math notranslate nohighlight">\(x\)</span></p></td>
+<td><p>every time</p></td>
+</tr>
+<tr class="row-odd"><td><p>Failed between <span class="math notranslate nohighlight">\(a\)</span> and <span class="math notranslate nohighlight">\(b\)</span> (interval censored)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">c=2</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\(a\)</span> to <span class="math notranslate nohighlight">\(b\)</span></p></td>
+<td><p>every time</p></td>
+</tr>
+<tr class="row-even"><td><p>Any of these, entered late at <span class="math notranslate nohighlight">\(l\)</span> (left truncated)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">tl</span></code></p></td>
+<td><p>as above</p></td>
+<td><p>after <span class="math notranslate nohighlight">\(l\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Any of these, known only because it failed by <span class="math notranslate nohighlight">\(r\)</span> (right
+truncated)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">tr</span></code></p></td>
+<td><p>as above</p></td>
+<td><p>up to <span class="math notranslate nohighlight">\(r\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Any of these, with both</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">tl</span></code>, <code class="docutils literal notranslate"><span class="pre">tr</span></code></p></td>
+<td><p>as above</p></td>
+<td><p><span class="math notranslate nohighlight">\(l\)</span> to <span class="math notranslate nohighlight">\(r\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>The likelihood of a row is the chance of its range (the density, for a single
+time) divided by the chance of its window. A count <code class="docutils literal notranslate"><span class="pre">n</span></code>, or a weight above 0,
+repeats a row, and changes no condition that asks only whether there is a row
+of some kind.</p>
+<p>So a condition need not be given for each combination. It is a statement about
+ranges and windows, and holds for every mixture of them.</p>
+</section>
+<section id="how-a-condition-is-found">
+<h2>How a condition is found<a class="headerlink" href="#how-a-condition-is-found" title="Link to this heading"></a></h2>
+<p>As parameters run off to the edge of their range, a family tends to a few
+simpler laws, its <em>limits</em>. A Weibull can gather at one age (its shape without
+end), or flatten until the chance of having failed is the same at every age
+(its shape to 0). On given data the likelihood tends to some highest value on
+the ways to each limit, often 0. (Not always to one value: with a failure at 100
+and a unit running at 40 a law that gathers at 100 can have any density there.)</p>
+<blockquote>
+<div><p><strong>There is a solution exactly when some member of the family is at least
+as likely as the highest value that the likelihood tends to on any way to
+the edge.</strong></p>
+</div></blockquote>
+<p>(The likelihood is continuous, so if those values are all beaten by some member, the
+search can be confined to a closed and bounded set of parameters, and there is
+a highest point in it.) So the work for a model is to list its limits, every
+way to the edge accounted for, and to say in terms of the ranges and windows
+which data each of them explains too well. Three outcomes are possible:</p>
+<ul class="simple">
+<li><p>the rows alone tell, by a condition such as “no single time explains every
+row”. It is checked before the search;</p></li>
+<li><p>the rows do not settle it, but the best limit can be worked out. Then the fit
+has to beat it: a fit that does proves that there is a solution, and one that
+does not reports <code class="docutils literal notranslate"><span class="pre">&quot;no</span> <span class="pre">finite</span> <span class="pre">maximum&quot;</span></code>;</p></li>
+<li><p>the limits are not known, or not all. Then nothing is known either way.</p></li>
+</ul>
+<p>Whether there is a solution is the first question. The second is whether the
+answer returned is one: see “Proof of the maximum” in
+<a class="reference internal" href="Parametric%20Estimation.html"><span class="doc">Parametric Estimation</span></a>.</p>
+</section>
+<section id="the-conditions-for-one-sample">
+<h2>The conditions for one sample<a class="headerlink" href="#the-conditions-for-one-sample" title="Link to this heading"></a></h2>
+<p>By maximum likelihood, without covariates or options. “One time explains every
+row” means that some single failure time lies in the range of each: an exact
+failure at 0.5 and a unit found failed at 1, say, or the intervals 1 to 3 and 2
+to 4. Ranges that only touch at a time share it.</p>
+<p><em>Found failed</em> covers more than <code class="docutils literal notranslate"><span class="pre">c=-1</span></code>. An interval that starts at 0, for a
+family of ages, says no more than that the unit had failed by its end, and nor
+does a discrete family’s failure at the count 1. Each counts as a unit found
+failed, here and in the table.</p>
+<table class="wrap-cells docutils align-default" id="id1">
+<caption><span class="caption-text">Any mix of failures and censoring, no truncation</span><a class="headerlink" href="#id1" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Family</p></th>
+<th class="head"><p>What the data need</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV,
+DiscreteWeibull</p></td>
+<td><p>No single time explains every row. With no exact failure and no
+interval, also: the units found failed have a higher mean log age than
+those still running (the mean age itself for the Normal, Logistic,
+Gumbel and GumbelLEV). A DiscreteWeibull’s failure at the count <span class="math notranslate nohighlight">\(k\)</span>
+is read as one between <span class="math notranslate nohighlight">\(k - 1\)</span> and <span class="math notranslate nohighlight">\(k\)</span>, so failures at 4 and
+5 touch at 4 and are not enough. <em>Exact.</em></p></td>
+</tr>
+<tr class="row-odd"><td><p>Gamma, Beta</p></td>
+<td><p>The same (for the Beta, the mean of <span class="math notranslate nohighlight">\(\log(x / (1 - x))\)</span>).
+<em>Exact.</em></p></td>
+</tr>
+<tr class="row-even"><td><p>Exponential, Rayleigh</p></td>
+<td><p>Some unit is known to have failed, and some unit to have lasted past
+age 0. One exact failure does both. <em>Exact.</em></p></td>
+</tr>
+<tr class="row-odd"><td><p>Poisson, Geometric</p></td>
+<td><p>Some unit is known to have failed, and some unit to have lasted past
+the first possible value (0 for the Poisson, 1 for the Geometric).
+<em>Exact</em>, but counts that are all at the first value are fitted, with a
+warning: the limit, a mean of 0 or a chance of 1, is a law of its own.</p></td>
+</tr>
+<tr class="row-even"><td><p>BirnbaumSaunders</p></td>
+<td><p>No single time explains every row, and the likelihood rises from both
+other limits: half of the units never fail, and half fail at once. The
+slope from each is worked out from the data. Failures at two ages are
+enough. <em>Exact.</em></p></td>
+</tr>
+<tr class="row-odd"><td><p>InverseGaussian</p></td>
+<td><p>No single time explains every row, and the likelihood rises from the
+law with an infinite mean, which it does unless too many units outlast
+the failures. <em>Exact</em> for failures and running units, <em>enough</em> for
+other rows.</p></td>
+</tr>
+<tr class="row-even"><td><p>Gompertz</p></td>
+<td><p>No single time explains every row, and some row is an exact failure or
+an interval. With neither, it is enough that the share found failed at
+the youngest age is below the share over all ages. <em>Enough.</em> None where
+one time explains every row, or, with neither, where the share found
+failed among the units looked at up to an age is never below the share
+over all ages.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hypoexponential of two stages, on failures and running units</p></td>
+<td><p>One failure after age 0. <em>Exact.</em></p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedGamma, on failures without weights</p></td>
+<td><p>Some member is more likely than both the best power law that ends at
+the last failure and the best Pareto law from the first. The fit works
+it out over every parameter value; there is no simpler condition on the
+ages, and small samples often fall short. <em>Exact.</em></p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedGamma on other rows, ExpoWeibull</p></td>
+<td><p>No single time explains every row, and some member is more likely than
+each law that the family tends to: the best power law that stops at an
+age, and the best Pareto law from one (GeneralizedGamma) or the best
+Frechet law (ExpoWeibull). With no exact failure and no interval, also:
+the units found failed have a higher mean log age than those still
+running, and the member is more likely than the same chance of failure
+at every age. <em>Exact.</em> Two different failures can be enough. Where the
+search ends at a peak below such a law, the peak is kept as a <code class="docutils literal notranslate"><span class="pre">&quot;local</span>
+<span class="pre">maximum&quot;</span></code>, with a warning; other data without a solution are refused.</p></td>
+</tr>
+<tr class="row-even"><td><p>Beta4</p></td>
+<td><p><em>None</em> with an exact failure: the likelihood has no upper limit, as an
+end of the support can close on one. (But for a unit known to have failed
+before the first of them together with one that lasted past the last:
+then, as without an exact failure, it is not known.)</p></td>
+</tr>
+<tr class="row-odd"><td><p>NegativeBinomial, BetaGeometric</p></td>
+<td><p>The likelihood rises from the simpler law that the family tends to (a
+Poisson of <span class="math notranslate nohighlight">\(x - 1\)</span>, a Geometric), and, where no unit is known to
+have failed after 1, from a law whose units fail at 1 or never. For a
+NegativeBinomial on failures alone the first is that the variance of
+<span class="math notranslate nohighlight">\(x\)</span> is above the mean of <span class="math notranslate nohighlight">\(x - 1\)</span>. <em>Enough</em>, and for a
+NegativeBinomial on failures alone <em>exact</em>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Discretize</span></code> of a continuous family above</p></td>
+<td><p>What that family needs, with a failure at the count <span class="math notranslate nohighlight">\(k\)</span> read as
+one between <span class="math notranslate nohighlight">\(k - 1\)</span> and <span class="math notranslate nohighlight">\(k\)</span>: failures at 4 and 5 are not
+enough (they touch at 4), failures at 4 and 6 are. <em>Exact</em> where the
+family’s own condition is.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>On failures, two ages: the answer is the first and the last. With other
+rows, no single time that explains every row; and with no failure at a
+known age and no interval, also a higher mean age of the units found
+failed than of those still running. <em>Exact</em>.</p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Exact</em>: there is a solution exactly when the data are so. <em>Enough</em>: when they
+are so there is a solution, and otherwise there may still be one. The grounds
+of each are in the tables under “What is in the package” and in
+<a class="reference internal" href="Proof%20Record.html"><span class="doc">Proof Record</span></a>.</p>
+<table class="wrap-cells docutils align-default" id="id2">
+<caption><span class="caption-text">With truncation, on any mix of failures and censoring</span><a class="headerlink" href="#id2" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Family</p></th>
+<th class="head"><p>What the data need</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV,
+DiscreteWeibull</p></td>
+<td><p>Four things are <em>enough</em>:</p>
+<ol class="arabic simple">
+<li><p>some unit without a left truncation is known to have been running
+at some time;</p></li>
+<li><p>some unit without a right truncation is known to have failed by some
+time;</p></li>
+<li><p>some unit is known to have been running at one time and to have
+failed by another (an exact failure is), in a window open on one
+side at least;</p></li>
+<li><p>no single time explains every row.</p></li>
+</ol>
+<p>An interval that starts where its own window does says only that the unit
+failed by its end, and one that ends where its window does only that it
+was running at its start. For a GumbelLEV no failure may be exactly at
+its own <code class="docutils literal notranslate"><span class="pre">tr</span></code> either: it can raise the likelihood without limit.</p>
+<p>Where they do not all hold there can still be a solution: the fit has
+to beat the best limit. There is <em>none</em> where one time explains every
+row, with an exact failure at it or some room about it (ranges that only
+touch settle nothing under a window); where no unit is known to have
+failed between two times, no window has both ends, and the units without
+a window all had failed, or were all running; and, for a Weibull, LogNormal, Normal and Gumbel whose units all entered late
+and then failed or are still running, where the failures come too
+early: their mean <span class="math notranslate nohighlight">\(y\)</span> is below
+<span class="math notranslate nohighlight">\(\sum (y^2 - l^2) / (2 \sum (y - l))\)</span> over all the units, with
+<span class="math notranslate nohighlight">\(y\)</span> the age (its log for the first two) and <span class="math notranslate nohighlight">\(l\)</span> its value at
+entry.</p>
+</td>
+</tr>
+<tr class="row-odd"><td><p>Exponential, Rayleigh</p></td>
+<td><p>No condition is worked out in advance, but every fit that has a
+solution is shown to be it, by an argument.</p></td>
+</tr>
+<tr class="row-even"><td><p>Gompertz</p></td>
+<td><p>No condition is worked out in advance. With late entry, on failures and
+running units, a fit that has a solution is shown to be it, by an argument.
+In other windows, or with other rows, a ceiling shows it for most data.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gamma, Beta, BirnbaumSaunders, InverseGaussian</p></td>
+<td><p>Not known. <em>None</em> where one time explains every row, or where the units
+were all seen through one window and looked at once, at one age.</p></td>
+</tr>
+<tr class="row-even"><td><p>Uniform</p></td>
+<td><p>On failures, two ages, and the first of them not exactly at its own
+<code class="docutils literal notranslate"><span class="pre">tr</span></code>: the likelihood would rise without limit there. With other rows,
+some Uniform as likely as every law that it tends to as an end runs off,
+or comes up to the end of a window; the fit settles which. <em>Exact.</em></p></td>
+</tr>
+<tr class="row-odd"><td><p>The others</p></td>
+<td><p>Not known.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Three examples:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surv</span>
+
+<span class="c1"># One failure, and a unit still running at a later age: enough</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">([</span><span class="mi">100</span><span class="p">,</span> <span class="mi">40</span><span class="p">,</span> <span class="mi">150</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">params</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">model</span><span class="o">.</span><span class="n">maximum</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[161.83   3.26] verified
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># One failure, and a unit still running at an earlier age: one time (100)</span>
+<span class="c1"># explains both rows</span>
+<span class="k">try</span><span class="p">:</span>
+    <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">([</span><span class="mi">100</span><span class="p">,</span> <span class="mi">40</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+<span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>The Weibull likelihood has no maximum on this data: a single failure time (100) is consistent with every observation, so a distribution ever more concentrated there explains the data ever better, and the fit would run off to a degenerate spike. Provide observations that disagree about when the failures happened, or fix beta with `fixed={'beta': ...}`.
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># An exact failure, a unit found failed, one still running, an interval,</span>
+<span class="c1"># and late entries, all in one sample</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+    <span class="p">[[</span><span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">],</span> <span class="p">[</span><span class="mi">12</span><span class="p">,</span> <span class="mi">12</span><span class="p">],</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">15</span><span class="p">],</span> <span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">11</span><span class="p">]],</span>
+    <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span>
+    <span class="n">tl</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">params</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">model</span><span class="o">.</span><span class="n">maximum</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>[9.35 1.59] verified
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+</section>
+<section id="what-is-in-the-package">
+<h2>What is in the package<a class="headerlink" href="#what-is-in-the-package" title="Link to this heading"></a></h2>
+<p>In the tables below:</p>
+<ul class="simple">
+<li><p><strong>Condition checked</strong>: before the fit, the condition is checked on the data.
+Data that have no solution by it are refused, and there is one for the data
+that are fitted. (For a regression a direction is refused only once it is
+confirmed in exact arithmetic. One that is not is left to the fit, which then
+says that it ended without a finite maximum.)</p></li>
+<li><p><strong>Condition mostly checked</strong>: the rows settle it for most data. For the rest,
+the fit has to beat the best limit, or it reports <code class="docutils literal notranslate"><span class="pre">&quot;no</span> <span class="pre">finite</span> <span class="pre">maximum&quot;</span></code>.
+<em>That label alone does not settle it.</em> It says that the fit ended at the limit of its
+parameters, and is no better than that limit. That there is no solution is
+shown only where <code class="docutils literal notranslate"><span class="pre">model.maximum_exists</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code>, or the data were
+refused.</p></li>
+<li><p><strong>Fit shown to be the best</strong>: the numbers returned are shown to be a
+solution, each time, by a ceiling over every parameter value or by a formula,
+and <code class="docutils literal notranslate"><span class="pre">model.maximum</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code>. On a few samples the ceiling can fall
+short, and the fit then says <code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">proven&quot;</span></code>. “Fit argued” is short for the
+same, with an argument for the ceiling and no written theorem.</p></li>
+<li><p><strong>No solution</strong>: there is none on such data, and <code class="docutils literal notranslate"><span class="pre">model.maximum_exists</span></code> says
+so. A fit that ends at a peak is a <code class="docutils literal notranslate"><span class="pre">&quot;local</span> <span class="pre">maximum&quot;</span></code>.</p></li>
+<li><p><strong>Open</strong>: neither. The fit is checked to be at a peak, and <code class="docutils literal notranslate"><span class="pre">model.maximum</span></code> is
+<code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">proven&quot;</span></code>. Some data that have no solution may still be refused.</p></li>
+</ul>
+<p>Each is followed by its grounds: <em>proven</em> or <em>worked out, not checked by Lean</em>, with
+the theorems that it rests on, or <em>argued</em>. Where a table names no theorem for what
+the data need, that is argued.</p>
+<p>“Fit argued” with no word of a condition means that there is a solution wherever
+the fit says <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code>, but that nothing says so before the fit.</p>
+<section id="one-sample">
+<h3>One sample<a class="headerlink" href="#one-sample" title="Link to this heading"></a></h3>
+<table class="wrap-cells docutils align-default" id="id3">
+<caption><span class="caption-text">By maximum likelihood, without truncation</span><a class="headerlink" href="#id3" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Family</p></th>
+<th class="head"><p>Failures only</p></th>
+<th class="head"><p>Failures and running units</p></th>
+<th class="head"><p>Any mix with an exact failure or an interval</p></th>
+<th class="head"><p>Only units found failed or still running</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Weibull, LogLogistic, Logistic, DiscreteWeibull</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (proven: <a class="reference internal" href="proofs/weibull_one_way.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/logistic_solved.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (proven: <a class="reference internal" href="proofs/weibull_one_way.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/logistic_solved.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (proven: <a class="reference internal" href="proofs/weibull_one_way.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/logistic_solved.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (proven: <a class="reference internal" href="proofs/weibull_one_way.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/logistic_solved.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gumbel, GumbelLEV</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/weibull_one_way.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/weibull_one_way.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/weibull_one_way.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>LogNormal, Normal</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/normal_direct.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/normal_direct.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/normal_direct.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/normal_direct.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Exponential, Rayleigh</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 19</span></a>); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 19</span></a>); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 19</span></a>); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 19</span></a>); fit shown to be the best (argued)</p></td>
+</tr>
+<tr class="row-even"><td><p>BirnbaumSaunders</p></td>
+<td><p>Condition checked (argued); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (argued); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (argued); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (argued); fit shown to be the best (argued)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Poisson, Geometric</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 1</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 1</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 1</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 1</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>InverseGaussian</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 4</span></a>); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 4</span></a>); fit shown to be the best (argued)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 4</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 10</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 16</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 4</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 10</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 16</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gamma</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 10</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 16</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>Beta</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 15</span></a>) (with failures at two ages)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 15</span></a>) (with failures at two ages)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 2</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gompertz</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="proofs/weibull_direct_late.html"><span class="doc">Theorem 6</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/weibull_direct_late.html"><span class="doc">Theorem 2</span></a>, <a class="reference internal" href="proofs/weibull_direct_late.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="proofs/weibull_direct_late.html"><span class="doc">Theorem 6</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/weibull_direct_late.html"><span class="doc">Theorem 2</span></a>, <a class="reference internal" href="proofs/weibull_direct_late.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 10</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 12</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 16</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 10</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 12</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 16</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedGamma</p></td>
+<td><p>Condition checked (argued); fit shown to be the best (argued) (but for near ties with a limit, and with weights)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 2</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 2</span></a>)</p></td>
+<td><p>Open</p></td>
+</tr>
+<tr class="row-odd"><td><p>ExpoWeibull</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 2</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 2</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 2</span></a>)</p></td>
+<td><p>Open</p></td>
+</tr>
+<tr class="row-even"><td><p>Beta4</p></td>
+<td><p>No solution (worked out, not checked by Lean: <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 14</span></a>)</p></td>
+<td><p>No solution (worked out, not checked by Lean: <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 14</span></a>)</p></td>
+<td><p>No solution (worked out, not checked by Lean: <a class="reference internal" href="proofs/larger_families.html"><span class="doc">Theorem 14</span></a>) (but where a unit is known to have failed before the first exact failure and one to have lasted past the last)</p></td>
+<td><p>Open</p></td>
+</tr>
+<tr class="row-odd"><td><p>Hypoexponential, two stages</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 10</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15c</span></a>)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 10</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15c</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 9</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15c</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 9</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15c</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>NegativeBinomial</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 4</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15a</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15a</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15a</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15a</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>BetaGeometric</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 6</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15b</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 6</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15b</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 6</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15b</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 6</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 15b</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Discretize</span></code> of a family with a condition</p></td>
+<td><p>Condition checked (argued); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (argued); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (argued); fit shown to be the best (argued)</p></td>
+<td><p>Condition checked (argued); fit shown to be the best (argued) (as the family)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 1</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 1</span></a>)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 4</span></a>)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>)</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 3</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF, a Hypoexponential of more stages, <code class="docutils literal notranslate"><span class="pre">PromotionTime</span></code>, a <code class="docutils literal notranslate"><span class="pre">CustomDistribution</span></code></p></td>
+<td><p>Open</p></td>
+<td><p>Open</p></td>
+<td><p>Open</p></td>
+<td><p>Open</p></td>
+</tr>
+</tbody>
+</table>
+<table class="wrap-cells docutils align-default" id="id4">
+<caption><span class="caption-text">By maximum likelihood, with truncation</span><a class="headerlink" href="#id4" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 24.0%" />
+<col style="width: 24.0%" />
+<col style="width: 24.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Family</p></th>
+<th class="head"><p>Left truncation (late entry)</p></th>
+<th class="head"><p>Right truncation</p></th>
+<th class="head"><p>Both</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Exponential, Rayleigh</p></td>
+<td><p>Fit shown to be the best (argued)</p></td>
+<td><p>Fit shown to be the best (argued)</p></td>
+<td><p>Fit shown to be the best (argued)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (proven: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>)</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (proven: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>)</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (proven: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>Gumbel, GumbelLEV</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>)</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>)</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>LogNormal, Normal</p></td>
+<td><p><em>Failures only:</em> Condition mostly checked (argued); fit shown to be the best (argued). <em>Failures and running units:</em> Condition mostly checked (argued); fit shown to be the best (argued). <em>Any mix with an exact failure or an interval:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 15</span></a>). <em>Only units found failed or still running:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 15</span></a>)</p></td>
+<td><p><em>Failures only:</em> Condition mostly checked (argued); fit shown to be the best (argued). <em>Failures and running units:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 15</span></a>). <em>Any mix with an exact failure or an interval:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 15</span></a>). <em>Only units found failed or still running:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 15</span></a>)</p></td>
+<td><p><em>Failures only:</em> Condition mostly checked (argued); fit shown to be the best (argued). <em>Failures and running units:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 15</span></a>). <em>Any mix with an exact failure or an interval:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 15</span></a>). <em>Only units found failed or still running:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 14</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 15</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>LogLogistic, Logistic</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 6</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 8</span></a>)</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 6</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 8</span></a>)</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 6</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/logistic_peaks.html"><span class="doc">Theorem 8</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>DiscreteWeibull</p></td>
+<td><p>Condition mostly checked (argued)</p></td>
+<td><p>Condition mostly checked (argued)</p></td>
+<td><p>Condition mostly checked (argued)</p></td>
+</tr>
+<tr class="row-even"><td><p>Gompertz</p></td>
+<td><p><em>Failures only:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 12</span></a>). <em>Failures and running units:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 12</span></a>). <em>Any mix with an exact failure or an interval:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 10</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 12</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 16</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 12</span></a>). <em>Only units found failed or still running:</em> Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 12</span></a>)</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 12</span></a>)</p></td>
+<td><p>Condition mostly checked (argued); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10a</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 10b</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/counting_peaks.html"><span class="doc">Theorem 12</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Uniform</p></td>
+<td><p><em>Failures only:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 1</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 1</span></a>). <em>Failures and running units:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 4</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 4</span></a>). <em>Any mix with an exact failure or an interval:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>). <em>Only units found failed or still running:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>)</p></td>
+<td><p><em>Failures only:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 1</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 1</span></a>). <em>Failures and running units:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>). <em>Any mix with an exact failure or an interval:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>). <em>Only units found failed or still running:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>)</p></td>
+<td><p><em>Failures only:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 1</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 1</span></a>). <em>Failures and running units:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>). <em>Any mix with an exact failure or an interval:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>). <em>Only units found failed or still running:</em> Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/uniform_any.html"><span class="doc">Theorem 9</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>BetaGeometric</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 27</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 28</span></a>, <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 29</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 27</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 28</span></a>, <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 29</span></a>)</p></td>
+<td><p>Condition mostly checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 27</span></a>); fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 28</span></a>, <a class="reference internal" href="proofs/counts.html"><span class="doc">Theorem 29</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Every other family</p></td>
+<td><p>Open</p></td>
+<td><p>Open</p></td>
+<td><p>Open</p></td>
+</tr>
+</tbody>
+</table>
+<p>With a window, the ceiling for a Weibull, Gumbel, GumbelLEV or Gompertz takes
+longer with more different rows. The fit works it out up to about 100 different
+rows for a Weibull and a Gumbel, and about 50 for a GumbelLEV and a Gompertz;
+the exact number depends on the data. With more, the fit says <code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">proven&quot;</span></code>:
+call <code class="docutils literal notranslate"><span class="pre">model.maximum_check()</span></code>, which works it out in a second or so for 1,000
+different rows.</p>
+<p>For a Normal and a LogNormal it is the different ranges and windows that count,
+up to about 100. Failures at known ages that share a window count once, so the
+ceiling takes no longer for thousands of them than for ten.</p>
+<p>For a Logistic and a LogLogistic it is the different ages, those of entry
+among them, up to about 1,000 for certain and often some thousands.</p>
+<table class="wrap-cells docutils align-default" id="id5">
+<caption><span class="caption-text">With an option, by maximum likelihood, without truncation</span><a class="headerlink" href="#id5" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 46.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Option</p></th>
+<th class="head"><p>What the data need</p></th>
+<th class="head"><p>In the package</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>A limited share, <code class="docutils literal notranslate"><span class="pre">lfp=True</span></code></p></td>
+<td><p>With a failure at a known age: no single time explains every unit <em>that failed</em>. Those still running count for nothing here, as they may never fail. (An Exponential and a Rayleigh need one failure at a known age.) Without one, some member has to be at least as likely as the best law whose units fail at one age or never.</p></td>
+<td><p><em>Failures at known ages and running units:</em> condition checked for the Normal and LogNormal (worked out, not checked by Lean: <a class="reference internal" href="proofs/limited_share.html"><span class="doc">Theorem 1</span></a>), the Exponential and Rayleigh (worked out, not checked by Lean: <a class="reference internal" href="proofs/limited_share.html"><span class="doc">Theorem 3</span></a>), and the Gamma and Beta (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 18</span></a>); fit shown to be the best for these six and the InverseGaussian (worked out, not checked by Lean: <a class="reference internal" href="proofs/limited_share.html"><span class="doc">Theorem 6</span></a>). <em>Any other rows with a failure at a known age, and on any with one the Weibull, LogLogistic, Logistic, Gumbel and GumbelLEV:</em> condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/limited_share.html"><span class="doc">Theorem 1</span></a>; Exponential and Rayleigh: worked out, not checked by Lean: <a class="reference internal" href="proofs/limited_share.html"><span class="doc">Theorem 3</span></a>), fit argued. <em>With none:</em> condition mostly checked, as some data are settled only by the fit (worked out, not checked by Lean: <a class="reference internal" href="proofs/limited_share.html"><span class="doc">Theorem 2</span></a>; Exponential and Rayleigh: worked out, not checked by Lean: <a class="reference internal" href="proofs/limited_share.html"><span class="doc">Theorem 4</span></a>), fit argued where some row is an interval, and open where every unit was only looked at once. <em>Gamma, Beta and Gompertz</em> on other rows: condition checked with a failure at a known age, and mostly checked without (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 18</span></a>); fit open. Others open.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Zeros, <code class="docutils literal notranslate"><span class="pre">zi=True</span></code></p></td>
+<td><p>Where only the zeros can be zeros: the other rows are what they would have to be without zeros, and some unit that did not fail at 0 was seen from the start. Where a unit found failed can have been a zero too, for a Weibull, LogNormal or LogLogistic with an exact failure above 0: no single time explains the rows that cannot be zeros.</p></td>
+<td><p>Condition checked as said; fit argued for each family on the data that it is argued on without zeros. Where a unit found failed can have been a zero, fit argued for the Exponential and Rayleigh, and for the Weibull, LogNormal and LogLogistic with an exact failure above 0; else open.</p></td>
+</tr>
+<tr class="row-even"><td><p>An <code class="docutils literal notranslate"><span class="pre">offset</span></code>: Exponential, Rayleigh, Gompertz</p></td>
+<td><p>Exponential and Rayleigh: some unit lasted beyond the first failure. Gompertz: failures at two different ages.</p></td>
+<td><p>Condition checked, on failures and running units.</p></td>
+</tr>
+<tr class="row-odd"><td><p>A limited share with zeros, <code class="docutils literal notranslate"><span class="pre">lfp=True,</span> <span class="pre">zi=True</span></code></p></td>
+<td><p>The rows that are not zeros are what a limited share needs, and some unit that did not fail at 0 was seen from the start.</p></td>
+<td><p>Condition checked where only the zeros can be zeros; argued as a limited share is.</p></td>
+</tr>
+<tr class="row-even"><td><p>An <code class="docutils literal notranslate"><span class="pre">offset</span></code>: InverseGaussian</p></td>
+<td><p>More than three failures for each one at the first age, and ages skewed to the right, are <em>enough</em>. Fewer than three for each: none.</p></td>
+<td><p>Condition mostly checked, on failures.</p></td>
+</tr>
+<tr class="row-odd"><td><p>An <code class="docutils literal notranslate"><span class="pre">offset</span></code>: Weibull, LogNormal, LogLogistic, Gamma, BirnbaumSaunders, GeneralizedGamma, ExpoWeibull, GeneralizedF</p></td>
+<td><p>There is <em>no</em> solution where the first failure is at a known age and no unit is known to have failed by then: the likelihood rises without limit as the offset closes on it. The fit returns a lower peak.</p></td>
+<td><p>Known, and said (<code class="docutils literal notranslate"><span class="pre">&quot;local</span> <span class="pre">maximum&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;no</span> <span class="pre">finite</span> <span class="pre">maximum&quot;</span></code> where the search found no lower peak).</p></td>
+</tr>
+<tr class="row-even"><td><p>The spread <code class="docutils literal notranslate"><span class="pre">fixed</span></code> (<code class="docutils literal notranslate"><span class="pre">beta</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma</span></code>)</p></td>
+<td><p>Some unit is known to have failed, and some to have been running at some age.</p></td>
+<td><p>Condition checked, fit argued: the seven families from Weibull to GumbelLEV.</p></td>
+</tr>
+<tr class="row-odd"><td><p>The position <code class="docutils literal notranslate"><span class="pre">fixed</span></code> (<code class="docutils literal notranslate"><span class="pre">alpha</span></code>, <code class="docutils literal notranslate"><span class="pre">mu</span></code>)</p></td>
+<td><p>A failure at the fixed value does not explain every row; and, with no exact failure and no interval, the chance of failure rises with age about it (units all looked at once, at that age, leave a whole curve).</p></td>
+<td><p>The same.</p></td>
+</tr>
+<tr class="row-even"><td><p>A parameter of a Gamma, a Beta, a Gompertz or an InverseGaussian <code class="docutils literal notranslate"><span class="pre">fixed</span></code></p></td>
+<td><p>Some unit was running at some age. For the first three, some unit is known to have failed. For an InverseGaussian, a failure at its fixed mean does not explain every row; or, with <code class="docutils literal notranslate"><span class="pre">lam</span></code> fixed, not too many units outlasted the failures.</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/gamma_beta_gompertz.html"><span class="doc">Theorem 6</span></a>). Fit argued, but for a shape of a Beta held below 1 beside censored rows.</p></td>
+</tr>
+<tr class="row-odd"><td><p>A parameter of another family <code class="docutils literal notranslate"><span class="pre">fixed</span></code></p></td>
+<td><p>No condition is worked out in advance</p></td>
+<td><p>Fit argued on some data: a BirnbaumSaunders with <code class="docutils literal notranslate"><span class="pre">beta</span></code> fixed, on failures and running units. Else open.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MixtureModel</span></code></p></td>
+<td><p><em>No</em> solution where a component can shrink onto one exact failure; those of an Exponential, a Rayleigh, a Hypoexponential and a discrete family cannot.</p></td>
+<td><p>Known, and said (<code class="docutils literal notranslate"><span class="pre">&quot;local</span> <span class="pre">maximum&quot;</span></code>).</p></td>
+</tr>
+</tbody>
+</table>
+<table class="wrap-cells docutils align-default" id="id6">
+<caption><span class="caption-text">By the other fitting methods</span><a class="headerlink" href="#id6" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 38.0%" />
+<col style="width: 38.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>What is known</p></th>
+<th class="head"><p>In the package</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MPS</span></code>, <code class="docutils literal notranslate"><span class="pre">MSE</span></code>, <code class="docutils literal notranslate"><span class="pre">MOM</span></code></p></td>
+<td><p>Nothing is in the package yet</p></td>
+<td><p>Open. The data need as many different ages of failure as there are free parameters: a count, not a proof</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MPP</span></code></p></td>
+<td><p>Without an offset the best line is a formula, and needs failures at two ages. <em>Exact</em> (proven: <a class="reference internal" href="proofs/other_measures.html"><span class="doc">Theorem 1</span></a>).</p></td>
+<td><p>Condition checked, and a formula</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="models-with-covariates">
+<h3>Models with covariates<a class="headerlink" href="#models-with-covariates" title="Link to this heading"></a></h3>
+<p>Here a new way to the edge opens: a coefficient can run off. For the
+regressions whose rows read a unit’s age through one number, linear in the
+coefficients, one condition covers every kind of row:</p>
+<blockquote>
+<div><p><strong>There is no direction in which the parameters can be moved for ever that
+never makes a row less likely and makes some row likelier.</strong></p>
+</div></blockquote>
+<p>The two cases to look for are <em>a group in which nobody failed</em>, whose
+coefficient runs off, and <em>failure ages that the covariates explain exactly</em>,
+such as one failure age in each group (not for an Exponential, which cannot
+gather at an age). A linear programme looks for a direction, and data are
+refused only on one that is confirmed in exact arithmetic.</p>
+<table class="wrap-cells docutils align-default" id="id7">
+<caption><span class="caption-text">By maximum likelihood (Cox models: by the partial likelihood)</span><a class="headerlink" href="#id7" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 40.0%" />
+<col style="width: 26.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>What the data need</p></th>
+<th class="head"><p>In the package</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">WeibullPH</span></code></p></td>
+<td><p>No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. <em>Exact.</em></p></td>
+<td><p>Condition checked (proven: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 3</span></a>), and one best answer at most (proven: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 2</span></a>); fit shown to be the best with a failure at a known age or between two (proven: <a class="reference internal" href="proofs/weibull_direct_regressions.html"><span class="doc">Theorem 3</span></a>) and without one (worked out, not checked by Lean: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 5</span></a>): any censoring. Failures and running units with left truncation: condition checked (proven: <a class="reference internal" href="proofs/truncated_regressions.html"><span class="doc">Theorem 11</span></a>), fit argued. Left truncation with any other rows: condition checked where a unit watched from the start failed at a known age (proven: <a class="reference internal" href="proofs/truncated_regressions.html"><span class="doc">Corollary 4</span></a>), the fit only on request. Other truncation: open, or on request</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">WeibullAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">ExponentialPH</span></code>, <code class="docutils literal notranslate"><span class="pre">ExponentialAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">GumbelPH</span></code>, <code class="docutils literal notranslate"><span class="pre">PH(Geometric)</span></code></p></td>
+<td><p>No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. <em>Exact.</em></p></td>
+<td><p>Condition checked, fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 2</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 6</span></a>): any censoring. Failures and running units with left truncation: condition checked, fit argued. Left truncation with any other rows, for a Weibull and a Gumbel: condition checked where a unit watched from the start failed at a known age (worked out, not checked by Lean: <a class="reference internal" href="proofs/truncated_regressions.html"><span class="doc">Corollary 4</span></a>), the fit only on request. Other truncation: open, or on request</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AFT(LogLogistic)</span></code>, <code class="docutils literal notranslate"><span class="pre">PO(LogLogistic)</span></code>, <code class="docutils literal notranslate"><span class="pre">LogisticPO</span></code></p></td>
+<td><p>As above. <em>Exact.</em></p></td>
+<td><p>Condition checked, fit shown to be the best (proven: <a class="reference internal" href="proofs/logistic_solved.html"><span class="doc">Theorem 2</span></a>, <a class="reference internal" href="proofs/logistic_solved.html"><span class="doc">Theorem 4</span></a>): any censoring. Truncation: open</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">LogNormalAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">PH(DiscreteWeibull)</span></code></p></td>
+<td><p>As above. <em>Exact.</em></p></td>
+<td><p>Condition checked, fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 2</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 5</span></a>): any censoring. Truncation: open</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code> of a Weibull, Exponential or LogNormal, with a life model whose log life is a sum; of a Gumbel, Normal or Logistic with <code class="docutils literal notranslate"><span class="pre">Linear</span></code> or <code class="docutils literal notranslate"><span class="pre">GeneralLinear</span></code></p></td>
+<td><p>As above, with the terms of the life model as covariates. With one stress, failures at two stresses, and at two ages at one of them, are enough. <em>Exact, argued.</em></p></td>
+<td><p>Condition checked, fit argued: any censoring. With truncation: a Weibull, an Exponential and a Gumbel on failures and running units that entered late, a LogNormal and a Normal on failures only; else open</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code> of a Weibull, Exponential or LogNormal with <code class="docutils literal notranslate"><span class="pre">Linear</span></code>, or <code class="docutils literal notranslate"><span class="pre">GeneralLinear</span></code> of one stress</p></td>
+<td><p>Enough: at the lowest and at the highest stress a unit that failed or was still running, and at a stress other than each one that failed or was found failed, and no line through every failure (an Exponential does not need the last) (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem L4</span></a>)</p></td>
+<td><p>Fit shown to be the best: any censoring but intervals, without windows (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem L1</span></a>, <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem L2</span></a>, <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem L3</span></a>). Else open</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code> with any other life model</p></td>
+<td><p>Not known in advance</p></td>
+<td><p>Fit argued at as many different stresses as the life model has parameters, for the distributions and data of the line above. Else open</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GammaAFT</span></code>, and <code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code> of a Gamma</p></td>
+<td><p><em>None</em> where there is such a direction</p></td>
+<td><p>Fit argued on failures only, and on any censoring with the shape <code class="docutils literal notranslate"><span class="pre">fixed</span></code>. Else open</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">PH(Rayleigh)</span></code>, <code class="docutils literal notranslate"><span class="pre">AFT(Rayleigh)</span></code>, <code class="docutils literal notranslate"><span class="pre">PO(LogLogistic)</span></code>; <code class="docutils literal notranslate"><span class="pre">PH(Gompertz)</span></code></p></td>
+<td><p>As above. <em>Exact.</em></p></td>
+<td><p>Condition checked, fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 6</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 7</span></a>): any censoring; for the Gompertz failures and running units. Else open</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NormalAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">LogisticAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">GumbelAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">AFT(GumbelLEV)</span></code></p></td>
+<td><p>With covariates that only name groups, and a failure in each: no age in each group, all above 0 or all below it, explains every row, and the age 0 explains no group. <em>Exact.</em></p></td>
+<td><p>Condition checked, fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 8</span></a>) for such covariates. With a measured covariate: open</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">LogNormalPO</span></code>, <code class="docutils literal notranslate"><span class="pre">WeibullPO</span></code>, <code class="docutils literal notranslate"><span class="pre">NormalPO</span></code>, <code class="docutils literal notranslate"><span class="pre">GumbelPO</span></code>, <code class="docutils literal notranslate"><span class="pre">ExponentialPO</span></code>, <code class="docutils literal notranslate"><span class="pre">PO(Rayleigh)</span></code>, <code class="docutils literal notranslate"><span class="pre">PO(GumbelLEV)</span></code></p></td>
+<td><p>A failure at a known age, two ages, and no rising function of the age that some mix of the covariates cancels at every failure. <em>Enough</em></p></td>
+<td><p>Known from the data (worked out, not checked by Lean: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 9</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 10</span></a>), and most fits shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 15</span></a>), by <code class="docutils literal notranslate"><span class="pre">model.maximum_check()</span></code> only: any censoring. Truncation: open</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">LogNormalPH</span></code>, <code class="docutils literal notranslate"><span class="pre">NormalPH</span></code>, <code class="docutils literal notranslate"><span class="pre">LogisticPH</span></code>, <code class="docutils literal notranslate"><span class="pre">PH(LogLogistic)</span></code>, <code class="docutils literal notranslate"><span class="pre">PH(GumbelLEV)</span></code></p></td>
+<td><p>As for the odds, and that the covariates do not set the first failures apart from every later unit. <em>None</em> where they do: the first failure at a covariate of 0 and the later ones at about 1, say</p></td>
+<td><p>Known from the data (worked out, not checked by Lean: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 10</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 12</span></a>), and most fits shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/regressions.html"><span class="doc">Theorem 15</span></a>), by <code class="docutils literal notranslate"><span class="pre">model.maximum_check()</span></code> only: any censoring. Where there is none the fit says <code class="docutils literal notranslate"><span class="pre">&quot;local</span> <span class="pre">maximum&quot;</span></code>. Truncation: open</p></td>
+</tr>
+<tr class="row-even"><td><p>The other proportional hazards, accelerated failure time and proportional odds models, <code class="docutils literal notranslate"><span class="pre">RoystonParmar</span></code></p></td>
+<td><p><em>None</em> where there is such a direction</p></td>
+<td><p>Open (<code class="docutils literal notranslate"><span class="pre">RoystonParmar</span></code>, with or without covariates: argued where the fitted spline rises everywhere)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Additive hazards: <code class="docutils literal notranslate"><span class="pre">ExponentialAH</span></code>, <code class="docutils literal notranslate"><span class="pre">AH(Rayleigh)</span></code></p></td>
+<td><p>Without right truncation, enough: every unit was seen alive for a time, and a failure is among units whose covariates are 0 or cancel (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem A13</span></a>). Else not known in advance</p></td>
+<td><p>Fit, for most data: any censoring, with or without left truncation (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem A14</span></a>), and for <code class="docutils literal notranslate"><span class="pre">ExponentialAH</span></code> right truncation too (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem A15</span></a>, <a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">Theorem 6</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>The other parametric additive hazards models</p></td>
+<td><p><em>None</em> where no unit outlives the last failure and some coefficients give a hazard above 0 at every other one, and no unit a cumulative hazard below 0: the baseline can gather at that failure (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem A1</span></a>, <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem A11</span></a>). Enough, for failures and running units: two failures at different times, or a failure and a unit still running later, among units whose covariates are all 0 (a Weibull or a Gumbel: one of these seen as late as the last failure too) (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem A3</span></a>)</p></td>
+<td><p>Known, and said (<code class="docutils literal notranslate"><span class="pre">&quot;local</span> <span class="pre">maximum&quot;</span></code>). <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code> can show that no fit with a baseline up to a stated shape is better (argued), and for a Weibull or a Gompertz that none at all is (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_weibull.html"><span class="doc">Theorem 6</span></a>, <a class="reference internal" href="proofs/additive_weibull.html"><span class="doc">Theorem 10</span></a>), with late entry too (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_weibull.html"><span class="doc">Theorem 17</span></a>). Else open</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Distributional</span></code> regressions</p></td>
+<td><p>Where the covariates name groups, what each group needs by itself (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem D1</span></a>). Else some data have <em>none</em>: every failure on one side of the middle of a covariate of the spread, and at it, is at the age that one line in the covariates of the life gives it (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem D3</span></a>)</p></td>
+<td><p>Fit argued with covariates on the life only, and in groups. With one covariate on the spread, small samples of failures and running units, fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem D4</span></a>, <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem D5</span></a>, <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem D6</span></a>). Else open</p></td>
+</tr>
+<tr class="row-even"><td><p>Zero-inflated regressions (<code class="docutils literal notranslate"><span class="pre">WeibullZeroInflated</span></code>, …)</p></td>
+<td><p>Not known in advance</p></td>
+<td><p>Fit argued for the Weibull, LogNormal, LogLogistic and Exponential, where it is said which units failed at 0. <code class="docutils literal notranslate"><span class="pre">GammaZeroInflated</span></code>: open</p></td>
+</tr>
+<tr class="row-odd"><td><p>Cure models (<code class="docutils literal notranslate"><span class="pre">WeibullMixtureCure</span></code>, <code class="docutils literal notranslate"><span class="pre">WeibullPromotionTimeCure</span></code>, …)</p></td>
+<td><p><em>None</em> where the covariates explain every failure age, or no unit was still running</p></td>
+<td><p>Fit argued with covariates on <code class="docutils literal notranslate"><span class="pre">theta</span></code> (promotion time), or that only name groups (mixture). Else open</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">BinomialRegression</span></code>, <code class="docutils literal notranslate"><span class="pre">DiscreteTimeRegression</span></code></p></td>
+<td><p>No combination of the coefficients separates the outcomes. <em>Exact, argued.</em></p></td>
+<td><p>Condition checked, fit argued</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CoxPH</span></code>, any ties, strata, late entry and weights; <code class="docutils literal notranslate"><span class="pre">CompetingRisksProportionalHazards</span></code>, <code class="docutils literal notranslate"><span class="pre">FineGray</span></code>, <code class="docutils literal notranslate"><span class="pre">MultiStateProportionalHazards</span></code>, <code class="docutils literal notranslate"><span class="pre">AndersenGill</span></code> and the other stacked models</p></td>
+<td><p>An event, and no combination of the covariates for which, at every event time, those that fail have the largest value of all at risk, and some other unit once a smaller one. (With exact or Kalbfleisch-Prentice ties: each that fails has a value at least that of every unit that survives it.) <em>Exact</em> (worked out, not checked by Lean: <a class="reference internal" href="proofs/cox.html"><span class="doc">Theorem 2</span></a>, <a class="reference internal" href="proofs/cox.html"><span class="doc">Theorem 4</span></a>).</p></td>
+<td><p>Condition checked, fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/cox.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/cox.html"><span class="doc">Theorem 8</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CoxPH.fit_case_cohort</span></code> and <code class="docutils literal notranslate"><span class="pre">fit_nested_case_control</span></code></p></td>
+<td><p>As for <code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> (worked out, not checked by Lean: <a class="reference internal" href="proofs/cox.html"><span class="doc">Theorem 4</span></a>). With <code class="docutils literal notranslate"><span class="pre">self-prentice</span></code> and <code class="docutils literal notranslate"><span class="pre">borgan-i</span></code>, no combination of the covariates by which the cases together gain at least as much as they lose, each measured from the highest of the subcohort at risk with it, unless the combination tells nothing (worked out, not checked by Lean: <a class="reference internal" href="proofs/cox.html"><span class="doc">Theorem 5</span></a>). Not worked out in advance</p></td>
+<td><p>Data shown to have no best answer are refused. Fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/cox.html"><span class="doc">Theorem 7</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">IntervalCoxPH</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> by its full likelihood</p></td>
+<td><p>No combination of the covariates separates the units known to have failed by some time from those known to be running then or later. <em>Exact</em> without truncation (worked out, not checked by Lean: <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 1</span></a>); with late entry, for failures at known ages (worked out, not checked by Lean: <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 2</span></a>). Else <em>enough</em>, with each failure compared only with units running through its whole interval (worked out, not checked by Lean: <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 5</span></a>)</p></td>
+<td><p>Condition checked. Fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 3a</span></a>, <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 3b</span></a>, <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 7</span></a>), but where a unit entered inside the interval of a failure (then by <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code>, with one covariate or two: worked out, not checked by Lean: <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 9</span></a>), where a failure of another cause may lie in it, or with right truncation: open</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ProportionalOdds</span></code></p></td>
+<td><p>No combination of the covariates separates the failures from the units at risk with them. <em>Exact</em> without entries after the first failure (worked out, not checked by Lean: <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 4</span></a>). Else <em>enough</em>, with units that entered before the first failure (worked out, not checked by Lean: <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 6</span></a>)</p></td>
+<td><p>Condition checked. Fit shown to be the best without entries after the first failure (worked out, not checked by Lean: <a class="reference internal" href="proofs/semiparametric.html"><span class="doc">Theorem 8</span></a>). Else open</p></td>
+</tr>
+<tr class="row-odd"><td><p>Shared frailty with a Weibull or an Exponential baseline (<code class="docutils literal notranslate"><span class="pre">WeibullFrailty</span></code>, …), failures and right censored rows</p></td>
+<td><p>A failure, and no combination of the covariates that separates the units. For the Exponential with a gamma or an inverse Gaussian frailty, and for the Weibull with an inverse Gaussian one, <em>exact</em> (worked out, not checked by Lean: <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 5</span></a>). Else <em>enough</em>, with a group in which a unit failed before the group’s last age, that no combination of the covariates moves to its end (worked out, not checked by Lean: <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 3</span></a>)</p></td>
+<td><p>The fit, but for the positive stable frailty: with a gamma one up to 400 rows and where no frailty is among the answers, else by <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code>, for a lognormal one up to a variance of about 3 (worked out, not checked by Lean: <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 9</span></a>, <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 10</span></a>). Inspected units and late entry: in part, see the <a class="reference internal" href="Proof%20Record.html"><span class="doc">Proof Record</span></a>. Another baseline: open</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CoxFrailty</span></code>, and <code class="docutils literal notranslate"><span class="pre">CoxMixedEffects</span></code> with one random intercept</p></td>
+<td><p>What <code class="docutils literal notranslate"><span class="pre">CoxPH</span></code> without the frailty needs. <em>Exact</em>, but for a lognormal frailty and the random intercept (worked out, not checked by Lean: <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 11</span></a>). For these <em>enough</em>, with a failure at which units of two groups are at risk, and for the random intercept without strata or late entry (worked out, not checked by Lean: <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 13</span></a>)</p></td>
+<td><p>The fit with a gamma frailty: where no frailty is best, else by <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code> (worked out, not checked by Lean: <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 9</span></a>, <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/frailty.html"><span class="doc">Theorem 12</span></a>). Else open</p></td>
+</tr>
+<tr class="row-odd"><td><p>Recurrent-event models with a gamma, log-normal or inverse Gaussian frailty</p></td>
+<td><p>No covariate that separates the events, and, but for the inverse Gaussian, an event before the last age that its own cluster was watched to. <em>Enough.</em> worked out, not checked by Lean: <a class="reference internal" href="proofs/recurrent_frailty.html"><span class="doc">Theorem 2</span></a>, <a class="reference internal" href="proofs/recurrent_frailty.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/recurrent_frailty.html"><span class="doc">Theorem 19</span></a></p></td>
+<td><p>Mostly tested</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ExcessHazard</span></code></p></td>
+<td><p>Without covariates nothing. With one interval and groups: in every group more events than the population’s rates explain, or in none (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem E3</span></a>). Else <em>none</em> where the covariates separate the units with more events from the others (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem E4</span></a>)</p></td>
+<td><p>Such data are refused. Fit shown to be the best without covariates, with one interval and groups, and where the likelihood is concave (worked out, not checked by Lean: <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem E2</span></a>, <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem E3</span></a>, <a class="reference internal" href="proofs/additive_distributional.html"><span class="doc">Theorem E5</span></a>). Else open</p></td>
+</tr>
+<tr class="row-odd"><td><p>Equivalent time scales (<code class="docutils literal notranslate"><span class="pre">WeibullEquivalence</span></code>, …)</p></td>
+<td><p>A failure seen; no <code class="docutils literal notranslate"><span class="pre">k</span></code>, nor the second clock alone, gives every failure one combined age that every other unit allows; some <code class="docutils literal notranslate"><span class="pre">k</span></code> does as well as the second clock alone; and the failures and the units running are not all at 0 on one of the clocks. <em>Exact</em>, without covariates and late entry (worked out, not checked by Lean: <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 2</span></a>, <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 3</span></a>). An Exponential doesn’t need the first</p></td>
+<td><p>Condition checked. The fit, worked out, not checked by Lean: <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 12</span></a>, <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 14</span></a>, but for a Gamma with units running, and most late entry</p></td>
+</tr>
+<tr class="row-even"><td><p>Service ageing (<code class="docutils literal notranslate"><span class="pre">WeibullServiceAgeing</span></code>, …)</p></td>
+<td><p>With a failure seen and the exponential rate: a failure sooner after a service than its item’s longest time without one, and, but for an Exponential, failed items that differ in that time and in their number of services, and no rate that gives every failure one effective age. <em>Enough</em> (worked out, not checked by Lean: <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 6</span></a>, <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 7</span></a>). With a power rate and <code class="docutils literal notranslate"><span class="pre">p</span></code> held, as for two clocks. <em>None</em> with both its numbers free where a failure is at the longest time since a service (worked out, not checked by Lean: <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 9</span></a>)</p></td>
+<td><p>The fit, where one number of the rate is free, but for a Gamma with items running: worked out, not checked by Lean: <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 11</span></a>, <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 12</span></a>, <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 13</span></a>, <a class="reference internal" href="proofs/equivalence_ageing.html"><span class="doc">Theorem 14</span></a>. Else open</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="recurrent-events">
+<h3>Recurrent events<a class="headerlink" href="#recurrent-events" title="Link to this heading"></a></h3>
+<table class="wrap-cells docutils align-default" id="id8">
+<caption><span class="caption-text">By maximum likelihood</span><a class="headerlink" href="#id8" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 40.0%" />
+<col style="width: 26.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>What the data need</p></th>
+<th class="head"><p>In the package</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">HPP</span></code>, <code class="docutils literal notranslate"><span class="pre">ProportionalIntensityHPP</span></code></p></td>
+<td><p>An event; with covariates, none that separate the events. <em>Exact, argued.</em></p></td>
+<td><p>Condition checked, fit argued: all but right truncated data</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CrowAMSAA</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code>, and <code class="docutils literal notranslate"><span class="pre">ProportionalIntensityNHPP</span></code> with one of them, on events at known times</p></td>
+<td><p>Not all events at the latest age that any system was watched to (for <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code>, nor all at the earliest). With no system watched from 0, the events of the first two must not come too early. With covariates, none that separate the events. <em>Exact, argued.</em></p></td>
+<td><p>Condition checked, fit argued. Counts over intervals: open</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code>, <code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code>, <code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code>, on failures at known times</p></td>
+<td><p>The failures come early enough. For one system watched to <span class="math notranslate nohighlight">\(T\)</span>: their mean time is below <span class="math notranslate nohighlight">\(T / 2\)</span> (<code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code>) or <span class="math notranslate nohighlight">\(2T / 3\)</span> (<code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code>), or the mean of its square below <span class="math notranslate nohighlight">\(T^2 / 2\)</span> (<code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code>). <em>Exact, argued.</em></p></td>
+<td><p>Condition checked. Counts over intervals: open, though data whose events were all counted in the first interval are refused (argued)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">JelinskiMoranda</span></code></p></td>
+<td><p>The <span class="math notranslate nohighlight">\(n\)</span> failures’ mean time is below <span class="math notranslate nohighlight">\((n + 1) T / (2 n)\)</span>. <em>Exact, argued.</em></p></td>
+<td><p>Condition checked, fit argued. One failure alone is refused by a count</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SplineNHPP</span></code> without covariates, every system watched from 0</p></td>
+<td><p>Not known in advance</p></td>
+<td><p>Fit argued</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">InflectionS</span></code>, <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code>, <code class="docutils literal notranslate"><span class="pre">EffortClock</span></code>, <code class="docutils literal notranslate"><span class="pre">LittlewoodVerrall</span></code>, <code class="docutils literal notranslate"><span class="pre">ChangePoint</span></code></p></td>
+<td><p>Not known</p></td>
+<td><p>Open</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GhoshLin</span></code></p></td>
+<td><p>Not known in advance</p></td>
+<td><p>Fit argued, with its weights held as estimated</p></td>
+</tr>
+<tr class="row-odd"><td><p>Renewal and imperfect repair</p></td>
+<td><p>With a Weibull life, or a power law or CoxLewis baseline: failures that no one repair, or law, explains exactly. For <code class="docutils literal notranslate"><span class="pre">GeneralizedRenewal</span></code> also that constant rates before and after a repair do not fit better. Any other life: not known. <em>Exact</em>, worked out, not checked by Lean: <a class="reference internal" href="proofs/repair.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/repair.html"><span class="doc">Theorem 3</span></a>, <a class="reference internal" href="proofs/repair.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/repair.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/repair.html"><span class="doc">Theorem 12</span></a></p></td>
+<td><p>Condition checked with a Weibull or Rayleigh life, and for <code class="docutils literal notranslate"><span class="pre">ARI</span></code>; open for the others</p></td>
+</tr>
+<tr class="row-even"><td><p>Panel counts</p></td>
+<td><p>Nothing without covariates (proven: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 18</span></a>). With them, enough for a bounded set of best answers: no combination of the covariates puts every unit that has counted an event at or above all the units inspected with it or after it. With such a combination there is <em>none</em>, or no single best answer (worked out, not checked by Lean: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 22</span></a>)</p></td>
+<td><p>Condition checked; fit shown to be the best (proven: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 19</span></a>; with covariates: worked out, not checked by Lean: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 25</span></a>), unless there are so many events that rounding hides the slopes</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="other-models">
+<h3>Other models<a class="headerlink" href="#other-models" title="Link to this heading"></a></h3>
+<table class="wrap-cells docutils align-default">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 40.0%" />
+<col style="width: 26.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>What the data need</p></th>
+<th class="head"><p>In the package</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Parametric competing risks and multi-state models, fitted a cause or a transition at a time</p></td>
+<td><p>What each fit needs by itself, with the units that left another way as still running</p></td>
+<td><p>As each fit</p></td>
+</tr>
+<tr class="row-odd"><td><p>The same, fitted together (interval or left censored rows); panel multi-state models</p></td>
+<td><p>With constant rates: some unit known to have spent time in each state that is left, and for most ways back a little more. With shapes: failures from each cause that no one age fits. Not known for wrongly recorded states and most other data</p></td>
+<td><p>Condition checked where one is known; the fit for most constant rates, and for two causes on request</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">DiscreteTimeCompetingRisks</span></code>, <code class="docutils literal notranslate"><span class="pre">DiscreteTimeMultiState</span></code></p></td>
+<td><p>No combination of the coefficients separates the outcomes. <em>Exact, argued.</em></p></td>
+<td><p>Condition checked, fit argued</p></td>
+</tr>
+<tr class="row-odd"><td><p>Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given the margins</p></td>
+<td><p>One row that cannot have the same fitted probability in both series; for the Frank and the Gaussian also one whose two cannot add up to 1. The AMH needs nothing. Without such a row there is <em>none</em> where some row is seen in both series, but for rare ties (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 2</span></a>).</p></td>
+<td><p>Condition checked, fit for most data (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 5</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>Clayton, Gumbel, Frank and Joe copulas of more series, given the margins</p></td>
+<td><p>One row that cannot have the same fitted probability in all its series. Without it there is <em>none</em> where some row is seen in two series or more, but for rare ties (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 1</span></a>).</p></td>
+<td><p>Condition checked, fit for complete rows (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 5</span></a>); for most others with <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Gaussian copula of more series, given the margins</p></td>
+<td><p>As many complete rows as series, whose normal scores are not all in one plane through the origin. <em>Enough</em> (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 6</span></a>).</p></td>
+<td><p>Fit where few rows are censored (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 8</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>Student-t copula, given the margins</p></td>
+<td><p>Of two series: <em>none</em> where the rows at one fitted probability in both outnumber all that rule it out (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 9</span></a>). Of more: not known</p></td>
+<td><p>That case is refused; else open</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CopulaRegression</span></code>, given the regressions</p></td>
+<td><p>With one dependence for every row, as for the copulas of two series, each age at its row’s covariates (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 1</span></a>).</p></td>
+<td><p>Condition checked, fit argued with <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Margins and copula fitted together (<code class="docutils literal notranslate"><span class="pre">how='MLE'</span></code>)</p></td>
+<td><p>Two series and margins of one kind: more than half of the rows seen in both series off any one line. <em>Enough</em> (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 14</span></a>). Else not known, and some data have <em>none</em></p></td>
+<td><p>Open, but for that condition</p></td>
+</tr>
+<tr class="row-odd"><td><p>Vines</p></td>
+<td><p>Not known, but where every later tree is independence: there as for each pair (worked out, not checked by Lean: <a class="reference internal" href="proofs/copulas.html"><span class="doc">Theorem 10</span></a>).</p></td>
+<td><p>Open, but for that case</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GammaProcess</span></code>, <code class="docutils literal notranslate"><span class="pre">WienerProcess</span></code></p></td>
+<td><p>Two increments of different rates on every stress clock; with increments of 0 and stresses, some more</p></td>
+<td><p>Condition checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 1</span></a>, <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 8</span></a>). Fit checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 4</span></a>, <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 5</span></a>, <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 6</span></a>, <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 7</span></a>, <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 8</span></a>, <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 10</span></a>): without stresses and, for the Wiener process, with one covariate; else with <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code>. <code class="docutils literal notranslate"><span class="pre">gauge=</span></code>: open</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">DestructiveDegradation</span></code></p></td>
+<td><p>Three exact readings at two times or more, not all on one path; or censored ones that hold the path</p></td>
+<td><p>Normal, LogNormal, Logistic, Gumbel, GumbelLEV: condition and fit checked (worked out, not checked by Lean: <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 11</span></a>). Weibull, LogLogistic: a condition that is enough, fit checked at two times (worked out, not checked by Lean: <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 12</span></a>, worked out, not checked by Lean: <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 26</span></a>). Other responses: open</p></td>
+</tr>
+<tr class="row-even"><td><p>Joint models</p></td>
+<td><p>Not known; some data have <em>none</em>, such as a marker without noise</p></td>
+<td><p>Open; only the lifetime’s parameters can run off (worked out, not checked by Lean: <a class="reference internal" href="proofs/degradation_joint.html"><span class="doc">Theorem 20</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Turnbull</span></code> with <code class="docutils literal notranslate"><span class="pre">turnbull_estimator='Kaplan-Meier'</span></code>, without truncation or with it on one side; <code class="docutils literal notranslate"><span class="pre">BivariateTurnbull</span></code>; <code class="docutils literal notranslate"><span class="pre">CompetingRisks</span></code> of interval censored data</p></td>
+<td><p>Nothing without truncation (proven: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 1</span></a>). With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit is known to have reached. <em>Exact</em> (proven: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 10</span></a>).</p></td>
+<td><p>Condition checked; fit shown to be the best without truncation (proven: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 3</span></a>) and with it (worked out, not checked by Lean: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 14</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Turnbull</span></code> in the same way, truncated on both sides</p></td>
+<td><p>Failures alone: of the times that units link, however they are split in two, some unit that failed in each part could have been seen failing in the other. <em>Exact</em> (proven: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 11</span></a>). With censoring: enough conditions only (proven: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 9</span></a>), as the counts can decide (worked out, not checked by Lean: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 13</span></a>)</p></td>
+<td><p>Failures alone: condition checked, fit shown to be the best (worked out, not checked by Lean: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 15</span></a>). With censoring: open, and there can be two peaks (worked out, not checked by Lean: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 16</span></a>); <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code> settles most data with a few different windows (worked out, not checked by Lean: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 31</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">KaplanMeier</span></code>, <code class="docutils literal notranslate"><span class="pre">MultiState</span></code>, and <code class="docutils literal notranslate"><span class="pre">CompetingRisks</span></code> of failures and running units</p></td>
+<td><p>At no time does every unit being watched fail while another enters then or later. <em>Exact</em> (proven: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 6</span></a>, <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 7</span></a>). <code class="docutils literal notranslate"><span class="pre">MultiState</span></code>: nothing (worked out, not checked by Lean: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 8</span></a>)</p></td>
+<td><p>Condition checked, and a formula that gives the best answer (proven: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 6</span></a>, <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 7</span></a>; <code class="docutils literal notranslate"><span class="pre">MultiState</span></code>: worked out, not checked by Lean: <a class="reference internal" href="proofs/nonparametric.html"><span class="doc">Theorem 8</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NelsonAalen</span></code> and the other estimates by a formula</p></td>
+<td><p>Nothing: they are not found by a search, and maximise no likelihood</p></td>
+<td><p>–</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AdditiveHazards</span></code>, <code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code>, <code class="docutils literal notranslate"><span class="pre">BuckleyJames</span></code>, <code class="docutils literal notranslate"><span class="pre">RankAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">QuantileRegression</span></code></p></td>
+<td><p>Not known</p></td>
+<td><p>Open</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="where-a-count-still-stands-in-for-a-condition">
+<h2>Where a count still stands in for a condition<a class="headerlink" href="#where-a-count-still-stands-in-for-a-condition" title="Link to this heading"></a></h2>
+<p>Where no condition is known, SurPyval asks for at least as many different
+values, not counting units still running, as there are free parameters. That is
+a rule of thumb, not a proof, and it errs both ways. It refuses some data that
+have a solution: a Hypoexponential of two stages on a unit that failed between 2
+and 5 and others still running at 3, 4 and 6, say. And it lets some through that
+have none. It is still used for:</p>
+<ul class="simple">
+<li><p>every family with <code class="docutils literal notranslate"><span class="pre">how=&quot;MPS&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;MSE&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;MOM&quot;</span></code>, unless the data are
+shown to have a best answer, as a <code class="docutils literal notranslate"><span class="pre">Weibull</span></code>’s and most others’ are by <code class="docutils literal notranslate"><span class="pre">&quot;MPS&quot;</span></code>;</p></li>
+<li><p>GeneralizedF and Beta4, and an ExpoWeibull with a window or an option; a
+GeneralizedGamma with censored rows or an ExpoWeibull without them, where
+nothing is shown of the data and the search ends at no peak; a Hypoexponential with units found failed, intervals or
+more than two stages;</p></li>
+<li><p>truncated data, for every family but the seven from Weibull to GumbelLEV,
+the DiscreteWeibull, Gamma, Beta, BirnbaumSaunders, InverseGaussian and Uniform,
+and, on most data, the Gompertz; and truncated data with any option, unless the
+rows that the option cannot explain settle that there is a solution;</p></li>
+<li><p>a known hazard ratio (<code class="docutils literal notranslate"><span class="pre">hr</span></code>) with a family whose condition is not for one: the
+BirnbaumSaunders, InverseGaussian, GeneralizedGamma, Hypoexponential,
+NegativeBinomial and BetaGeometric; and <code class="docutils literal notranslate"><span class="pre">Discretize</span></code> of a Beta;</p></li>
+<li><p>the options, wherever the table of options does not say that the condition is
+checked: most families with an offset or with a parameter fixed; a limited
+share for the InverseGaussian, BirnbaumSaunders and every family that the table
+leaves open, and without an exact failure for the Gamma, Beta and Gompertz;
+zeros where a unit found failed can have been one, for all but a Weibull,
+LogNormal or LogLogistic with an exact failure above 0; and two options at once
+other than a limited share with zeros;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">JelinskiMoranda</span></code> on one failure, though its condition is known, and
+<code class="docutils literal notranslate"><span class="pre">DestructiveDegradation</span></code> on fewer than three units; <code class="docutils literal notranslate"><span class="pre">ChangePoint</span></code> where
+its time is estimated, and <code class="docutils literal notranslate"><span class="pre">SplineNHPP</span></code> where its knots are not given (it
+needs the failures to place them).</p></li>
+</ul>
+<p>Each condition found takes one of these off the list.</p>
+</section>
+<section id="written-and-being-checked">
+<h2>Written, and being checked<a class="headerlink" href="#written-and-being-checked" title="Link to this heading"></a></h2>
+<p>For the models below an argument has been written, and is being checked by
+someone who did not write it. None of it is in the package yet, and what does
+not pass the check will not be.</p>
+<table class="wrap-cells docutils align-default">
+<colgroup>
+<col style="width: 38.0%" />
+<col style="width: 62.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>What the argument covers</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Gamma, Beta, Gompertz, <code class="docutils literal notranslate"><span class="pre">GammaAFT</span></code></p></td>
+<td><p>The answer, with any censoring</p></td>
+</tr>
+<tr class="row-odd"><td><p>GeneralizedGamma, ExpoWeibull</p></td>
+<td><p>The condition, and the answer, with any censoring</p></td>
+</tr>
+<tr class="row-even"><td><p>GeneralizedF</p></td>
+<td><p>That there is an answer, on some data</p></td>
+</tr>
+<tr class="row-odd"><td><p>Beta4</p></td>
+<td><p>That there is <em>none</em> with any failure at a known age: the likelihood has no upper limit</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Discretize</span></code>, NegativeBinomial, BetaGeometric, Hypoexponential of two stages, <code class="docutils literal notranslate"><span class="pre">PromotionTime</span></code></p></td>
+<td><p>The condition, and the answer, with any censoring</p></td>
+</tr>
+<tr class="row-odd"><td><p>The families of a position and a spread, with truncation</p></td>
+<td><p>The answer, and more of the data that have none</p></td>
+</tr>
+<tr class="row-even"><td><p>Gamma, Beta, InverseGaussian, BirnbaumSaunders and Gompertz, with truncation</p></td>
+<td><p>The answer, with any censoring</p></td>
+</tr>
+<tr class="row-odd"><td><p>Exponential, Rayleigh, Gompertz and InverseGaussian with an <code class="docutils literal notranslate"><span class="pre">offset</span></code>; a known hazard ratio</p></td>
+<td><p>The answer</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull, LogNormal and LogLogistic with an <code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
+<td><p>Every peak, and data that have none</p></td>
+</tr>
+<tr class="row-odd"><td><p>Mixtures of Exponentials, Rayleighs, Geometrics or Poissons</p></td>
+<td><p>The answer, where no mixture of more parts is better</p></td>
+</tr>
+<tr class="row-even"><td><p>Proportional hazards, accelerated failure time and proportional odds models with other baselines</p></td>
+<td><p>The answer</p></td>
+</tr>
+<tr class="row-odd"><td><p>Additive hazards, <code class="docutils literal notranslate"><span class="pre">Distributional</span></code>, <code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code> with a life that is a line in the stress, <code class="docutils literal notranslate"><span class="pre">ExcessHazard</span></code></p></td>
+<td><p>The answer, and some data that have none</p></td>
+</tr>
+<tr class="row-even"><td><p>Frailty models, of single and of recurrent events</p></td>
+<td><p>The answer, and whether there is one</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Turnbull</span></code>, competing risks of interval censored data, panel counts</p></td>
+<td><p>The answer</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code>, <code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code>, <code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code>, <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code>, <code class="docutils literal notranslate"><span class="pre">InflectionS</span></code>, <code class="docutils literal notranslate"><span class="pre">LittlewoodVerrall</span></code>, <code class="docutils literal notranslate"><span class="pre">ChangePoint</span></code>; <code class="docutils literal notranslate"><span class="pre">CrowAMSAA</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane</span></code> and <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code> on counts</p></td>
+<td><p>The answer, or that there is none</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GeneralizedOneRenewal</span></code>, <code class="docutils literal notranslate"><span class="pre">GeneralizedRenewal</span></code>, <code class="docutils literal notranslate"><span class="pre">ARA</span></code> and <code class="docutils literal notranslate"><span class="pre">ARI</span></code> with a Weibull, Exponential or Rayleigh life (<code class="docutils literal notranslate"><span class="pre">ARI</span></code>: any of its rates)</p></td>
+<td><p>The condition, and the answer, for most data; with at most one covariate that is a number</p></td>
+</tr>
+<tr class="row-even"><td><p>Equivalent time scales, service ageing</p></td>
+<td><p>The answer</p></td>
+</tr>
+<tr class="row-odd"><td><p>Competing risks and panel multi-state models with constant rates; two causes with intervals</p></td>
+<td><p>The condition, and the answer</p></td>
+</tr>
+<tr class="row-even"><td><p>Copulas of three and more series, <code class="docutils literal notranslate"><span class="pre">CopulaRegression</span></code></p></td>
+<td><p>The answer, and data that have none</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gamma and Wiener processes, destructive degradation, joint models</p></td>
+<td><p>Whether there is an answer, and for the processes the answer</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MPS</span></code>, <code class="docutils literal notranslate"><span class="pre">MSE</span></code>, <code class="docutils literal notranslate"><span class="pre">MPP</span></code>, <code class="docutils literal notranslate"><span class="pre">MOM</span></code>; <code class="docutils literal notranslate"><span class="pre">RankAFT</span></code>, <code class="docutils literal notranslate"><span class="pre">AdditiveHazards</span></code>, <code class="docutils literal notranslate"><span class="pre">AalenAdditive</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxAalen</span></code>, <code class="docutils literal notranslate"><span class="pre">QuantileRegression</span></code></p></td>
+<td><p>When there is a best answer, and for most the answer; regressions by <code class="docutils literal notranslate"><span class="pre">MOM</span></code> too, and by <code class="docutils literal notranslate"><span class="pre">MPS</span></code> the baseline</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="what-is-asked-of-a-claim">
+<h2>What is asked of a claim<a class="headerlink" href="#what-is-asked-of-a-claim" title="Link to this heading"></a></h2>
+<p>A claim is called <em>proven</em> only where Lean has checked the whole of it. One that is
+<em>worked out, not checked by Lean</em> has all of this:</p>
+<ol class="arabic simple">
+<li><p>the condition or the ceiling as a theorem, written out with its reasons, every
+way to the edge of the parameters’ range named, and what it does not cover
+said;</p></li>
+<li><p>an allowance for rounding wherever two numbers are compared. (For a fit it may
+be an estimate of the rounding; <a class="reference internal" href="Proof%20Record.html"><span class="doc">Proof Record</span></a> says where the numbers are
+enclosed instead. Refusing data asks for more: exact arithmetic, or a margin
+far beyond any rounding);</p></li>
+<li><p>a reading of the mathematics, step by step, by someone who did not write it,
+and then of the code: does it do what the theorem says?</p></li>
+</ol>
+<p>None of that makes it certain. Random samples do not either: they are used to look for
+mistakes, in the mathematics and in the code.</p>
+<p>Data are refused only on one of these grounds, or an argument, that they have no solution. Where
+neither settles a sample, the fit runs, and says <code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">proven&quot;</span></code>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Speed.html" class="btn btn-neutral float-left" title="Speed" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html" class="btn btn-neutral float-right" title="When a Fit Has a Solution: the Mathematics" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

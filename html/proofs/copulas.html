@@ -1,0 +1,1388 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proofs for the Copulas &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Counting the Peaks of One Likelihood" href="counting_peaks.html" />
+    <link rel="prev" title="Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members" href="additive_weibull.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Proofs for the Copulas</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-data-and-the-likelihood">The data and the likelihood</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#bounds-on-the-densities">Bounds on the densities</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#existence-for-one-number">Existence for one number</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-many-peaks-for-one-number">How many peaks, for one number</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-fit-in-hand-for-one-number">The fit in hand, for one number</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-gaussian-of-several-series">The Gaussian of several series</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-student-t-of-two-series">The Student-t of two series</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#vines">Vines</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-dependence-that-follows-covariates">A dependence that follows covariates</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#margins-and-copula-fitted-together">Margins and copula fitted together</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sources">Sources</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">Proofs for the Copulas</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/copulas.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="proofs-for-the-copulas">
+<h1>Proofs for the Copulas<a class="headerlink" href="#proofs-for-the-copulas" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>This page proves when a copula fit has a best answer, says how many peaks its
+likelihood can have, and gives the ceiling by which a fit is proven to be the
+best one. It follows the page <em>Proofs That a Fit Has a Solution</em>, called “the first
+page” below: a condition counts
+as proven only where the proof is written out, and a step that is believed and
+not proven is called “not proven” in its place.</p>
+<table class="docutils align-default" id="id1">
+<caption><span class="caption-text">What is proven here</span><a class="headerlink" href="#id1" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 28.0%" />
+<col style="width: 24.0%" />
+<col style="width: 24.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Fit</p></th>
+<th class="head"><p>Existence</p></th>
+<th class="head"><p>Peaks</p></th>
+<th class="head"><p>The fit in hand</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Clayton, Gumbel, Joe, any number of series; Frank, three or more</p></td>
+<td><p>Theorem 1, for all data without truncation: a condition on the data, both ways, but where the powers of the rows cancel. There it compares values</p></td>
+<td><p>A ceiling that depends on the number of rows alone (Theorem 3). Two can be
+equally good</p></td>
+<td><p>Theorem 5, but for the rounding of the values</p></td>
+</tr>
+<tr class="row-odd"><td><p>Frank and Gaussian, two series</p></td>
+<td><p>Theorem 1, the same, at both ends</p></td>
+<td><p>The same; the Gaussian at most two where every row is seen in both series</p></td>
+<td><p>Theorem 5, but for the rounding of the values</p></td>
+</tr>
+<tr class="row-even"><td><p>AMH</p></td>
+<td><p>Always</p></td>
+<td><p>The same; at most <span class="math notranslate nohighlight">\((3 K + 2) / 2\)</span> for <span class="math notranslate nohighlight">\(K\)</span> different rows, where every row is
+seen in both series</p></td>
+<td><p>Theorem 5, but for the rounding of the values</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gaussian, three series or more</p></td>
+<td><p>Theorem 6. Enough</p></td>
+<td><p>More than one, the most not known. One best answer under Theorem 7</p></td>
+<td><p>Theorems 7 and 8, but for the rounding of the slopes</p></td>
+</tr>
+<tr class="row-even"><td><p>Student-t, two series</p></td>
+<td><p>Theorems 9 and 15: none, or one with the Gaussian counted in. Data between are open</p></td>
+<td><p>More than one at a fixed <span class="math notranslate nohighlight">\(\nu\)</span>; otherwise not known</p></td>
+<td><p>Not proven</p></td>
+</tr>
+<tr class="row-odd"><td><p>Vines</p></td>
+<td><p>Only where every later tree is independence (Theorem 10)</p></td>
+<td><p>More than one, the most not known</p></td>
+<td><p>The same case</p></td>
+</tr>
+<tr class="row-even"><td><p>Dependence with covariates</p></td>
+<td><p>Theorems 11 and 12</p></td>
+<td><p>More than one, the most not known</p></td>
+<td><p>Theorem 13, but for the rounding of the values</p></td>
+</tr>
+<tr class="row-odd"><td><p>Margins and copula together</p></td>
+<td><p>Theorem 14. Enough</p></td>
+<td><p>Not known</p></td>
+<td><p>Not proven</p></td>
+</tr>
+</tbody>
+</table>
+<section id="the-data-and-the-likelihood">
+<h2>The data and the likelihood<a class="headerlink" href="#the-data-and-the-likelihood" title="Link to this heading"></a></h2>
+<p>In all but the last section the margins are fitted first and held. Each age is
+then a probability. A row <span class="math notranslate nohighlight">\(i\)</span>, with the count or weight <span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>, says
+of each of the <span class="math notranslate nohighlight">\(D\)</span> series one of</p>
+<ul class="simple">
+<li><p>its probability <span class="math notranslate nohighlight">\(u\)</span>, with <span class="math notranslate nohighlight">\(0 &lt; u &lt; 1\)</span>: the series is <em>seen</em>;</p></li>
+<li><p>a <em>range</em> for it, a closed interval of positive length in <span class="math notranslate nohighlight">\([0, 1]\)</span>. A
+running unit gives <span class="math notranslate nohighlight">\([u, 1]\)</span>, one found failed <span class="math notranslate nohighlight">\([0, u]\)</span>, an interval
+<span class="math notranslate nohighlight">\([u, u']\)</span>. The range <span class="math notranslate nohighlight">\([0, 1]\)</span> says nothing.</p></li>
+</ul>
+<p>The likelihood of the row is the density of the series seen, times the chance,
+given them, that the others are in their ranges. It is above 0 and continuous
+in the parameters inside their range, as the densities of the families are.
+<span class="math notranslate nohighlight">\(\ell\)</span> is the sum of <span class="math notranslate nohighlight">\(n_i\)</span> times the logs. The densities of the
+margins are a constant and are left out. A row seen in one series at most, all
+the rest of it saying nothing, does not depend on the copula and is left out too.
+There is no truncation, unless it is named.</p>
+<p>A seen series counts below as the range <span class="math notranslate nohighlight">\([u, u]\)</span>. A row is <em>ruled out</em> by
+perfect dependence if no single probability is in all its ranges. It <em>has room</em>
+if it is seen in no series and its ranges share an interval of positive length,
+or if it is seen in some, all at one probability <span class="math notranslate nohighlight">\(u\)</span>, and <span class="math notranslate nohighlight">\(u\)</span> is inside
+each other range and not at an end of it (0 and 1 are not reached, so an end
+there does not count). A row that is neither only <em>touches</em>: what was seen, or the one
+probability that its ranges share, is an end of some range.</p>
+<p><strong>The families with one number.</strong> The Clayton has <span class="math notranslate nohighlight">\(\theta \ge 0\)</span>, the Gumbel
+and the Joe <span class="math notranslate nohighlight">\(\theta \ge 1\)</span>; the Frank any <span class="math notranslate nohighlight">\(\theta\)</span> for two series and
+<span class="math notranslate nohighlight">\(\theta \ge 0\)</span> for more; the AMH <span class="math notranslate nohighlight">\(-1 \le \theta \le 1\)</span>; the Gaussian of
+two series <span class="math notranslate nohighlight">\(-1 &lt; \rho &lt; 1\)</span>. The value that gives independence belongs to the
+range (0, or 1 for the Gumbel and the Joe). For the Clayton and the Frank it is the
+limit <span class="math notranslate nohighlight">\(\theta \to 0\)</span>, at which <span class="math notranslate nohighlight">\(\ell\)</span> is continuous. Whoever leaves it
+out of the Clayton has to say “no best answer” where the best is there.</p>
+<p>A family turned (one series, or both, read as <span class="math notranslate nohighlight">\(1 - u\)</span>) is the family itself
+on data turned the same way. Everything below then holds for the turned
+data. For two series the Frank with <span class="math notranslate nohighlight">\(-\theta\)</span> is the Frank with
+<span class="math notranslate nohighlight">\(\theta\)</span>, and the Gaussian with <span class="math notranslate nohighlight">\(-\rho\)</span> that with <span class="math notranslate nohighlight">\(\rho\)</span>, one series
+turned. So their other end, towards <span class="math notranslate nohighlight">\(u + v = 1\)</span>, is perfect dependence for
+the data turned.</p>
+</section>
+<section id="bounds-on-the-densities">
+<h2>Bounds on the densities<a class="headerlink" href="#bounds-on-the-densities" title="Link to this heading"></a></h2>
+<p>Put each probability on the scale <span class="math notranslate nohighlight">\(t\)</span> of its family, and write <span class="math notranslate nohighlight">\(x_j\)</span> for</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 35.0%" />
+<col style="width: 40.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Family</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(x_j\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(t_j\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Clayton</p></td>
+<td><p><span class="math notranslate nohighlight">\(-\log u_j\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(x_j\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Gumbel</p></td>
+<td><p><span class="math notranslate nohighlight">\(-\log u_j\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(\log x_j\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Joe</p></td>
+<td><p><span class="math notranslate nohighlight">\(-\log(1 - u_j)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(x_j\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Frank</p></td>
+<td><p><span class="math notranslate nohighlight">\(u_j\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(x_j\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Lemma 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(k \ge 2\)</span> <em>series be seen, and let the series 0 have the
+largest</em> <span class="math notranslate nohighlight">\(t_j\)</span> <em>for the Clayton and the Gumbel, and the smallest for the Joe
+and the Frank. Let</em> <span class="math notranslate nohighlight">\(\delta = \sum_j |t_j - t_0|\)</span>. <em>The density</em> <span class="math notranslate nohighlight">\(c_\theta\)</span>
+<em>of the</em> <span class="math notranslate nohighlight">\(k\)</span> <em>series satisfies</em></p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\text{Clayton:} \quad &amp; \log c \le \sum_{i=1}^{k-1} \log(1 + i \theta)
+- \theta \delta + \sum_{j \ne 0} x_j \\
+\text{Gumbel:} \quad &amp; \log c \le \sum_{i=1}^{k-1} \log(i \theta - 1 + k x_0)
+- (\theta - 1) \delta - (k - 1) \log x_0 + \sum_{j \ne 0} x_j \\
+\text{Joe:} \quad &amp; \log c \le \log (k-1)! + (k - 1) \log \theta
+- (\theta - 1) \delta + (k - 1) x_0 \\
+\text{Frank:} \quad &amp; \log c \le \log (k-1)!
++ (k - 1) \log \frac{\theta}{1 - e^{-\theta}} - \theta \delta
+\qquad (\theta &gt; 0) .\end{split}\]</div>
+<p><em>Each right side is concave in</em> <span class="math notranslate nohighlight">\(\theta\)</span>.</p>
+<p><em>Proof.</em> Each copula is <span class="math notranslate nohighlight">\(\psi(\sum_j \psi^{-1}(u_j))\)</span> for a generator
+<span class="math notranslate nohighlight">\(\psi\)</span>, and so is the copula of any of its series, with the same
+<span class="math notranslate nohighlight">\(\psi\)</span>. The density is <span class="math notranslate nohighlight">\(|\psi^{(k)}(T)| \prod_j |d \psi^{-1}(u_j) / d u_j|\)</span>,
+with <span class="math notranslate nohighlight">\(T = \sum_j \psi^{-1}(u_j)\)</span>.</p>
+<p><em>Clayton.</em> <span class="math notranslate nohighlight">\(\psi(t) = (1 + \theta t)^{-1/\theta}\)</span> and
+<span class="math notranslate nohighlight">\(|d\psi^{-1}/du| = u^{-1-\theta} = e^{(1 + \theta) x}\)</span>. With
+<span class="math notranslate nohighlight">\(E = 1 + \theta T = \sum_j e^{\theta x_j} - (k - 1)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[|\psi^{(k)}(T)| = \prod_{i=1}^{k-1} (1 + i \theta) \; E^{-1/\theta - k} .\]</div>
+<p>As <span class="math notranslate nohighlight">\(e^{\theta x_j} \ge 1\)</span>, <span class="math notranslate nohighlight">\(E \ge e^{\theta x_0}\)</span>. So
+<span class="math notranslate nohighlight">\(\log c \le \sum_i \log(1 + i\theta) + (1 + \theta) \sum_j x_j - x_0 - k \theta
+x_0\)</span>, which is the bound.</p>
+<p><em>Gumbel.</em> <span class="math notranslate nohighlight">\(\psi(t) = e^{-t^{1/\theta}}\)</span> and
+<span class="math notranslate nohighlight">\(|d\psi^{-1}/du| = \theta x^{\theta - 1} e^x\)</span>. Let <span class="math notranslate nohighlight">\(A = T^{1/\theta}\)</span>, so
+that <span class="math notranslate nohighlight">\(A^\theta = \sum_j x_j^\theta\)</span> and <span class="math notranslate nohighlight">\(x_0 \le A \le k^{1/\theta} x_0 \le k
+x_0\)</span>. Then <span class="math notranslate nohighlight">\(|\psi^{(k)}(T)| = \theta^{-k} e^{-A} T^{-k} q_k(A)\)</span> with
+<span class="math notranslate nohighlight">\(q_1 = A\)</span> and, as <span class="math notranslate nohighlight">\(dA/dT = A / (\theta T)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[q_{k+1} = (k \theta + A) \, q_k - A \, q_k' .\]</div>
+<p>The coefficient of <span class="math notranslate nohighlight">\(A^j\)</span> in <span class="math notranslate nohighlight">\(q_{k+1}\)</span> is <span class="math notranslate nohighlight">\(k \theta - j\)</span> times that
+in <span class="math notranslate nohighlight">\(q_k\)</span>, with <span class="math notranslate nohighlight">\(1 \le j \le k\)</span>, plus that of <span class="math notranslate nohighlight">\(A^{j-1}\)</span>. As
+<span class="math notranslate nohighlight">\(\theta \ge 1\)</span>, no coefficient is negative. Every power of <span class="math notranslate nohighlight">\(A\)</span> in
+<span class="math notranslate nohighlight">\(q_k\)</span> is at least 1, so <span class="math notranslate nohighlight">\(A q_k' \ge q_k\)</span> and
+<span class="math notranslate nohighlight">\(q_{k+1} \le (k \theta - 1 + A) q_k\)</span>. Therefore
+<span class="math notranslate nohighlight">\(q_k \le A \prod_{i&lt;k} (i\theta - 1 + A)\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[\log c \le -A + (1 - k \theta) \log A + \sum_{i=1}^{k-1} \log(i\theta - 1 + A)
++ (\theta - 1) \sum_j \log x_j + \sum_j x_j .\]</div>
+<p>Put <span class="math notranslate nohighlight">\(x_0\)</span> for <span class="math notranslate nohighlight">\(A\)</span> in the first two terms, which fall with <span class="math notranslate nohighlight">\(A\)</span>, and
+<span class="math notranslate nohighlight">\(k x_0\)</span> in the third.</p>
+<p><em>Joe.</em> <span class="math notranslate nohighlight">\(\psi(t) = 1 - (1 - e^{-t})^{1/\theta}\)</span> and, with
+<span class="math notranslate nohighlight">\(\bar u = 1 - u = e^{-x}\)</span>,
+<span class="math notranslate nohighlight">\(|d\psi^{-1}/du| = \theta \bar u^{\theta - 1} / (1 - \bar u^\theta)\)</span>. Let
+<span class="math notranslate nohighlight">\(p = e^{-T} = \prod_j (1 - \bar u_j^\theta)\)</span> and <span class="math notranslate nohighlight">\(z = p / (1 - p)\)</span>. As
+<span class="math notranslate nohighlight">\(dz/dT = -z (1 + z)\)</span>, <span class="math notranslate nohighlight">\(|\psi^{(k)}(T)| = (1 - p)^{1/\theta} P_k(z) / \theta\)</span>
+with <span class="math notranslate nohighlight">\(P_1 = z\)</span> and</p>
+<div class="math notranslate nohighlight">
+\[P_{k+1} = z (1 + z) P_k' - \frac{z}{\theta} P_k .\]</div>
+<p>The coefficient of <span class="math notranslate nohighlight">\(z^j\)</span> in <span class="math notranslate nohighlight">\(P_{k+1}\)</span> is <span class="math notranslate nohighlight">\(j\)</span> times that in
+<span class="math notranslate nohighlight">\(P_k\)</span> plus <span class="math notranslate nohighlight">\(j - 1 - 1/\theta\)</span> times that of <span class="math notranslate nohighlight">\(z^{j-1}\)</span>, which is there
+from <span class="math notranslate nohighlight">\(j = 2\)</span> on. So none is negative. <span class="math notranslate nohighlight">\(P_k\)</span> has degree <span class="math notranslate nohighlight">\(k\)</span>, so
+<span class="math notranslate nohighlight">\(z P_k' \le k P_k\)</span> and <span class="math notranslate nohighlight">\(P_{k+1} \le k (1 + z) P_k\)</span>. Therefore
+<span class="math notranslate nohighlight">\(P_k \le (k-1)! \, z (1 + z)^{k-1} = (k-1)! \, p \, (1 - p)^{-k}\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[c = \theta^{k-1} (1 - p)^{1/\theta} \, \frac{P_k}{p} \prod_j \bar
+u_j^{\theta-1} \le (k-1)! \, \theta^{k-1} (1 - p)^{1/\theta - k} \prod_j \bar
+u_j^{\theta - 1} .\]</div>
+<p>As <span class="math notranslate nohighlight">\(1 - p \ge \bar u_0^\theta\)</span> and <span class="math notranslate nohighlight">\(1/\theta - k &lt; 0\)</span>, the power of
+<span class="math notranslate nohighlight">\(1 - p\)</span> is at most <span class="math notranslate nohighlight">\(\bar u_0^{1 - k\theta}\)</span>. Take logs.</p>
+<p><em>Frank.</em> Let <span class="math notranslate nohighlight">\(g_j = 1 - e^{-\theta u_j}\)</span> and <span class="math notranslate nohighlight">\(G = 1 - e^{-\theta}\)</span>.
+<span class="math notranslate nohighlight">\(\psi(t) = -\frac{1}{\theta} \log(1 - G e^{-t}) = \frac{1}{\theta} \sum_{m \ge 1}
+\frac{(G e^{-t})^m}{m}\)</span> and
+<span class="math notranslate nohighlight">\(|d\psi^{-1}/du| = \theta e^{-\theta u} / g\)</span>. With <span class="math notranslate nohighlight">\(p = G e^{-T} = G \prod_j
+(g_j / G)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\theta \, |\psi^{(k)}(T)| = \sum_{m \ge 1} m^{k-1} p^m = \frac{p \, E_{k-1}(p)}{(1 -
+p)^k} ,\]</div>
+<p>where <span class="math notranslate nohighlight">\(E_{k-1}\)</span> is the Eulerian polynomial. Its coefficients are not negative
+and add up to <span class="math notranslate nohighlight">\((k-1)!\)</span>, so <span class="math notranslate nohighlight">\(E_{k-1}(p) \le (k-1)!\)</span>. As <span class="math notranslate nohighlight">\(g_j \le G\)</span>,
+<span class="math notranslate nohighlight">\(p \le g_0\)</span> and <span class="math notranslate nohighlight">\(1 - p \ge e^{-\theta u_0}\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[c = \theta^{k-1} G^{1-k} \, \frac{E_{k-1}(p)}{(1 - p)^k} \prod_j e^{-\theta u_j}
+\le (k-1)! \left( \frac{\theta}{G} \right)^{k-1} e^{-\theta \sum_j (u_j - u_0)} .\]</div>
+<p><em>Concave.</em> The logs of <span class="math notranslate nohighlight">\(1 + i\theta\)</span>, <span class="math notranslate nohighlight">\(i\theta - 1 + k x_0\)</span> and
+<span class="math notranslate nohighlight">\(\theta\)</span> are. The second derivative of <span class="math notranslate nohighlight">\(\log(\theta / (1 -
+e^{-\theta}))\)</span> is <span class="math notranslate nohighlight">\(-1/\theta^2 + 1/(4 \sinh^2(\theta/2)) \le 0\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 2.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\gamma(u)\)</span> <em>be</em> <span class="math notranslate nohighlight">\(u\)</span> <em>for the Clayton,</em>
+<span class="math notranslate nohighlight">\(-u \log u\)</span> <em>for the Gumbel,</em> <span class="math notranslate nohighlight">\(1 - u\)</span> <em>for the Joe and 1 for the Frank. Let
+a row have</em> <span class="math notranslate nohighlight">\(k\)</span> <em>series seen, all at</em> <span class="math notranslate nohighlight">\(u\)</span>, <span class="math notranslate nohighlight">\(a\)</span> <em>with the range</em>
+<span class="math notranslate nohighlight">\([0, u]\)</span> <em>and</em> <span class="math notranslate nohighlight">\(b\)</span> <em>with</em> <span class="math notranslate nohighlight">\([u, 1]\)</span>; <em>of any others it says nothing.</em> <em>As</em> <span class="math notranslate nohighlight">\(\theta \to \infty\)</span>, <em>the
+likelihood of the row over what follows tends to 1:</em></p>
+<div class="math notranslate nohighlight">
+\[\begin{split}k \ge 1 : \quad &amp; \frac{(k-1)!}{k^k} \left( \frac{\theta}{\gamma(u)}
+\right)^{k-1} \chi , \qquad \chi = \sum_{j=0}^{b} (-1)^j \binom{b}{j} \left(
+\frac{k}{k + a + j} \right)^k , \quad 0 &lt; \chi \le 1 ; \\
+k = 0, \; a, b \ge 1 : \quad &amp; \frac{\gamma(u)}{\theta} \, \omega , \qquad
+\omega = -\sum_{j=0}^{b} (-1)^j \binom{b}{j} \log(a + j) &gt; 0 .\end{split}\]</div>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(\tau = \psi^{-1}(u)\)</span>. The chance that some series are at most
+<span class="math notranslate nohighlight">\(u\)</span> is <span class="math notranslate nohighlight">\(\psi\)</span> of <span class="math notranslate nohighlight">\(\tau\)</span> times their number, and “at least
+<span class="math notranslate nohighlight">\(u\)</span>” is “any” less “at most”. So the likelihood is</p>
+<div class="math notranslate nohighlight">
+\[\left| \frac{d \psi^{-1}}{du} \right|^k \sum_{j=0}^b (-1)^j \binom{b}{j} \,
+|\psi^{(k)}((k + a + j) \tau)| .\]</div>
+<p><em>For</em> <span class="math notranslate nohighlight">\(k \ge 1\)</span> it is enough to show, for a fixed <span class="math notranslate nohighlight">\(\lambda \ge k\)</span>, that</p>
+<div class="math notranslate nohighlight">
+\[\text{(i)} \;\; \frac{|\psi^{(k)}(\lambda \tau)|}{|\psi^{(k)}(k \tau)|} \to \left(
+\frac{k}{\lambda} \right)^k , \qquad \text{(ii)} \;\; \text{the density } c \text{ is }
+\frac{(k-1)!}{k^k} \left( \frac{\theta}{\gamma(u)} \right)^{k-1} (1 + o(1)) .\]</div>
+<p>The notation is that of Lemma 1, and all <span class="math notranslate nohighlight">\(x_j\)</span> are <span class="math notranslate nohighlight">\(x\)</span>.</p>
+<ul class="simple">
+<li><p><em>Clayton.</em> <span class="math notranslate nohighlight">\(\theta \tau = u^{-\theta} - 1 \to \infty\)</span>. (i) is
+<span class="math notranslate nohighlight">\([(1 + k \theta \tau) / (1 + \lambda \theta \tau)]^{k + 1/\theta}\)</span>. And
+<span class="math notranslate nohighlight">\(c = \prod_{i&lt;k} (1 + i\theta) \, E^{-k - 1/\theta} e^{(1 + \theta) k x}\)</span> with
+<span class="math notranslate nohighlight">\(E = k e^{\theta x} (1 + o(1))\)</span> and <span class="math notranslate nohighlight">\(o(1)\)</span> of the order <span class="math notranslate nohighlight">\(e^{-\theta x}\)</span>,
+so <span class="math notranslate nohighlight">\(c = (k-1)! \, \theta^{k-1} k^{-k} e^{(k-1) x} (1 + o(1))\)</span>.</p></li>
+<li><p><em>Gumbel.</em> <span class="math notranslate nohighlight">\(|\psi^{(k)}(T)|\)</span> is <span class="math notranslate nohighlight">\(\theta^{-k} T^{-k} e^{-A} q_k(A)\)</span> with
+<span class="math notranslate nohighlight">\(A = (\lambda \tau)^{1/\theta} = \lambda^{1/\theta} x \to x\)</span>. As <span class="math notranslate nohighlight">\(q_k\)</span> has no
+negative coefficient and degree <span class="math notranslate nohighlight">\(k\)</span>, its values at two <span class="math notranslate nohighlight">\(A\)</span> whose ratio tends to 1 have a
+ratio that tends to 1. That is (i). The coefficient of <span class="math notranslate nohighlight">\(A\)</span> in <span class="math notranslate nohighlight">\(q_k\)</span> is
+<span class="math notranslate nohighlight">\(\prod_{i&lt;k} (i\theta - 1)\)</span>, and that of <span class="math notranslate nohighlight">\(A^j\)</span> is of the order
+<span class="math notranslate nohighlight">\(\theta^{k-j}\)</span>, so <span class="math notranslate nohighlight">\(q_k(A) = (k-1)! \, \theta^{k-1} x \, (1 + o(1))\)</span> and <span class="math notranslate nohighlight">\(c = e^{-A} A^{-k\theta}
+q_k(A) \, x^{k (\theta - 1)} e^{kx} = (k-1)! \, \theta^{k-1} k^{-k} x^{1-k} e^{(k-1)
+x} (1 + o(1))\)</span>.</p></li>
+<li><p><em>Joe.</em> With <span class="math notranslate nohighlight">\(\bar u = 1 - u\)</span>, <span class="math notranslate nohighlight">\(\tau = -\log(1 - \bar u^\theta)\)</span> and
+<span class="math notranslate nohighlight">\(1 - p = 1 - e^{-\lambda \tau}\)</span> are <span class="math notranslate nohighlight">\(\bar u^\theta\)</span> and
+<span class="math notranslate nohighlight">\(\lambda \bar u^\theta\)</span>, times <span class="math notranslate nohighlight">\(1 + o(1)\)</span>. <span class="math notranslate nohighlight">\(z \to \infty\)</span>, the coefficients of
+<span class="math notranslate nohighlight">\(P_k\)</span> are bounded, and that of <span class="math notranslate nohighlight">\(z^k\)</span> is <span class="math notranslate nohighlight">\(\prod_{i&lt;k} (i - 1/\theta)\)</span>. So
+<span class="math notranslate nohighlight">\(|\psi^{(k)}|\)</span> is <span class="math notranslate nohighlight">\((1 - p)^{1/\theta - k} (k-1)! / \theta\)</span>, times <span class="math notranslate nohighlight">\(1 + o(1)\)</span>. That is
+(i), as <span class="math notranslate nohighlight">\((\lambda/k)^{1/\theta} \to 1\)</span>; and <span class="math notranslate nohighlight">\(c = \theta^{k-1} (k-1)! \, (k \bar
+u^\theta)^{1/\theta - k} \bar u^{k (\theta - 1)} (1 + o(1))\)</span>, which is (ii).</p></li>
+<li><p><em>Frank.</em> <span class="math notranslate nohighlight">\(\tau = \log(G / g)\)</span>, so <span class="math notranslate nohighlight">\(1 - p = 1 - G e^{-\lambda \tau}\)</span> is
+<span class="math notranslate nohighlight">\(\lambda e^{-\theta u} (1 + o(1))\)</span>, and <span class="math notranslate nohighlight">\(E_{k-1}(p) \to (k-1)!\)</span>. That is (i), and
+the formula for <span class="math notranslate nohighlight">\(c\)</span> in Lemma 1’s proof gives (ii).</p></li>
+</ul>
+<p><em>That</em> <span class="math notranslate nohighlight">\(\chi &gt; 0\)</span>: it is the mean of <span class="math notranslate nohighlight">\(e^{-as} (1 - e^{-s})^b\)</span> for <span class="math notranslate nohighlight">\(s\)</span>
+with the density <span class="math notranslate nohighlight">\(k^k s^{k-1} e^{-ks} / (k-1)!\)</span>.</p>
+<p><em>For</em> <span class="math notranslate nohighlight">\(k = 0\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\psi(\lambda \tau) = u - \frac{\gamma(u)}{\theta} \log \lambda + o(1/\theta) .\]</div>
+<p><em>Clayton:</em> <span class="math notranslate nohighlight">\(\psi(\lambda \tau) = u \, [\lambda (1 - u^\theta) + u^\theta]^{-1/\theta}\)</span>.
+<em>Gumbel:</em> <span class="math notranslate nohighlight">\(\exp(-\lambda^{1/\theta} x)\)</span>. <em>Joe:</em> <span class="math notranslate nohighlight">\(1 - (1 - e^{-\lambda
+\tau})^{1/\theta} = 1 - \bar u \, [\lambda (1 + o(1))]^{1/\theta}\)</span>. <em>Frank:</em>
+<span class="math notranslate nohighlight">\(-\frac1\theta \log(1 - p) = u - \frac1\theta \log(\lambda (1 + o(1)))\)</span>. In the sum the
+<span class="math notranslate nohighlight">\(u\)</span> cancel, as <span class="math notranslate nohighlight">\(b \ge 1\)</span>. And <span class="math notranslate nohighlight">\(\omega = \int_0^\infty e^{-as} (1 -
+e^{-s})^b \, ds / s &gt; 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 3.</strong> <em>In each of the four families a row that is ruled out has a likelihood
+of at most</em> <span class="math notranslate nohighlight">\(C (1 + \theta)^D e^{-\theta d}\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(d &gt; 0\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(C\)</span> <em>that depend on the row alone. Any other row has one of at most</em>
+<span class="math notranslate nohighlight">\(C (1 + \theta)^{D-1}\)</span>.</p>
+<p><em>Proof.</em> The second sentence: the density of the series seen is at most that by
+Lemma 1, as <span class="math notranslate nohighlight">\(\delta \ge 0\)</span>, or 1 for one series, and the rest is a chance.</p>
+<p>The first: intervals on a line that share no point have two among them that are
+apart (the one with the highest lower end and the one with the lowest upper end).
+There are three cases.</p>
+<ul class="simple">
+<li><p><em>Two series are seen, at different probabilities.</em> Then <span class="math notranslate nohighlight">\(\delta &gt; 0\)</span> in
+Lemma 1, and the rest of the row is a chance.</p></li>
+<li><p><em>Some series are seen, all at</em> <span class="math notranslate nohighlight">\(u\)</span>, <em>and a range</em> <span class="math notranslate nohighlight">\(J\)</span> <em>does not hold</em>
+<span class="math notranslate nohighlight">\(u\)</span>. The likelihood is at most the integral over <span class="math notranslate nohighlight">\(v \in J\)</span> of the
+density of those seen and of <span class="math notranslate nohighlight">\(v\)</span>. Use Lemma 1 for these <span class="math notranslate nohighlight">\(k + 1\)</span>
+series. <span class="math notranslate nohighlight">\(\delta\)</span> is at least the distance on the scale <span class="math notranslate nohighlight">\(t\)</span> from
+<span class="math notranslate nohighlight">\(u\)</span> to <span class="math notranslate nohighlight">\(J\)</span>. What does not fall with <span class="math notranslate nohighlight">\(\theta\)</span> is at most a constant
+times <span class="math notranslate nohighlight">\((1 + \theta)^k\)</span> over the whole of <span class="math notranslate nohighlight">\(J\)</span>. <em>Clayton:</em> the largest
+<span class="math notranslate nohighlight">\(x_j\)</span> is not in the last sum, and the others are at most <span class="math notranslate nohighlight">\(-\log u\)</span>.
+<em>Gumbel:</em> the same, and <span class="math notranslate nohighlight">\((i\theta - 1 + (k+1) x_0) / x_0 \le i\theta / x_0 + k +
+1\)</span> with <span class="math notranslate nohighlight">\(x_0 \ge -\log u\)</span>. <em>Joe:</em> the smallest <span class="math notranslate nohighlight">\(x_j\)</span> is at most
+<span class="math notranslate nohighlight">\(-\log(1 - u)\)</span>. <em>Frank:</em> there is nothing to bound.</p></li>
+<li><p><em>No series is seen, and one range is in</em> <span class="math notranslate nohighlight">\([0, s]\)</span> <em>and another in</em>
+<span class="math notranslate nohighlight">\([s', 1]\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(s &lt; s'\)</span>. The likelihood is at most the integral of
+the density of the two series over <span class="math notranslate nohighlight">\(u \le s\)</span>, <span class="math notranslate nohighlight">\(v \ge s'\)</span>. In Lemma 1
+with <span class="math notranslate nohighlight">\(k = 2\)</span>, <span class="math notranslate nohighlight">\(\delta\)</span> is at least the distance from <span class="math notranslate nohighlight">\(s\)</span> to
+<span class="math notranslate nohighlight">\(s'\)</span>, and the rest is bounded there: for the Clayton <span class="math notranslate nohighlight">\(e^{x_j} = 1/v \le
+1/s'\)</span> for the smaller <span class="math notranslate nohighlight">\(x_j\)</span>; for the Gumbel the same, and <span class="math notranslate nohighlight">\((\theta - 1 + 2
+x_0) / x_0 \le \theta / x_0 + 2\)</span> with <span class="math notranslate nohighlight">\(x_0 \ge -\log s\)</span>; for the Joe
+<span class="math notranslate nohighlight">\(e^{x_0} = 1 / (1 - u) \le 1/(1 - s)\)</span>.</p></li>
+</ul>
+<p>If series are seen and two ranges are apart, then one of them does not hold what
+was seen, which is the second case. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 4.</strong> <em>For the Gaussian of two series, with</em> <span class="math notranslate nohighlight">\(e = 1 - \rho^2\)</span> <em>and</em> <span class="math notranslate nohighlight">\(a\)</span>,
+<span class="math notranslate nohighlight">\(b\)</span> <em>the normal scores of</em> <span class="math notranslate nohighlight">\(u\)</span>, <span class="math notranslate nohighlight">\(v\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\log c = -\tfrac12 \log e - \frac{\rho (a - b)^2}{2 e} + \frac{\rho (a^2 +
+b^2)}{2 (1 + \rho)} .\]</div>
+<p><em>As</em> <span class="math notranslate nohighlight">\(\rho \to 1\)</span>, <em>a row that is ruled out has a likelihood of at most</em>
+<span class="math notranslate nohighlight">\(C e^{-1/2} \exp(-d / e)\)</span> <em>with</em> <span class="math notranslate nohighlight">\(d &gt; 0\)</span>. <em>A row seen in both series at one
+probability has</em> <span class="math notranslate nohighlight">\(e^{-1/2} \, e^{a^2/2} (1 + o(1))\)</span>; <em>one seen in one series, at an end of the
+range of the other, tends to</em> <span class="math notranslate nohighlight">\(\frac12\)</span>; <em>and one with the ranges</em> <span class="math notranslate nohighlight">\([0, u]\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\([u, 1]\)</span> <em>has</em> <span class="math notranslate nohighlight">\(\frac{1}{2\pi} \, e^{1/2} \, e^{-a^2/2} (1 + o(1))\)</span>. <em>Any other is at most 1.</em></p>
+<p><em>Proof.</em> The formula is the ratio of the normal densities, with
+<span class="math notranslate nohighlight">\(\rho^2 (a^2 + b^2) - 2 \rho a b = \rho (a - b)^2 - \rho (1 - \rho) (a^2 +
+b^2)\)</span>. It gives the rows seen in both series. Given <span class="math notranslate nohighlight">\(a\)</span>, the other score is
+normal with the mean <span class="math notranslate nohighlight">\(\rho a\)</span> and the variance <span class="math notranslate nohighlight">\(e\)</span>; a range that does not
+hold <span class="math notranslate nohighlight">\(u\)</span> stays a positive distance from <span class="math notranslate nohighlight">\(\rho a\)</span>, so its chance is
+at most <span class="math notranslate nohighlight">\(e^{-d/e}\)</span>. For two ranges apart, up to <span class="math notranslate nohighlight">\(\alpha\)</span> and from
+<span class="math notranslate nohighlight">\(\beta &gt; \alpha\)</span>, the difference of the scores is normal with the variance
+<span class="math notranslate nohighlight">\(2 (1 - \rho)\)</span> and has to be <span class="math notranslate nohighlight">\(\beta - \alpha\)</span> or more. Given <span class="math notranslate nohighlight">\(a\)</span>, the
+chance of a score below <span class="math notranslate nohighlight">\(a\)</span> is <span class="math notranslate nohighlight">\(\Phi((1 - \rho) a / \sqrt e) \to \frac12\)</span>. The
+chance of the last kind of row is 0 at <span class="math notranslate nohighlight">\(\rho = 1\)</span>, and its slope in <span class="math notranslate nohighlight">\(\rho\)</span> is minus
+the density at <span class="math notranslate nohighlight">\((a, a)\)</span> (Plackett 1954), so it is <span class="math notranslate nohighlight">\(\frac{1}{2\pi} \int_\rho^1 (1 - t^2)^{-1/2}
+e^{-a^2/(1 + t)} \, dt\)</span>, and <span class="math notranslate nohighlight">\(\int_\rho^1 (1 - t^2)^{-1/2} dt = \arccos \rho = \sqrt e \, (1 +
+o(1))\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="existence-for-one-number">
+<h2>Existence for one number<a class="headerlink" href="#existence-for-one-number" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>Take the Clayton, Gumbel, Joe or Frank of</em> <span class="math notranslate nohighlight">\(D \ge 2\)</span> <em>series, or
+the Gaussian of two, and the end of perfect dependence</em> (<span class="math notranslate nohighlight">\(\theta \to \infty\)</span>,
+<span class="math notranslate nohighlight">\(\rho \to 1\)</span>).</p>
+<p><em>A row that is not ruled out has a</em> power: <span class="math notranslate nohighlight">\(k - 1\)</span> <em>if it is seen in</em> <span class="math notranslate nohighlight">\(k \ge 1\)</span>
+<em>series;</em> <span class="math notranslate nohighlight">\(-1\)</span> <em>if it is seen in none and its ranges share one point only; 0 if it is seen in none
+and has room. Let</em> <span class="math notranslate nohighlight">\(S\)</span> <em>be the sum of the powers, each times its</em> <span class="math notranslate nohighlight">\(n_i\)</span>.</p>
+<p><em>(a)</em> <em>If some row is ruled out,</em> <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span>.</p>
+<p><em>(b)</em> <em>If none is,</em> <span class="math notranslate nohighlight">\(\ell \to \infty\)</span> <em>for</em> <span class="math notranslate nohighlight">\(S &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span> <em>for</em>
+<span class="math notranslate nohighlight">\(S &lt; 0\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>tends to a finite limit for</em> <span class="math notranslate nohighlight">\(S = 0\)</span>.</p>
+<p><em>(c)</em> <em>If every row has room and power 0, and each is seen in one series, or has only ranges of the form</em>
+<span class="math notranslate nohighlight">\([0, w_j]\)</span>, <em>or only of the form</em> <span class="math notranslate nohighlight">\([w_j, 1]\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is everywhere below its
+limit.</em></p>
+<p><em>Let</em> <span class="math notranslate nohighlight">\(B^*\)</span> <em>be that limit; for the Frank and the Gaussian of two series, the higher of the limits at
+their two ends. There is a best answer if and only if</em> <span class="math notranslate nohighlight">\(\ell \ge B^*\)</span> <em>at some parameter. So there is
+one if</em> <span class="math notranslate nohighlight">\(B^* = -\infty\)</span>, <em>and none if</em> <span class="math notranslate nohighlight">\(B^* = \infty\)</span> <em>or in case (c). Where</em> <span class="math notranslate nohighlight">\(B^*\)</span> <em>is finite the values decide.</em></p>
+<p><em>Proof.</em> (a) By Lemma 3 the row’s log-likelihood is at most <span class="math notranslate nohighlight">\(C + D \log(1 +
+\theta) - \theta d\)</span> and all the others add at most a constant times <span class="math notranslate nohighlight">\(1 + \log(1
++ \theta)\)</span>. A line beats a logarithm. For the Gaussian, Lemma 4 gives <span class="math notranslate nohighlight">\(-d/e\)</span>
+against <span class="math notranslate nohighlight">\(\log(1/e)\)</span>.</p>
+<p>(b) Take a row that is not ruled out. Let <span class="math notranslate nohighlight">\(u\)</span> be what was seen, or the single point shared.
+Replace each range that has <span class="math notranslate nohighlight">\(u\)</span> for its upper end by <span class="math notranslate nohighlight">\([0, u]\)</span>, each that has it for its lower end by
+<span class="math notranslate nohighlight">\([u, 1]\)</span>, and each that has it inside by <span class="math notranslate nohighlight">\([0, 1]\)</span>. Each range has then grown by one or two
+intervals that do not come up to <span class="math notranslate nohighlight">\(u\)</span>, and the likelihood by at most the sum of those of the rows in which
+such an interval is the range of its series. Each of these rows is ruled out: by <span class="math notranslate nohighlight">\(u\)</span>, if a series was seen; and if
+none was, by a range <span class="math notranslate nohighlight">\([0, u]\)</span> or <span class="math notranslate nohighlight">\([u, 1]\)</span> of another series, on the other side of <span class="math notranslate nohighlight">\(u\)</span> from the interval,
+as there is one of each. So by Lemma 3 the likelihood has grown by at most <span class="math notranslate nohighlight">\(C (1 + \theta)^D e^{-\theta d}\)</span>. That is
+nothing against the terms of Lemma 2, which are powers of <span class="math notranslate nohighlight">\(\theta\)</span>. So the row’s log-likelihood is its power times
+<span class="math notranslate nohighlight">\(\log \theta\)</span>, and a constant, and <span class="math notranslate nohighlight">\(o(1)\)</span>.</p>
+<p>If no series is seen and the ranges share an interval: the chance that two series are on different sides of
+a gap <span class="math notranslate nohighlight">\((s, s')\)</span> tends to 0, by the third case of Lemma 3. So the copula tends to that of a single probability shared by
+all series, and the likelihood to the length shared.</p>
+<p>The sum is <span class="math notranslate nohighlight">\(S \log \theta\)</span> and a constant and <span class="math notranslate nohighlight">\(o(1)\)</span>. For the Gaussian, Lemma 4 gives the same with
+<span class="math notranslate nohighlight">\(e^{-1/2}\)</span> in the place of <span class="math notranslate nohighlight">\(\theta\)</span>.</p>
+<p>(c) A row seen in one series is a chance below 1, as its other ranges do not take in
+everything and the density is above 0 everywhere, and it tends to 1. A row seen in
+none, with the ranges <span class="math notranslate nohighlight">\([0, w_j]\)</span>, is at most the chance of the smallest
+<span class="math notranslate nohighlight">\(w_j\)</span>, which is the length shared; it is below it, as the density is above 0
+where that series is in its range and another is not. It tends to it. (If no other
+range says anything, the row does not depend on <span class="math notranslate nohighlight">\(\theta\)</span> and was left out.) The
+same holds for <span class="math notranslate nohighlight">\([w_j, 1]\)</span>.</p>
+<p><em>The last statement.</em> <span class="math notranslate nohighlight">\(\ell\)</span> is continuous on its range, a closed end included. If <span class="math notranslate nohighlight">\(B^* = \infty\)</span> there is no best
+answer, and no parameter reaches it. Let <span class="math notranslate nohighlight">\(B^* &lt; \infty\)</span>. If <span class="math notranslate nohighlight">\(\ell &gt; B^*\)</span> at some point, the points at least as good
+as that one are closed and bounded, and there is a best answer. If
+<span class="math notranslate nohighlight">\(\ell \le B^*\)</span> everywhere, a point with <span class="math notranslate nohighlight">\(\ell = B^*\)</span> is a best answer, and
+without one there is none, as the values come near <span class="math notranslate nohighlight">\(B^*\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Corollary.</strong> <em>Let every row be seen in two series or more. The
+Clayton, Gumbel and Joe, and the Frank of three or more series, have a best answer if
+and only if some row is ruled out. The Frank and the Gaussian of two series have one
+if and only if some row has</em> <span class="math notranslate nohighlight">\(u \ne v\)</span> <em>and some row, the same or another, has</em>
+<span class="math notranslate nohighlight">\(u + v \ne 1\)</span>.</p>
+<p><em>Proof.</em> If none is ruled out, each has the power 1 or more, so <span class="math notranslate nohighlight">\(S &gt; 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>For two series</em>, take one end, and let no row be ruled out there. Let <span class="math notranslate nohighlight">\(n_=\)</span> be the weight of the rows seen in both
+series (at one probability), and <span class="math notranslate nohighlight">\(n_|\)</span> that of the rows seen in neither whose two ranges share
+one probability only. Then <span class="math notranslate nohighlight">\(S = n_= - n_|\)</span>. A row seen in one series and censored in the other at the same probability has the
+power 0, and changes nothing. So:</p>
+<ul class="simple">
+<li><p>the Clayton, Gumbel and Joe have none for <span class="math notranslate nohighlight">\(n_= &gt; n_|\)</span>, and one for <span class="math notranslate nohighlight">\(n_= &lt; n_|\)</span>;</p></li>
+<li><p>the Frank and the Gaussian have two ends, and the count is made at each, for the other end with one series turned. There is none if
+<span class="math notranslate nohighlight">\(n_= &gt; n_|\)</span> at either end. There is one if at each end a row is ruled out or <span class="math notranslate nohighlight">\(n_= &lt; n_|\)</span>. One end is not enough: one row seen
+at <span class="math notranslate nohighlight">\((\frac12, \frac12)\)</span>, and a weight of 2 on the ranges <span class="math notranslate nohighlight">\([0, 0.3]\)</span> and <span class="math notranslate nohighlight">\([0.3, 1]\)</span>, have <span class="math notranslate nohighlight">\(S = -1\)</span> towards <span class="math notranslate nohighlight">\(u =
+v\)</span>. With the second series turned the ranges are <span class="math notranslate nohighlight">\([0, 0.3]\)</span> and <span class="math notranslate nohighlight">\([0, 0.7]\)</span>, which have room, so <span class="math notranslate nohighlight">\(S = 1\)</span> there, and there is no
+best answer.</p></li>
+</ul>
+<p><em>Where</em> <span class="math notranslate nohighlight">\(S = 0\)</span> the theorem gives no condition on the data that could be read off them, but in case (c). It says which number to compare <span class="math notranslate nohighlight">\(\ell\)</span>
+with. By Lemma 2 the limit is the sum of <span class="math notranslate nohighlight">\(n_i\)</span> times the log of</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\((k-1)! \, k^{-k} \, \gamma(u)^{1-k} \, \chi\)</span> for a row seen in <span class="math notranslate nohighlight">\(k \ge 1\)</span> series, all at <span class="math notranslate nohighlight">\(u\)</span>;</p></li>
+<li><p><span class="math notranslate nohighlight">\(\gamma(u) \, \omega\)</span> for one seen in none whose ranges share <span class="math notranslate nohighlight">\(u\)</span> only;</p></li>
+<li><p>the length shared, for one seen in none that has room.</p></li>
+</ul>
+<p>For the Gaussian they are <span class="math notranslate nohighlight">\(e^{a^2/2}\)</span>, 1 or <span class="math notranslate nohighlight">\(\frac12\)</span>, <span class="math notranslate nohighlight">\(e^{-a^2/2} / (2\pi)\)</span> and the length, by Lemma 4.</p>
+<p><strong>Truncation.</strong> The mass of a window, a range for each series, divides the likelihood of its row. It is at most 1, so for
+<span class="math notranslate nohighlight">\(S &gt; 0\)</span> and no row ruled out <span class="math notranslate nohighlight">\(\ell\)</span> still has no bound. And (a) holds where the ranges of every window share an interval of positive
+length: by the proof of (b) each mass then tends to that length, and it is above 0 and continuous before, so from independence to that end it is at least
+some number above 0, and the windows add at most a constant there. For the other end of the Frank and the Gaussian of two series the same is asked with one
+series turned: <span class="math notranslate nohighlight">\([0, 0.3]\)</span> in both share an interval towards <span class="math notranslate nohighlight">\(u = v\)</span> and nothing towards <span class="math notranslate nohighlight">\(u + v = 1\)</span>.</p>
+<p><em>Open:</em> (a) for a window whose ranges share no interval, as its mass falls too; and with any window, <span class="math notranslate nohighlight">\(S &lt; 0\)</span>, <span class="math notranslate nohighlight">\(S = 0\)</span> and (c).</p>
+<p><strong>The share of a window that a row is.</strong> Let one series of a row have the window <span class="math notranslate nohighlight">\(W = [a, b]\)</span>, a range of its own probabilities, and let the row say of
+it that it is in <span class="math notranslate nohighlight">\(B \subseteq W\)</span>, of length <span class="math notranslate nohighlight">\(|B| &gt; 0\)</span>. <em>With the margins held, the log likelihood of the row is a function of the copula’s parameters
+plus</em> <span class="math notranslate nohighlight">\(\log(|B| / |W|)\)</span>, <em>which does not depend on them. Leaving that number out changes no best answer, no peak, no difference of two values of</em>
+<span class="math notranslate nohighlight">\(\ell\)</span> <em>and no slope.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(g_\theta(v)\)</span> be the likelihood of what the row says of the other series, together with the density of this one at <span class="math notranslate nohighlight">\(v\)</span>, and <span class="math notranslate nohighlight">\(h_\theta(v)\)</span>
+the same for the windows of the others in the place of what is said of them. The likelihood of the row is <span class="math notranslate nohighlight">\(\int_B g_\theta \, / \int_W h_\theta\)</span>, which is</p>
+<div class="math notranslate nohighlight">
+\[\frac{|B|^{-1} \int_B g_\theta}{|W|^{-1} \int_W h_\theta} \cdot \frac{|B|}{|W|} .\]</div>
+<p>The ends of <span class="math notranslate nohighlight">\(B\)</span> and <span class="math notranslate nohighlight">\(W\)</span> are values of the margin alone, so the last factor is the same at every <span class="math notranslate nohighlight">\(\theta\)</span>. The logs add, and a number added to
+<span class="math notranslate nohighlight">\(\ell\)</span> moves none of the four. <span class="math notranslate nohighlight">\(\blacksquare\)</span> <em>A series that is seen has the density of its margin for</em> <span class="math notranslate nohighlight">\(|B|\)</span>, <em>by the same step.</em></p>
+<p>It is left out where it is so small that the sum would lose the other rows. A sum of doubles near <span class="math notranslate nohighlight">\(-10^{13}\)</span> holds them to <span class="math notranslate nohighlight">\(10^{-3}\)</span> only. The
+likelihood that a fit reports has it.</p>
+<p><strong>Theorem 2.</strong> <em>The AMH always has a best answer.</em></p>
+<p><em>Proof.</em> Its range is closed and bounded, and <span class="math notranslate nohighlight">\(\ell\)</span> is continuous on it:
+<span class="math notranslate nohighlight">\(1 - \theta (1 - u)(1 - v) &gt; 0\)</span> for <span class="math notranslate nohighlight">\(u, v &gt; 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>With truncation</em> it holds too, as the mass of a window is above 0 and continuous.</p>
+</section>
+<section id="how-many-peaks-for-one-number">
+<h2>How many peaks, for one number<a class="headerlink" href="#how-many-peaks-for-one-number" title="Link to this heading"></a></h2>
+<p><strong>Theorem 3.</strong> <em>For each of the families with one number, and each kind of data
+(windows included) there is a ceiling on the number of peaks that depends only on the number of
+different rows and of series, unless</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is the same at every parameter.</em></p>
+<p><em>Proof.</em> A <em>Pfaffian chain</em> on an interval is a list of functions
+<span class="math notranslate nohighlight">\(f_1, \ldots, f_r\)</span> such that each <span class="math notranslate nohighlight">\(f_j'\)</span> is a polynomial in the variable
+and <span class="math notranslate nohighlight">\(f_1, \ldots, f_j\)</span>. A function that is a polynomial in them, and not 0
+everywhere, has a number of isolated zeros below a ceiling that
+depends only on <span class="math notranslate nohighlight">\(r\)</span> and on the degrees (Khovanskii, <em>Fewnomials</em>, 1991). His theorem counts the zeros at which
+the slope is not 0. That is enough: let <span class="math notranslate nohighlight">\(f\)</span> have <span class="math notranslate nohighlight">\(q\)</span> isolated zeros. For a small
+<span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span> each of them gives a zero of <span class="math notranslate nohighlight">\(f - \epsilon\)</span> or of <span class="math notranslate nohighlight">\(f + \epsilon\)</span> close by, and
+for almost every such <span class="math notranslate nohighlight">\(\epsilon\)</span> no zero of either has the slope 0 (Sard). Both functions have the
+same chain and degrees, so <span class="math notranslate nohighlight">\(q\)</span> is at most twice his ceiling. It is
+enough to write <span class="math notranslate nohighlight">\(\ell'\)</span> so, with <span class="math notranslate nohighlight">\(r\)</span> and the degrees given by the
+number of rows. As <span class="math notranslate nohighlight">\(\ell'\)</span> is analytic, its zeros are isolated unless it is 0
+everywhere. Between two peaks there is a zero, and so is every peak that is not at an end.</p>
+<p>If <span class="math notranslate nohighlight">\(f\)</span> is in a chain and not 0, then <span class="math notranslate nohighlight">\(1/f\)</span> can be added, as
+<span class="math notranslate nohighlight">\((1/f)' = -f' (1/f)^2\)</span>; so can <span class="math notranslate nohighlight">\(\log f\)</span> where <span class="math notranslate nohighlight">\(f &gt; 0\)</span>, as its slope is
+<span class="math notranslate nohighlight">\(f' \cdot (1/f)\)</span>; and <span class="math notranslate nohighlight">\(e^g\)</span>, for <span class="math notranslate nohighlight">\(g\)</span> a polynomial in the chain. The
+variable is <span class="math notranslate nohighlight">\(\theta\)</span>, and <span class="math notranslate nohighlight">\(1/\theta\)</span> is added. So the chain is one on <span class="math notranslate nohighlight">\(\theta &gt; 0\)</span>. For the Frank of two series
+there is another on <span class="math notranslate nohighlight">\(\theta &lt; 0\)</span>: add the two ceilings, and one peak for 0 itself. A closed end adds one more. All the
+functions whose log is taken below (<span class="math notranslate nohighlight">\(E\)</span>, <span class="math notranslate nohighlight">\(T\)</span>, <span class="math notranslate nohighlight">\(1 - p\)</span> and each <span class="math notranslate nohighlight">\(P_i\)</span>) are above 0.</p>
+<ul class="simple">
+<li><p><em>Clayton, Gumbel, Joe, Frank.</em> The powers <span class="math notranslate nohighlight">\(u^{\pm\theta}\)</span>, <span class="math notranslate nohighlight">\(x^\theta\)</span>,
+<span class="math notranslate nohighlight">\(\bar u^\theta\)</span>, <span class="math notranslate nohighlight">\(e^{-\theta u}\)</span> are of the form <span class="math notranslate nohighlight">\(e^{\lambda \theta}\)</span>. Then come
+<span class="math notranslate nohighlight">\(E\)</span>, <span class="math notranslate nohighlight">\(T\)</span> or <span class="math notranslate nohighlight">\(1 - p\)</span>, their reciprocals and logs, and
+<span class="math notranslate nohighlight">\(e^{\pm \log(\cdot) / \theta}\)</span>. By the proof of Lemma 1, the density of any of
+the series, given any limits on the others, is a sum with signs of polynomials in these. For no
+series seen it is <span class="math notranslate nohighlight">\(\psi\)</span> itself, which is one more log for the Frank. So the
+likelihood <span class="math notranslate nohighlight">\(P_i\)</span> of each row is in a chain, with <span class="math notranslate nohighlight">\(1/P_i\)</span>, and
+<span class="math notranslate nohighlight">\(\ell' = \sum_i n_i P_i' / P_i\)</span>.</p></li>
+<li><p><em>AMH.</em> The likelihoods are rational in <span class="math notranslate nohighlight">\(\theta\)</span>.</p></li>
+<li><p><em>Gaussian</em>, with <span class="math notranslate nohighlight">\(z = \operatorname{artanh} \rho\)</span> for the variable. The chain
+has <span class="math notranslate nohighlight">\(e^z\)</span>, <span class="math notranslate nohighlight">\(e^{-z}\)</span>, <span class="math notranslate nohighlight">\(1 / \cosh z\)</span>, and for scores <span class="math notranslate nohighlight">\(a, b\)</span> the function
+<span class="math notranslate nohighlight">\(w = b \cosh z - a \sinh z\)</span> and <span class="math notranslate nohighlight">\(e^{-w^2/2}\)</span>. Then
+<span class="math notranslate nohighlight">\(\Phi(w)\)</span>, whose slope is <span class="math notranslate nohighlight">\(w' e^{-w^2/2} / \sqrt{2\pi}\)</span>, is the
+chance of one series given the other, and <span class="math notranslate nohighlight">\(C\)</span>, whose slope is
+<span class="math notranslate nohighlight">\(e^{-(a^2 + w^2)/2} / (2 \pi \cosh z)\)</span> (Plackett 1954), that of two ranges.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p></li>
+</ul>
+<p>The ceiling of that proof is far too high to be of use. <em>Not proven:</em> whether the
+number of peaks grows with the number of rows. Where all rows are seen, two families
+have a ceiling that can be used:</p>
+<p><strong>Theorem 4.</strong> <em>Let every row be seen in both series.</em></p>
+<p><em>(a)</em> <em>The Gaussian has at most two peaks.</em></p>
+<p><em>(b)</em> <em>The AMH has at most</em> <span class="math notranslate nohighlight">\((3 K + 2) / 2\)</span>, <em>for</em> <span class="math notranslate nohighlight">\(K\)</span> <em>different rows, unless</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is the same at every parameter.</em></p>
+<p><em>(c)</em> <em>For each of the six families there are data with two peaks, and data with two
+that are equally good and the best.</em></p>
+<p><em>Proof.</em> (a) With <span class="math notranslate nohighlight">\(N = \sum n_i\)</span>, <span class="math notranslate nohighlight">\(A = \sum n_i (a_i^2 + b_i^2)\)</span> and
+<span class="math notranslate nohighlight">\(B = \sum n_i a_i b_i\)</span>, Lemma 4 gives</p>
+<div class="math notranslate nohighlight">
+\[(1 - \rho^2)^2 \, \frac{d\ell}{d\rho} = N \rho (1 - \rho^2) + B (1 + \rho^2) - A
+\rho ,\]</div>
+<p>a cubic, not 0 everywhere. Three peaks would need two valleys between them: five zeros.</p>
+<ol class="loweralpha simple" start="2">
+<li><p>With <span class="math notranslate nohighlight">\(m = (1 - u)(1 - v)\)</span>, <span class="math notranslate nohighlight">\(p = uv\)</span> and <span class="math notranslate nohighlight">\(\Delta = 1 - \theta m\)</span>,</p></li>
+</ol>
+<div class="math notranslate nohighlight">
+\[c = \frac{1 - \theta}{\Delta^2} + \frac{2 \theta p}{\Delta^3} , \qquad
+\Delta^4 c' = Q(\theta) = (2m + 2p - 1) + 2 m (2p - m) \theta + m^2 \theta^2 .\]</div>
+<p>So <span class="math notranslate nohighlight">\(c'/c\)</span> is <span class="math notranslate nohighlight">\(Q\)</span> over a cubic, and <span class="math notranslate nohighlight">\(\ell'\)</span> is a polynomial of degree at
+most <span class="math notranslate nohighlight">\(2 + 3 (K - 1)\)</span> over a product of cubics that are above 0. With <span class="math notranslate nohighlight">\(q\)</span>
+peaks there are <span class="math notranslate nohighlight">\(q - 1\)</span> zeros between them and <span class="math notranslate nohighlight">\(q - 2\)</span> or more at peaks that are
+not at an end: <span class="math notranslate nohighlight">\(2q - 3 \le 3K - 1\)</span>.</p>
+<p>(c) <em>Gaussian.</em> One row <span class="math notranslate nohighlight">\((\tfrac12, v)\)</span> with the score <span class="math notranslate nohighlight">\(0 &lt; |b| &lt; 1\)</span>. Then
+<span class="math notranslate nohighlight">\(A = b^2\)</span> and <span class="math notranslate nohighlight">\(B = 0\)</span>, the zeros are <span class="math notranslate nohighlight">\(0\)</span> and <span class="math notranslate nohighlight">\(\pm \sqrt{1 -
+b^2}\)</span>, and <span class="math notranslate nohighlight">\(\ell\)</span> is the same at <span class="math notranslate nohighlight">\(\rho\)</span> and <span class="math notranslate nohighlight">\(-\rho\)</span>: these two are the best.</p>
+<p><em>Frank.</em> One row <span class="math notranslate nohighlight">\((\tfrac12, 0.49)\)</span>. As <span class="math notranslate nohighlight">\(c_{-\theta}(u, v) = c_\theta(1 -
+u, v)\)</span>, <span class="math notranslate nohighlight">\(\ell\)</span> is the same at <span class="math notranslate nohighlight">\(\theta\)</span> and <span class="math notranslate nohighlight">\(-\theta\)</span>. It is 0 at
+<span class="math notranslate nohighlight">\(\theta = 0\)</span> and <span class="math notranslate nohighlight">\(\log 1.0463\ldots\)</span> at <span class="math notranslate nohighlight">\(1.5\)</span>, and tends to
+<span class="math notranslate nohighlight">\(-\infty\)</span> at both ends. So the best is at some <span class="math notranslate nohighlight">\(\theta \ne 0\)</span> and at
+<span class="math notranslate nohighlight">\(-\theta\)</span>.</p>
+<p><em>The others</em> rest on this. <strong>Swap.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\theta_0\)</span> <em>be the closed end of the
+range. Let a row move along a path, with</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>normed to 0 at</em>
+<span class="math notranslate nohighlight">\(\theta_0\)</span>, <em>its slope there below 0 all along, and</em> <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span> <em>at
+the other end evenly along the path. If</em> <span class="math notranslate nohighlight">\(\ell &lt; 0\)</span> <em>for all</em> <span class="math notranslate nohighlight">\(\theta &gt;
+\theta_0\)</span> <em>at the start and</em> <span class="math notranslate nohighlight">\(\ell &gt; 0\)</span> <em>for some at the finish, then somewhere on the path</em>
+<span class="math notranslate nohighlight">\(\theta_0\)</span> <em>and another point are equally good and the best.</em> For there is one
+<span class="math notranslate nohighlight">\(\epsilon\)</span> with <span class="math notranslate nohighlight">\(\ell &lt; 0\)</span> on <span class="math notranslate nohighlight">\((\theta_0, \theta_0 + \epsilon]\)</span> all along the
+path. The highest value from <span class="math notranslate nohighlight">\(\theta_0 + \epsilon\)</span> on is continuous along the
+path, starts below 0 and ends above it.</p>
+<p><em>Frank, with</em> <span class="math notranslate nohighlight">\(\theta \ge 0\)</span> <em>only,</em> as for three series or more. Take the row <span class="math notranslate nohighlight">\((u, 1 - u)\)</span> with <span class="math notranslate nohighlight">\(u\)</span> from
+<span class="math notranslate nohighlight">\(\frac14\)</span> up to 0.49. The slope of <span class="math notranslate nohighlight">\(\log c\)</span> at 0 is <span class="math notranslate nohighlight">\(\frac12 (1 - 2u)(1 - 2v) = -\frac12 (1 - 2u)^2 &lt;
+0\)</span> all along. At the start <span class="math notranslate nohighlight">\(\delta = \frac12\)</span>, and <span class="math notranslate nohighlight">\(\theta / (1 - e^{-\theta}) &lt; e^{\theta/2}\)</span>, as <span class="math notranslate nohighlight">\(e^{\theta/2} -
+e^{-\theta/2} &gt; \theta\)</span>. So Lemma 1 gives <span class="math notranslate nohighlight">\(\log c &lt; 0\)</span> for every
+<span class="math notranslate nohighlight">\(\theta &gt; 0\)</span>. At the finish <span class="math notranslate nohighlight">\(c_{1.5} = 1.0459\ldots &gt; 1\)</span>. The fall is even by Lemma 1, as <span class="math notranslate nohighlight">\(\delta \ge 0.02\)</span>.</p>
+<p><em>Clayton.</em> The slope of <span class="math notranslate nohighlight">\(\log c\)</span> at 0 is <span class="math notranslate nohighlight">\((1 - x_1)(1 - x_2)\)</span>, from
+<span class="math notranslate nohighlight">\(\log E = \theta (x_1 + x_2) - \theta^2 x_1 x_2 + O(\theta^3)\)</span>. Take
+<span class="math notranslate nohighlight">\(x_2 = 1.05\)</span> fixed and <span class="math notranslate nohighlight">\(x_1\)</span> from 0 up to 0.92. The slope is
+negative all along. At <span class="math notranslate nohighlight">\(x_1 = 0\)</span>, <span class="math notranslate nohighlight">\(\log c = \log(1 + \theta) - 1.05 \, \theta\)</span>, which is
+below 0 for <span class="math notranslate nohighlight">\(\theta &gt; 0\)</span>. At the finish <span class="math notranslate nohighlight">\(c_1 = 2 (uv)^{-2} (1/u + 1/v -
+1)^{-3} = 1.2348\ldots &gt; 1\)</span>. By Lemma 1 the fall is even:
+<span class="math notranslate nohighlight">\(\log c \le \log(1 + \theta) - 0.13 \, \theta + 1\)</span>. (The start, with <span class="math notranslate nohighlight">\(u = 1\)</span>,
+is a limit of rows; the same holds a short way on from it, by continuity.)</p>
+<p><em>Joe.</em> With <span class="math notranslate nohighlight">\(a = 1 - u\)</span>, <span class="math notranslate nohighlight">\(b = 1 - v\)</span> and <span class="math notranslate nohighlight">\(S = a^\theta + b^\theta -
+(ab)^\theta\)</span>, <span class="math notranslate nohighlight">\(\log c = (1/\theta - 2) \log S + (\theta - 1) \log(ab) +
+\log(\theta - 1 + S)\)</span>. Its slope at 1 is <span class="math notranslate nohighlight">\(\log(ab) - \log S + 1/S\)</span>, with
+<span class="math notranslate nohighlight">\(S = a + b - ab\)</span>. Take <span class="math notranslate nohighlight">\(a = \tfrac14\)</span> and <span class="math notranslate nohighlight">\(b\)</span> from 1 down to
+<span class="math notranslate nohighlight">\(\tfrac12\)</span>. In <span class="math notranslate nohighlight">\(b\)</span> this slope has the derivative <span class="math notranslate nohighlight">\(1/b - \tfrac34 / S -
+\tfrac34 / S^2\)</span>. Times <span class="math notranslate nohighlight">\(b S^2\)</span> it is <span class="math notranslate nohighlight">\(S^2 - \tfrac34 b S - \tfrac34 b =
+\tfrac{1}{16} - \tfrac{9}{16} b &lt; 0\)</span>. So the slope is highest at the finish, where it is
+<span class="math notranslate nohighlight">\(\log \tfrac18 - \log \tfrac58 + \tfrac85 = 1.6 - \log 5 &lt; 0\)</span>. At the start
+<span class="math notranslate nohighlight">\(\log c = \log \theta - (\theta - 1) \log 4 &lt; 0\)</span> for <span class="math notranslate nohighlight">\(\theta &gt; 1\)</span>. At the
+finish <span class="math notranslate nohighlight">\(S = 0.296875\)</span> for <span class="math notranslate nohighlight">\(\theta = 2\)</span>, and <span class="math notranslate nohighlight">\(c_2 = 0.125 \cdot 1.296875 \cdot
+S^{-3/2} = 1.0021\ldots &gt; 1\)</span>. The fall is even by Lemma 1, as <span class="math notranslate nohighlight">\(\delta \ge \log 2\)</span>.</p>
+<p><em>Gumbel.</em> Take <span class="math notranslate nohighlight">\(x_1 = 1.05\)</span>, and <span class="math notranslate nohighlight">\(x_2 = y\)</span> from near 0 up to 0.435. The
+slope of <span class="math notranslate nohighlight">\(\log c\)</span> at 1 is</p>
+<div class="math notranslate nohighlight">
+\[s(y) = T \log T - x_1 \log x_1 - y \log y + \log(x_1 y) - 2 \log T + 1/T , \qquad T =
+x_1 + y ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(s'(y) = \log(T/y) + 1/y - 2/T - 1/T^2 \ge 1.2 + 2.2 - 2/1.05 - 1/1.05^2 &gt; 0\)</span>. So
+<span class="math notranslate nohighlight">\(s \le s(0.435) = -0.0029\ldots &lt; 0\)</span> all along. At the start: by the formula in the proof of
+Lemma 1 with <span class="math notranslate nohighlight">\(k = 2\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\log c = -A + x_1 + y + (\theta - 1) \log(x_1 y) + (1 - 2\theta) \log A + \log(\theta
+- 1 + A) .\]</div>
+<p>As <span class="math notranslate nohighlight">\(A \ge x_1\)</span>, the last three terms are at most <span class="math notranslate nohighlight">\((\theta - 1)
+[\log(y / x_1) + 1/x_1]\)</span>. And <span class="math notranslate nohighlight">\(A = T\)</span> at <span class="math notranslate nohighlight">\(\theta = 1\)</span>, with
+<span class="math notranslate nohighlight">\(-dA/d\theta = A H / \theta^2\)</span>, where <span class="math notranslate nohighlight">\(H \le \log 2\)</span> is the entropy of the shares
+<span class="math notranslate nohighlight">\(x_j^\theta / A^\theta\)</span>. So the first three are at most <span class="math notranslate nohighlight">\((\theta - 1) \, T
+\log 2\)</span>. The sum is below 0 for every <span class="math notranslate nohighlight">\(\theta &gt; 1\)</span> where
+<span class="math notranslate nohighlight">\(\log(x_1 / y) &gt; T \log 2 + 1/x_1\)</span>, as for <span class="math notranslate nohighlight">\(y\)</span> near 0. At the finish
+<span class="math notranslate nohighlight">\(c_{1.25} = 1.0022\ldots &gt; 1\)</span>. The fall is even by Lemma 1, once the path starts at such a
+<span class="math notranslate nohighlight">\(y &gt; 0\)</span>.</p>
+<p><em>AMH.</em> One row with <span class="math notranslate nohighlight">\(v = 0.65\)</span> and <span class="math notranslate nohighlight">\(u\)</span> from 0.40 to 0.45. In (b)
+<span class="math notranslate nohighlight">\(Q(0) = 2 (m + p) - 1 = (1 - 2u)(1 - 2v) &lt; 0\)</span>, <span class="math notranslate nohighlight">\(Q\)</span> opens upwards, and
+<span class="math notranslate nohighlight">\(Q(-1) = Q(0) + m (3m - 4p) &lt; 0\)</span>. So on <span class="math notranslate nohighlight">\([-1, 1]\)</span> <span class="math notranslate nohighlight">\(c\)</span> falls, and then
+rises or not: no point between is as good as the better end. <span class="math notranslate nohighlight">\(c_{-1} = 2 (1 + m)^{-2} - 2p (1 +
+m)^{-3}\)</span> and <span class="math notranslate nohighlight">\(c_1 = 2p (1 - m)^{-3}\)</span> are 1.0725 and 1.0547 at the start and
+1.0614 and 1.1110 at the finish. So somewhere between they are equal.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The same data, with series added of which nothing is said, show two peaks for more
+series, and two best answers: for the Frank those of the row <span class="math notranslate nohighlight">\((u, 1 - u)\)</span>.</p>
+<p><em>What follows.</em> No change of parameter makes <span class="math notranslate nohighlight">\(\ell\)</span> concave: that keeps the
+number of peaks.</p>
+<p><strong>Convergence is false.</strong> A climb can stop at the lower of two peaks, and which one it
+stops at depends on the start. So each fit needs the ceiling below.</p>
+</section>
+<section id="the-fit-in-hand-for-one-number">
+<h2>The fit in hand, for one number<a class="headerlink" href="#the-fit-in-hand-for-one-number" title="Link to this heading"></a></h2>
+<p><strong>Lemma 5.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\ell'' \le K\)</span> <em>on</em> <span class="math notranslate nohighlight">\([x, x + s]\)</span>, <span class="math notranslate nohighlight">\(\ell(x) \le T\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(\ell'(x) \le G\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(\ell(x + r) \le T + G r + K r^2 / 2\)</span> <em>for</em> <span class="math notranslate nohighlight">\(0
+\le r \le s\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\ell'(x + s) \le G + K s\)</span>. <em>And if</em> <span class="math notranslate nohighlight">\(\ell'' \le K\)</span> <em>with</em> <span class="math notranslate nohighlight">\(K
+\ge 0\)</span> <em>on</em> <span class="math notranslate nohighlight">\([x - h, x]\)</span>, <em>then</em></p>
+<div class="math notranslate nohighlight">
+\[\ell'(x) \le \frac{\ell(x) - \ell(x - h)}{h} + \frac{K h}{2} .\]</div>
+<p><em>Proof.</em> Integrate <span class="math notranslate nohighlight">\(\ell''\)</span> twice. For the last,
+<span class="math notranslate nohighlight">\(\ell(x - h) = \ell(x) - h \ell'(x) + \int_0^h r \, \ell''(x - h + r) \, dr \le \ell(x) - h
+\ell'(x) + K h^2 / 2\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 6.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(P(\theta) = \int P_s(\theta) \, ds\)</span> <em>over a set that does not depend on</em>
+<span class="math notranslate nohighlight">\(\theta\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(P_s &gt; 0\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\((\log P)''\)</span> <em>is at most the highest</em>
+<span class="math notranslate nohighlight">\((\log P_s)''\)</span> <em>plus a quarter of the square of the length of the range of</em> <span class="math notranslate nohighlight">\((\log
+P_s)'\)</span>.</p>
+<p><em>Proof.</em> With the shares <span class="math notranslate nohighlight">\(P_s / P\)</span> for a law of <span class="math notranslate nohighlight">\(s\)</span>, <span class="math notranslate nohighlight">\((\log P)''\)</span> is the
+mean of <span class="math notranslate nohighlight">\((\log P_s)''\)</span> plus the variance of <span class="math notranslate nohighlight">\((\log P_s)'\)</span>. A
+variance is at most a quarter of the square of the range. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 7.</strong> <em>For</em> <span class="math notranslate nohighlight">\(\theta_1 &lt; \theta_2\)</span> <em>in one of the four families of Lemma 1, with</em>
+<span class="math notranslate nohighlight">\(\theta_1 \ge 0\)</span>,
+<em>the chances</em> <span class="math notranslate nohighlight">\(P(\text{all } U_j \le u_j)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(P(\text{all } U_j &gt; u_j)\)</span> <em>are at
+least as large with</em> <span class="math notranslate nohighlight">\(\theta_2\)</span> <em>as with</em> <span class="math notranslate nohighlight">\(\theta_1\)</span>. <em>For the Gaussian of two series the same holds in</em> <span class="math notranslate nohighlight">\(\rho\)</span>, <em>and for the AMH in</em> <span class="math notranslate nohighlight">\(\theta\)</span>.</p>
+<p><em>Proof.</em> Each generator is the Laplace transform of a law of some <span class="math notranslate nohighlight">\(V &gt; 0\)</span>, and the
+copula is that of <span class="math notranslate nohighlight">\(U_j = \psi(E_j / V)\)</span> with independent standard exponential
+<span class="math notranslate nohighlight">\(E_j\)</span>. Let <span class="math notranslate nohighlight">\(V_1\)</span> belong to <span class="math notranslate nohighlight">\(\theta_1\)</span>, which is not independence, and
+<span class="math notranslate nohighlight">\(\phi = \psi_1^{-1} \circ \psi_2\)</span>. With <span class="math notranslate nohighlight">\(r = \theta_1 / \theta_2 &lt; 1\)</span>,</p>
+<ul class="simple">
+<li><p>Clayton: <span class="math notranslate nohighlight">\(\phi(t) = ((1 + \theta_2 t)^r - 1) / \theta_1\)</span>; Gumbel: <span class="math notranslate nohighlight">\(\phi(t) = t^r\)</span>.
+Both are 0 at 0, and their slopes are completely monotone. So <span class="math notranslate nohighlight">\(e^{-v
+\phi}\)</span> is completely monotone for every <span class="math notranslate nohighlight">\(v &gt; 0\)</span>, and by Bernstein’s theorem it is the
+Laplace transform of a law <span class="math notranslate nohighlight">\(G_v\)</span>;</p></li>
+<li><p>Joe: <span class="math notranslate nohighlight">\(e^{-\phi(t)} = 1 - (1 - e^{-t})^r\)</span>; Frank: <span class="math notranslate nohighlight">\(e^{-\phi(t)} = [1 - (1 - c_2
+e^{-t})^r] / c_1\)</span>, with <span class="math notranslate nohighlight">\(c_i = 1 - e^{-\theta_i}\)</span>. Both are power series in <span class="math notranslate nohighlight">\(e^{-t}\)</span>
+without negative coefficients, and 1 at <span class="math notranslate nohighlight">\(t = 0\)</span>. <span class="math notranslate nohighlight">\(V_1\)</span> is a whole number here, and a
+whole power of such a series is one too: again the transform of a law <span class="math notranslate nohighlight">\(G_v\)</span>.</p></li>
+</ul>
+<p>Draw <span class="math notranslate nohighlight">\(V_1\)</span>, then <span class="math notranslate nohighlight">\(V_2\)</span> from <span class="math notranslate nohighlight">\(G_{V_1}\)</span>, and set <span class="math notranslate nohighlight">\(U_j = \psi_2(E_j / V_2)\)</span>.
+The transform of <span class="math notranslate nohighlight">\(V_2\)</span> is <span class="math notranslate nohighlight">\(\psi_1(\phi) = \psi_2\)</span>, so this is the copula with
+<span class="math notranslate nohighlight">\(\theta_2\)</span>. Given <span class="math notranslate nohighlight">\(V_1 = v\)</span>,
+<span class="math notranslate nohighlight">\(P(U_j \le u) = e^{-v \phi(\psi_2^{-1}(u))} = e^{-v \psi_1^{-1}(u)}\)</span>, which is what it is with
+<span class="math notranslate nohighlight">\(\theta_1\)</span>, where the <span class="math notranslate nohighlight">\(U_j\)</span> are independent given <span class="math notranslate nohighlight">\(v\)</span>. Here they are independent given <span class="math notranslate nohighlight">\(V_2\)</span>, and each
+<span class="math notranslate nohighlight">\(P(U_j \le u_j \mid V_2)\)</span> falls as <span class="math notranslate nohighlight">\(V_2\)</span> rises. The mean of a product of functions that
+all fall is at least the product of their means (Chebyshev). So given
+<span class="math notranslate nohighlight">\(v\)</span> the chance that all are below is at least that with <span class="math notranslate nohighlight">\(\theta_1\)</span>; now take the
+mean over <span class="math notranslate nohighlight">\(V_1\)</span>. For “all above” the functions all rise. For <span class="math notranslate nohighlight">\(\theta_1\)</span> at independence,
+let it tend there.</p>
+<p>The Gaussian: the slope of <span class="math notranslate nohighlight">\(C\)</span> in <span class="math notranslate nohighlight">\(\rho\)</span> is a density (Plackett). The AMH:
+<span class="math notranslate nohighlight">\(C = uv / (1 - \theta (1-u)(1-v))\)</span>. And <span class="math notranslate nohighlight">\(P(U &gt; u, V &gt; v) = 1 - u - v + C\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For the Frank of two series and <span class="math notranslate nohighlight">\(\theta &lt; 0\)</span>, turn one series.</p>
+<p><strong>Lemma 8.</strong> <em>Let a series be seen at</em> <span class="math notranslate nohighlight">\(u\)</span>, <em>and let a range</em> <span class="math notranslate nohighlight">\([0, v]\)</span> <em>or</em>
+<span class="math notranslate nohighlight">\([v, 1]\)</span> <em>not hold</em> <span class="math notranslate nohighlight">\(u\)</span>. <em>With</em> <span class="math notranslate nohighlight">\(d\)</span> <em>the distance of</em> <span class="math notranslate nohighlight">\(u\)</span> <em>and</em> <span class="math notranslate nohighlight">\(v\)</span> <em>on the
+scale</em> <span class="math notranslate nohighlight">\(t\)</span>, <em>its chance given</em> <span class="math notranslate nohighlight">\(u\)</span> <em>is at most</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 40.0%" />
+<col style="width: 40.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Family</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\([0, v]\)</span>, <span class="math notranslate nohighlight">\(v &lt; u\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\([v, 1]\)</span>, <span class="math notranslate nohighlight">\(v &gt; u\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Clayton</p></td>
+<td><p><span class="math notranslate nohighlight">\(e^{-(1 + \theta) d}\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\((1 + 1/\theta) \, e^{-\theta d}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Gumbel</p></td>
+<td><p><span class="math notranslate nohighlight">\(e^{-(\theta - 1) d}\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\((1 - 2 \log(u) / \theta) \, e^{-\theta d}\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Joe</p></td>
+<td><p><span class="math notranslate nohighlight">\(e^{-(\theta - 1) d}\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(2 e^{-\theta d}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Frank</p></td>
+<td><p><span class="math notranslate nohighlight">\(e^{-\theta d}\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(e^{-\theta d}\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(x\)</span>, <span class="math notranslate nohighlight">\(y\)</span> belong to <span class="math notranslate nohighlight">\(u\)</span>, <span class="math notranslate nohighlight">\(v\)</span>, and let <span class="math notranslate nohighlight">\(h\)</span> be the chance of
+<span class="math notranslate nohighlight">\([0, v]\)</span>.</p>
+<p><em>Clayton.</em> <span class="math notranslate nohighlight">\(h = (1 + w)^{-(1 + 1/\theta)}\)</span> with <span class="math notranslate nohighlight">\(w = e^{\theta (y - x)} - e^{-\theta x} \ge 0\)</span>.
+For <span class="math notranslate nohighlight">\(y &gt; x\)</span>, <span class="math notranslate nohighlight">\(1 + w \ge e^{\theta (y - x)}\)</span>. For <span class="math notranslate nohighlight">\(y &lt; x\)</span>, <span class="math notranslate nohighlight">\(1 - h \le (1 +
+1/\theta) w\)</span>.</p>
+<p><em>Gumbel.</em> <span class="math notranslate nohighlight">\(h = \exp(-x (e^W - 1) - (\theta - 1) W)\)</span> with <span class="math notranslate nohighlight">\(W = \log(A / x)\)</span>. For <span class="math notranslate nohighlight">\(y &gt; x\)</span>,
+<span class="math notranslate nohighlight">\(W \ge \log(y/x)\)</span>. For <span class="math notranslate nohighlight">\(y &lt; x\)</span>, <span class="math notranslate nohighlight">\(W = \log(1 + (y/x)^\theta) / \theta\)</span> is at most
+<span class="math notranslate nohighlight">\(e^{-\theta d} / \theta\)</span> and at most <span class="math notranslate nohighlight">\(\log 2\)</span>, so <span class="math notranslate nohighlight">\(e^W - 1 \le 2 W\)</span>, and <span class="math notranslate nohighlight">\(1 -
+h \le x (e^W - 1) + (\theta - 1) W \le (2x + \theta) W\)</span>.</p>
+<p><em>Joe.</em> With <span class="math notranslate nohighlight">\(a = 1 - u\)</span>, <span class="math notranslate nohighlight">\(b = 1 - v\)</span>: <span class="math notranslate nohighlight">\(h = a^{\theta - 1} (1 - b^\theta) S^{1/\theta
+- 1}\)</span>, and <span class="math notranslate nohighlight">\(S \ge \max(a, b)^\theta\)</span>. For <span class="math notranslate nohighlight">\(b &gt; a\)</span>, <span class="math notranslate nohighlight">\(h \le (a/b)^{\theta - 1}\)</span>. For <span class="math notranslate nohighlight">\(b &lt; a\)</span>,
+<span class="math notranslate nohighlight">\(S = a^\theta (1 + \tau)\)</span> with <span class="math notranslate nohighlight">\(\tau \le (b/a)^\theta\)</span>, so <span class="math notranslate nohighlight">\(h \ge (1 - b^\theta)(1 -
+\tau)\)</span> and <span class="math notranslate nohighlight">\(1 - h \le b^\theta + \tau \le 2 (b/a)^\theta\)</span>.</p>
+<p><em>Frank.</em> With <span class="math notranslate nohighlight">\(\Delta = e^{-\theta u} + e^{-\theta v} - e^{-\theta(u + v)} - e^{-\theta}\)</span>,
+<span class="math notranslate nohighlight">\(h = e^{-\theta u} (1 - e^{-\theta v}) / \Delta\)</span>. For <span class="math notranslate nohighlight">\(v &lt; u\)</span>,
+<span class="math notranslate nohighlight">\(\Delta - e^{-\theta v} (1 - e^{-\theta v}) = e^{-\theta u} - e^{-\theta} + e^{-\theta v}
+(e^{-\theta v} - e^{-\theta u}) \ge 0\)</span>. For <span class="math notranslate nohighlight">\(v &gt; u\)</span>, <span class="math notranslate nohighlight">\(1 - h = (e^{-\theta v} -
+e^{-\theta}) / \Delta\)</span> and <span class="math notranslate nohighlight">\(\Delta \ge e^{-\theta u} (1 - e^{-\theta (1 - u)}) \ge e^{-\theta u} (1 -
+e^{-\theta (1 - v)})\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 5.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(p\)</span> <em>be the fit and let</em> <span class="math notranslate nohighlight">\(M \ge \ell(p)\)</span>. <em>Suppose that on each side of</em>
+<span class="math notranslate nohighlight">\(p\)</span> <em>there are points</em> <span class="math notranslate nohighlight">\(p = x_0, x_1, \ldots, x_m\)</span> <em>going outwards and numbers</em> <span class="math notranslate nohighlight">\(K_j\)</span> <em>with</em>
+<span class="math notranslate nohighlight">\(\ell'' \le K_j\)</span> <em>between</em> <span class="math notranslate nohighlight">\(x_j\)</span> <em>and</em> <span class="math notranslate nohighlight">\(x_{j+1}\)</span>, <em>such that the bounds of Lemma 5,
+started at</em> <span class="math notranslate nohighlight">\(p\)</span> <em>and started again from values of</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>at as many points as wanted, stay at
+most</em> <span class="math notranslate nohighlight">\(M\)</span>. <em>Suppose that</em> <span class="math notranslate nohighlight">\(x_m\)</span> <em>is the closed end of the range, or that</em> <span class="math notranslate nohighlight">\(\ell \le M\)</span> <em>from</em>
+<span class="math notranslate nohighlight">\(x_m\)</span> <em>on. Then</em> <span class="math notranslate nohighlight">\(\ell \le M\)</span> <em>everywhere.</em></p>
+<p><em>Proof.</em> The cells and what lies past <span class="math notranslate nohighlight">\(x_m\)</span> cover the range. In each cell Lemma 5
+bounds <span class="math notranslate nohighlight">\(\ell\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>What the code puts into it.</em></p>
+<ul class="simple">
+<li><p><em>The numbers</em> <span class="math notranslate nohighlight">\(K_j\)</span> rest on a computation: interval arithmetic on formulas for the slope and
+the second derivative of each row’s log-likelihood, over the whole cell. For a row seen in
+the series that matter these are the formulas of Lemma 1’s proof, whose polynomials have no negative
+coefficients, so that their ranges are their values at the ends. A row known to an interval, and rows
+gathered in a box, use Lemma 6. A chance of ranges is a sum of <span class="math notranslate nohighlight">\(2^m\)</span> such terms with signs, or, with
+<span class="math notranslate nohighlight">\(s_i\)</span> the length of the range of series <span class="math notranslate nohighlight">\(i\)</span> on the scale of <span class="math notranslate nohighlight">\(\psi^{-1}\)</span>, the
+integral of the positive terms <span class="math notranslate nohighlight">\(\prod_i s_i \, |\psi^{(k+m)}(T_0 + \sum_i z_i s_i)|\)</span> over
+<span class="math notranslate nohighlight">\(z \in [0, 1]^m\)</span>, to which Lemma 6 applies. The lower ceiling is taken. The mass in the
+denominator is between its values at the ends of the cell where Lemma 7 covers it (for two series: all four corners of the square, as each is
+<span class="math notranslate nohighlight">\(C\)</span>, <span class="math notranslate nohighlight">\(u - C\)</span>, <span class="math notranslate nohighlight">\(v - C\)</span> or <span class="math notranslate nohighlight">\(1 - u - v + C\)</span>). Elsewhere it is above the lines from its values at the two ends of the cell, with the steepest slopes that
+the range of its derivative allows.</p></li>
+<li><p><em>Past</em> <span class="math notranslate nohighlight">\(x_m\)</span> each kind of row has a bound, and the sum of the bounds does not rise from <span class="math notranslate nohighlight">\(x_m\)</span> on.</p>
+<ul>
+<li><p><em>Seen in two series or more.</em> The sum of Lemma 1’s right sides is concave, so it falls from any point at
+which its slope is not above 0. (For two series the code takes slightly different constants, by the same steps.) For the Gaussian the sum in
+<span class="math notranslate nohighlight">\(\eta = \operatorname{artanh} \rho \ge 0\)</span> is, by the form of Lemma 4 in Theorem 12, at most a constant plus <span class="math notranslate nohighlight">\(N \eta - \frac18 [A
+e^{2\eta} + B e^{-2\eta}]\)</span>, with <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(B\)</span> the sums of <span class="math notranslate nohighlight">\((a - b)^2\)</span> and <span class="math notranslate nohighlight">\((a + b)^2\)</span>, as <span class="math notranslate nohighlight">\(\log \cosh \eta \le \eta\)</span>. That
+is concave too. For <span class="math notranslate nohighlight">\(\eta &lt; 0\)</span> turn one series.</p></li>
+<li><p><em>Seen in one.</em> It is at most Lemma 8’s bound for any one of its other ranges <span class="math notranslate nohighlight">\([0, v]\)</span> or <span class="math notranslate nohighlight">\([v, 1]\)</span>, and at most 1. For
+the Gaussian the chance is <span class="math notranslate nohighlight">\(\Phi(w)\)</span>, with <span class="math notranslate nohighlight">\(w = b \cosh \eta - a \sinh \eta\)</span> or minus that, and <span class="math notranslate nohighlight">\(w\)</span> falls from
+where its slope is below 0 and stays so.</p></li>
+<li><p><em>Seen in none.</em> A row is at most as likely as what it says of some of its series, or with a range made larger. So it is at most the length of the
+range of one series; and with a range <span class="math notranslate nohighlight">\([0, u]\)</span> or <span class="math notranslate nohighlight">\([u', u]\)</span> in one series and <span class="math notranslate nohighlight">\([v, 1]\)</span> or
+<span class="math notranslate nohighlight">\([v, v']\)</span> in another it is at most <span class="math notranslate nohighlight">\(P(U \le u, V \ge v) = u - C(u, v)\)</span>, which falls, as <span class="math notranslate nohighlight">\(C\)</span> rises by Lemma 7: at most its value at
+<span class="math notranslate nohighlight">\(x_m\)</span>. For two series and ranges that all start at 0, or all end at 1, it is at most the length shared. Nothing else is used: of
+a row with intervals or mixed ranges it is not said which way it goes.</p></li>
+<li><p><em>The mass of a window</em> divides, so it needs a bound from below. If the window is open at the same side in every series, the mass rises by Lemma 7 and is
+at least its value at <span class="math notranslate nohighlight">\(x_m\)</span>. If not, it is at least 1 less the mass outside, series by series, where that is above 0; for two series and
+one turned it is at least its limit <span class="math notranslate nohighlight">\(u - v\)</span>, where that is. For two series with a window that has a right end nothing is proven.</p></li>
+</ul>
+</li>
+<li><p><em>Rounding.</em> Each value of <span class="math notranslate nohighlight">\(\ell\)</span> is given an allowance, added to <span class="math notranslate nohighlight">\(T\)</span> and to <span class="math notranslate nohighlight">\(G\)</span>. The
+theorem then holds if no computed value is off by more. <em>That the allowance is enough is not proven.</em> It is
+a multiple of the size of each row’s terms. The interval operations are widened by
+16 units in the last place, which is enough if the library’s <span class="math notranslate nohighlight">\(\exp\)</span> and <span class="math notranslate nohighlight">\(\log\)</span> are within 7:
+assumed as well.</p></li>
+<li><p><span class="math notranslate nohighlight">\(M\)</span> is the fit’s value plus at most <span class="math notranslate nohighlight">\(10^{-6}\)</span>. A point found higher than that is taken as the new
+start. Where the bounds do not get through within the work allowed, nothing is said.</p></li>
+</ul>
+</section>
+<section id="the-gaussian-of-several-series">
+<h2>The Gaussian of several series<a class="headerlink" href="#the-gaussian-of-several-series" title="Link to this heading"></a></h2>
+<p><span class="math notranslate nohighlight">\(R\)</span> is a correlation matrix without a zero eigenvalue. A row has the vector <span class="math notranslate nohighlight">\(z\)</span> of its normal
+scores. Of the rows, <span class="math notranslate nohighlight">\(N\)</span> (by weight) are seen in every series. Let <span class="math notranslate nohighlight">\(W\)</span> be the matrix of the mean
+products of their scores, <span class="math notranslate nohighlight">\(P\)</span> the weight of the others seen in at least two series, and
+<span class="math notranslate nohighlight">\(C \ge P\)</span> that of all the others. The <span class="math notranslate nohighlight">\(N\)</span> rows add, but for a constant,</p>
+<div class="math notranslate nohighlight">
+\[-\frac{N}{2} f(R) , \qquad f(R) = \log \det R + \operatorname{tr}(R^{-1} W) .\]</div>
+<p><strong>Theorem 6.</strong> <em>If</em> <span class="math notranslate nohighlight">\(N &gt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(W\)</span> <em>is not singular, there is a best answer, over all</em>
+<span class="math notranslate nohighlight">\(R\)</span> <em>and over the exchangeable ones (all correlations equal), whatever the other rows say.</em></p>
+<p><em>Proof.</em> A row seen in the set <span class="math notranslate nohighlight">\(S\)</span> of two series or more is at most the density of those:
+<span class="math notranslate nohighlight">\(-\frac12 \log \det R_S + \frac12 |z|^2\)</span>. For a matrix with ones on its diagonal
+<span class="math notranslate nohighlight">\(\det R \le \det R_S\)</span> (Fischer). The other rows are at most 0. Let <span class="math notranslate nohighlight">\(\epsilon\)</span> be the least eigenvalue of <span class="math notranslate nohighlight">\(R\)</span>
+and <span class="math notranslate nohighlight">\(\omega &gt; 0\)</span> that of <span class="math notranslate nohighlight">\(W\)</span>. The eigenvalues of <span class="math notranslate nohighlight">\(R\)</span> are at most <span class="math notranslate nohighlight">\(D\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[\ell \le \text{constant} + \frac{N + P}{2} \, D \log \frac{1}{\epsilon} - \frac{N \omega}{2 \epsilon} .\]</div>
+<p>As <span class="math notranslate nohighlight">\(\epsilon \to 0\)</span> this tends to <span class="math notranslate nohighlight">\(-\infty\)</span>. The matrices with <span class="math notranslate nohighlight">\(\epsilon\)</span> at least a
+given number are a closed and bounded set, and so are the exchangeable ones among them, and <span class="math notranslate nohighlight">\(\ell\)</span> is continuous there.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Open:</em> <span class="math notranslate nohighlight">\(W\)</span> singular. For two series Theorem 1 settles it: there is none for rows all at
+<span class="math notranslate nohighlight">\(a = b\)</span> or all at <span class="math notranslate nohighlight">\(a = -b\)</span>, and there is one for all at <span class="math notranslate nohighlight">\(a = 2b\)</span>. Truncation is open too.</p>
+<p><em>Peaks.</em> There can be more than one. Let all rows be seen, one at each choice of signs of the scores
+<span class="math notranslate nohighlight">\((\pm \sqrt s, \ldots, \pm \sqrt s)\)</span>, with <span class="math notranslate nohighlight">\(s &lt; \frac12\)</span>. Then <span class="math notranslate nohighlight">\(W = s I\)</span>, and at least two matrices are the
+best. For the second derivative of <span class="math notranslate nohighlight">\(f\)</span> at <span class="math notranslate nohighlight">\(R = I\)</span> along any <span class="math notranslate nohighlight">\(E\)</span> is <span class="math notranslate nohighlight">\((2s - 1) \operatorname{tr} E^2 &lt; 0\)</span>, by
+the formula below. So the best, which exists, has some correlation that is not 0. Turn the sign of one of its two series:
+<span class="math notranslate nohighlight">\(W\)</span> stays the same, so the new matrix is as good, and it is another one. The most that there can be is not known.</p>
+<p><strong>Theorem 7.</strong> <em>Let every row be seen in every series and</em> <span class="math notranslate nohighlight">\(W\)</span> <em>not be singular. Let</em> <span class="math notranslate nohighlight">\(m_j\)</span> <em>be the
+eigenvalues of</em> <span class="math notranslate nohighlight">\(R_0^{-1} W\)</span> <em>at the fit</em> <span class="math notranslate nohighlight">\(R_0\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(d = \sum_j (m_j - \log m_j - 1)\)</span>. <em>If</em>
+<span class="math notranslate nohighlight">\(d &lt; \log 2 - \tfrac12\)</span>, <em>then all</em> <span class="math notranslate nohighlight">\(R\)</span> <em>at least as good as</em> <span class="math notranslate nohighlight">\(R_0\)</span> <em>are in a convex set on
+which</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is strictly concave. So there is one best answer.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(E\)</span> be a direction, <span class="math notranslate nohighlight">\(M = R^{-1/2} E R^{-1/2}\)</span> and <span class="math notranslate nohighlight">\(A = R^{-1/2} W R^{-1/2}\)</span>. Then</p>
+<div class="math notranslate nohighlight">
+\[\frac{d^2}{dt^2} f(R + t E) = \operatorname{tr} \left( M (2 A - I) M \right) .\]</div>
+<p>(Zwiernik, Uhler and Richards 2017.) It is above 0 for <span class="math notranslate nohighlight">\(E \ne 0\)</span> where all eigenvalues of <span class="math notranslate nohighlight">\(A\)</span>,
+which are those of <span class="math notranslate nohighlight">\(R^{-1} W\)</span>, are above <span class="math notranslate nohighlight">\(\frac12\)</span>. That is where <span class="math notranslate nohighlight">\(2 W - R\)</span> is positive definite, a convex set. And
+<span class="math notranslate nohighlight">\(f(R) = \log \det W + \sum_j (m_j - \log m_j)\)</span>. If <span class="math notranslate nohighlight">\(f(R) \le f(R_0)\)</span>, then <span class="math notranslate nohighlight">\(\sum_j (m_j - \log m_j - 1) \le
+d\)</span>. No term is negative, so each is at most <span class="math notranslate nohighlight">\(d\)</span>. The function <span class="math notranslate nohighlight">\(m - \log m - 1\)</span> falls up to 1 and is
+<span class="math notranslate nohighlight">\(\log 2 - \frac12\)</span> at <span class="math notranslate nohighlight">\(\frac12\)</span>. So every <span class="math notranslate nohighlight">\(m_j &gt; \frac12\)</span>. Two best answers would have a
+better one between them. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It holds for the exchangeable matrices too, as they are linear in the correlation. For these <span class="math notranslate nohighlight">\(W\)</span> may first
+be averaged over the orders of the series, which does not change <span class="math notranslate nohighlight">\(f\)</span>.</p>
+<p><strong>Lemma 9.</strong> <em>Let any of the series of a row be known to ranges, and let</em> <span class="math notranslate nohighlight">\(P\)</span> <em>be the integral of the normal
+density over them. Along</em> <span class="math notranslate nohighlight">\(R + tE\)</span>, <span class="math notranslate nohighlight">\((\log P)'' \le \frac12 \operatorname{tr} M^2\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(l\)</span> be the log of the density at <span class="math notranslate nohighlight">\(z\)</span> and <span class="math notranslate nohighlight">\(q = R^{-1/2} z\)</span>. Then
+<span class="math notranslate nohighlight">\(l' = \frac12 (q^{\mathsf T} M q - \operatorname{tr} M)\)</span> and <span class="math notranslate nohighlight">\(l'' = \frac12 \operatorname{tr} M^2 -
+q^{\mathsf T} M^2 q\)</span>. As in Lemma 6, <span class="math notranslate nohighlight">\((\log P)''\)</span> is the mean of <span class="math notranslate nohighlight">\(l''\)</span> plus the variance of <span class="math notranslate nohighlight">\(l'\)</span>, under the law of
+the censored scores <span class="math notranslate nohighlight">\(z_c\)</span> given what the row says. This law has a density on a box, <span class="math notranslate nohighlight">\(e^{-V}\)</span> with the second derivative
+<span class="math notranslate nohighlight">\(H = (R^{-1})_{cc}\)</span> of <span class="math notranslate nohighlight">\(V\)</span>. By the inequality of Brascamp and Lieb (1976) the variance is at most the mean of
+<span class="math notranslate nohighlight">\(g^{\mathsf T} H^{-1} g\)</span>, with <span class="math notranslate nohighlight">\(g\)</span> the gradient of <span class="math notranslate nohighlight">\(l'\)</span> in <span class="math notranslate nohighlight">\(z_c\)</span>. With <span class="math notranslate nohighlight">\(J\)</span> the matrix that picks the censored
+series, <span class="math notranslate nohighlight">\(g = J^{\mathsf T} R^{-1/2} M q\)</span> and <span class="math notranslate nohighlight">\(H = J^{\mathsf T} R^{-1} J\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[g^{\mathsf T} H^{-1} g = (M q)^{\mathsf T} \, \Pi \, (M q) , \qquad \Pi = R^{-1/2} J (J^{\mathsf T} R^{-1} J)^{-1}
+J^{\mathsf T} R^{-1/2} ,\]</div>
+<p>and <span class="math notranslate nohighlight">\(\Pi\)</span> is a projection. So it is at most <span class="math notranslate nohighlight">\(|M q|^2 = q^{\mathsf T} M^2 q\)</span>, which cancels the term in <span class="math notranslate nohighlight">\(l''\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 8.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(W\)</span> <em>not be singular and</em> <span class="math notranslate nohighlight">\(m_0 &gt; \frac12 (1 + C/N)\)</span>. <em>If at every</em> <span class="math notranslate nohighlight">\(R\)</span> <em>at least as good as the
+fit all eigenvalues of</em> <span class="math notranslate nohighlight">\(R^{-1} W\)</span> <em>are at least</em> <span class="math notranslate nohighlight">\(m_0\)</span>, <em>then these</em> <span class="math notranslate nohighlight">\(R\)</span> <em>are in a convex set on which</em>
+<span class="math notranslate nohighlight">\(\ell\)</span> <em>is strictly concave, and there is one best answer.</em></p>
+<p><em>Proof.</em> On the convex set where <span class="math notranslate nohighlight">\(W - m_0 R\)</span> has no negative eigenvalue, the <span class="math notranslate nohighlight">\(N\)</span> rows add at most <span class="math notranslate nohighlight">\(-\frac{N}{2} (2 m_0 - 1)
+\operatorname{tr} M^2\)</span> to the second derivative. By Lemma 9 the others add at most <span class="math notranslate nohighlight">\(\frac{C}{2} \operatorname{tr} M^2\)</span> (a row
+seen in some series has the density as <span class="math notranslate nohighlight">\(P\)</span>; one of which nothing is censored is in <span class="math notranslate nohighlight">\(N\)</span>). The sum is
+negative. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>How the hypothesis is shown.</em> Let <span class="math notranslate nohighlight">\(g(m) = m - s \log m\)</span> with <span class="math notranslate nohighlight">\(s = 1 + P/N\)</span>, least at <span class="math notranslate nohighlight">\(s\)</span>.</p>
+<ol class="arabic simple">
+<li><p>A row seen in <span class="math notranslate nohighlight">\(k \ge 2\)</span> series is at most <span class="math notranslate nohighlight">\(-\frac12 \log \det R + \frac12 |z|^2 (1 - 1/k)\)</span>, as no eigenvalue of <span class="math notranslate nohighlight">\(R_S\)</span> is above
+<span class="math notranslate nohighlight">\(k\)</span>. The rows seen in fewer have a constant ceiling. As <span class="math notranslate nohighlight">\(\log \det R = \log \det W - \sum_j \log m_j\)</span>, this gives
+<span class="math notranslate nohighlight">\(\ell(R) \le \kappa - \frac{N}{2} \sum_j g(m_j)\)</span>. So where <span class="math notranslate nohighlight">\(\ell(R) \ge \ell(R_0)\)</span>, each <span class="math notranslate nohighlight">\(g(m_j) - g(s)\)</span> is at most a known number, and each
+<span class="math notranslate nohighlight">\(m_j\)</span> is between two known numbers.</p></li>
+<li><p>Take the <span class="math notranslate nohighlight">\(R\)</span> whose least <span class="math notranslate nohighlight">\(m_j\)</span> is in <span class="math notranslate nohighlight">\([a, a']\)</span>, and the others at most <span class="math notranslate nohighlight">\(b\)</span>. Then <span class="math notranslate nohighlight">\(W / b \le R \le W / a\)</span> as matrices,
+and so for the blocks. With <span class="math notranslate nohighlight">\(V = W_S\)</span>, a row seen in <span class="math notranslate nohighlight">\(k\)</span> series is at most <span class="math notranslate nohighlight">\(\frac12 (k \log b - \log \det V - a \, z^{\mathsf T} V^{-1}
+z + |z|^2)\)</span>. And the normal density with <span class="math notranslate nohighlight">\(R\)</span> is at most <span class="math notranslate nohighlight">\((\prod_j m_j / a^D)^{1/2}\)</span> times that with <span class="math notranslate nohighlight">\(W / a\)</span>, as
+<span class="math notranslate nohighlight">\(R^{-1} \ge a W^{-1}\)</span>; so the same holds for the integral over any ranges. As
+<span class="math notranslate nohighlight">\(m_1 \le a'\)</span> for the least and <span class="math notranslate nohighlight">\(m_j \le b\)</span> for the others, that factor is at most <span class="math notranslate nohighlight">\((a' b^{D-1} / a^D)^{1/2}\)</span>. With the lower of these for each row as a constant, <span class="math notranslate nohighlight">\(\ell(R) \le \kappa' -
+\frac{N}{2} \sum_j (m_j - \log m_j)\)</span>, and <span class="math notranslate nohighlight">\(\sum_j (m_j - \log m_j - 1)\)</span> is at most a known number. For <span class="math notranslate nohighlight">\(a' &lt; 1\)</span> the least <span class="math notranslate nohighlight">\(m_j\)</span> takes
+<span class="math notranslate nohighlight">\(a' - \log a' - 1\)</span> of it or more. What is left lowers <span class="math notranslate nohighlight">\(b\)</span>, and the step is made again. If nothing is left, no such <span class="math notranslate nohighlight">\(R\)</span> is as good as the
+fit.</p></li>
+<li><p>When the ranges <span class="math notranslate nohighlight">\([a, a']\)</span> so ruled out cover everything from the lowest number of step 1 up to <span class="math notranslate nohighlight">\(m_0\)</span>, the hypothesis holds. As step 2 needs
+<span class="math notranslate nohighlight">\(a' &lt; 1\)</span>, this can show it for an <span class="math notranslate nohighlight">\(m_0 &lt; 1\)</span> only, so with <span class="math notranslate nohighlight">\(C &lt; N\)</span>.</p></li>
+</ol>
+<p><em>The ceiling.</em> In the convex set of Theorem 7 or 8, Theorems 5 and 6 of the first page bound <span class="math notranslate nohighlight">\(\ell\)</span> from the slopes at a few points of
+the set. Outside it nothing is as good as the fit. <em>Assumed:</em> the rounding of the slopes, as there.</p>
+<p><em>Convergence</em> is false in general, as there can be several peaks. Under Theorem 7 or 8 a climb from a start at least as good as <span class="math notranslate nohighlight">\(R_0\)</span>
+converges to the best, by Theorem 4 of the first page: the points as good as the start are closed and bounded (Theorem 6), and one has a slope of zero.</p>
+</section>
+<section id="the-student-t-of-two-series">
+<h2>The Student-t of two series<a class="headerlink" href="#the-student-t-of-two-series" title="Link to this heading"></a></h2>
+<p>The numbers are <span class="math notranslate nohighlight">\(\rho\)</span> and <span class="math notranslate nohighlight">\(\nu &gt; 0\)</span>; <span class="math notranslate nohighlight">\(e = 1 - \rho^2\)</span>. A row seen in both series is <em>tied</em> if <span class="math notranslate nohighlight">\(u = v\)</span>, <em>opposite</em> if
+<span class="math notranslate nohighlight">\(u + v = 1\)</span>, and <em>plain</em> if neither. (One at <span class="math notranslate nohighlight">\((\frac12, \frac12)\)</span> is both of the first two.) With <span class="math notranslate nohighlight">\(x\)</span>, <span class="math notranslate nohighlight">\(y\)</span> the scores,
+<span class="math notranslate nohighlight">\(k_\nu\)</span> the density of the Student law at 0, and</p>
+<div class="math notranslate nohighlight">
+\[b = 1 + \frac{(y - \rho x)^2}{(\nu + x^2) \, e} , \qquad
+c = \frac{1}{2 \pi k_\nu^2} \; e^{-1/2} \; b^{-(\nu + 2)/2} \left( 1 + \frac{y^2}{\nu} \right)^{\nu/2} \sqrt{\frac{\nu + y^2}{\nu
++ x^2}} .\]</div>
+<p>This is the density of <span class="math notranslate nohighlight">\(y\)</span> given <span class="math notranslate nohighlight">\(x\)</span> over that of <span class="math notranslate nohighlight">\(y\)</span>. The two series can change places.</p>
+<p><strong>Theorem 9.</strong> <em>Let there be no truncation in (b). Let</em> <span class="math notranslate nohighlight">\(T\)</span>, <span class="math notranslate nohighlight">\(O\)</span> <em>and</em> <span class="math notranslate nohighlight">\(L\)</span> <em>be the weights of the tied, the opposite and the plain
+rows, and let</em> <span class="math notranslate nohighlight">\(F\)</span> <em>be the weight of the rows that are ruled out (by</em> <span class="math notranslate nohighlight">\(u = v\)</span> <em>) and</em> <span class="math notranslate nohighlight">\(H\)</span> <em>that of the rows seen in no series whose ranges share one point only.</em></p>
+<p><em>(a)</em> <em>If</em> <span class="math notranslate nohighlight">\(T &gt; F + H\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has no bound, and there is no best answer. The same holds for the opposite rows, one series
+turned.</em></p>
+<p><em>(b)</em> <em>If</em> <span class="math notranslate nohighlight">\(L &gt; T\)</span> <em>and</em> <span class="math notranslate nohighlight">\(L &gt; O\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has a highest point over the Student-t copulas and the Gaussian ones</em> (<span class="math notranslate nohighlight">\(\nu = \infty\)</span>).
+<em>It is at a finite</em> <span class="math notranslate nohighlight">\(\nu\)</span> <em>if some Student-t copula is better than every Gaussian one.</em></p>
+<p><em>Proof.</em> (a) Fix <span class="math notranslate nohighlight">\(\nu\)</span> with <span class="math notranslate nohighlight">\(F (\nu + 1) + H &lt; T\)</span>, and let <span class="math notranslate nohighlight">\(\rho \to 1\)</span>. A tied row has <span class="math notranslate nohighlight">\(b \to 1\)</span> and <span class="math notranslate nohighlight">\(c \ge \gamma \, e^{-1/2}\)</span>, with
+some <span class="math notranslate nohighlight">\(\gamma &gt; 0\)</span>. For scores in a bounded set <span class="math notranslate nohighlight">\(b \le \text{constant} / e\)</span>, so <span class="math notranslate nohighlight">\(c \ge \gamma \, e^{(\nu + 1)/2}\)</span>; integrated over a part of
+its ranges, any row has a likelihood of at least that. A row of <span class="math notranslate nohighlight">\(H\)</span>, with the ranges up to <span class="math notranslate nohighlight">\(w\)</span> and from
+<span class="math notranslate nohighlight">\(w\)</span>, holds all points within <span class="math notranslate nohighlight">\(\sqrt e\)</span> of <span class="math notranslate nohighlight">\((w, w)\)</span> on the right sides of it (as scores). There <span class="math notranslate nohighlight">\(b\)</span> is bounded and
+the density is at least <span class="math notranslate nohighlight">\(\gamma \, e^{-1/2}\)</span>, on an area of the order of <span class="math notranslate nohighlight">\(e\)</span>: at least <span class="math notranslate nohighlight">\(\gamma \, e^{1/2}\)</span>. The others tend to numbers
+above 0: the law gathers at <span class="math notranslate nohighlight">\(u = v\)</span>, and a row seen in one series at an end of the range of the other tends to
+<span class="math notranslate nohighlight">\(\frac12\)</span>, as <span class="math notranslate nohighlight">\(y - \rho x\)</span> over its scale has a symmetric law and the end is at <span class="math notranslate nohighlight">\((1 - \rho) x\)</span>, which over the scale tends to 0. So
+<span class="math notranslate nohighlight">\(\ell \ge \frac12 [T - F (\nu + 1) - H] \log(1/e) - \text{constant} \to \infty\)</span>. (The mass of a window is at most 1, and divides.)</p>
+<p>(b) Rows not seen in both series are chances, at most 0 in the log. Take any sequence <span class="math notranslate nohighlight">\((\rho_n, \nu_n)\)</span>; it is enough that along a part of
+it <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span>, or <span class="math notranslate nohighlight">\((\rho_n, \nu_n)\)</span> tends to a point with <span class="math notranslate nohighlight">\(|\rho| &lt; 1\)</span> and <span class="math notranslate nohighlight">\(0 &lt; \nu \le \infty\)</span>, where <span class="math notranslate nohighlight">\(\ell\)</span> is
+continuous. (At <span class="math notranslate nohighlight">\(\nu = \infty\)</span>: the scores and densities tend to the normal ones, evenly for <span class="math notranslate nohighlight">\(|\rho|\)</span> away from 1.) There are two
+ways off, after a choice of the sign of <span class="math notranslate nohighlight">\(\rho\)</span>: say <span class="math notranslate nohighlight">\(\rho_n \ge 0\)</span>.</p>
+<p><em>First,</em> <span class="math notranslate nohighlight">\(\rho_n \to 1\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\nu_n \to \nu^* \in (0, \infty]\)</span>. Take <span class="math notranslate nohighlight">\(0 &lt; \nu_0 &lt; \nu^*\)</span>. The factors of <span class="math notranslate nohighlight">\(c\)</span> other than <span class="math notranslate nohighlight">\(e^{-1/2}\)</span> and the
+power of <span class="math notranslate nohighlight">\(b\)</span> are bounded. A row that is not tied has <span class="math notranslate nohighlight">\(x \ne y\)</span> in the limit, so <span class="math notranslate nohighlight">\((y - \rho x)^2 (\nu + 2) / (2 (\nu + x^2)) \ge \eta &gt; 0\)</span> from some <span class="math notranslate nohighlight">\(n\)</span> on.
+With <span class="math notranslate nohighlight">\(\mu = (\nu + 2)/2\)</span>, <span class="math notranslate nohighlight">\(b^{-\mu} \le (1 + \eta / (\mu e))^{-\mu}\)</span>. This falls as <span class="math notranslate nohighlight">\(\mu\)</span> grows, so it is at most its value at
+<span class="math notranslate nohighlight">\((\nu_0 + 2)/2\)</span>, and <span class="math notranslate nohighlight">\(c \le \text{constant} \cdot e^{(\nu_0 + 1)/2}\)</span>. A tied row has <span class="math notranslate nohighlight">\(c \le \text{constant} \cdot e^{-1/2}\)</span>. So
+<span class="math notranslate nohighlight">\(\ell \le \text{constant} + \frac12 [T - (\nu_0 + 1) L] \log(1/e) \to -\infty\)</span>.</p>
+<p><em>Second,</em> <span class="math notranslate nohighlight">\(\nu_n \to 0\)</span>. Then <span class="math notranslate nohighlight">\(k_\nu^2 / \nu \to \frac14\)</span>, so the first factor of <span class="math notranslate nohighlight">\(c\)</span> is at most <span class="math notranslate nohighlight">\(\text{constant} / \nu\)</span>. A score is 0 for <span class="math notranslate nohighlight">\(u = \frac12\)</span>. For a score <span class="math notranslate nohighlight">\(x &gt; 0\)</span> with the
+chance <span class="math notranslate nohighlight">\(\alpha &lt; \frac12\)</span> above it, <span class="math notranslate nohighlight">\(\alpha = \frac12 (1 + o(1)) \, x^{-\nu}\)</span>, so</p>
+<div class="math notranslate nohighlight">
+\[\log x = \frac{1}{\nu} \left( \log \frac{1}{2 \alpha} + o(1) \right) .\]</div>
+<p>So <span class="math notranslate nohighlight">\((1 + y^2/\nu)^{\nu/2}\)</span> is bounded. For a plain row, name the series so that <span class="math notranslate nohighlight">\(|x| &gt; |y|\)</span>. The two chances <span class="math notranslate nohighlight">\(\alpha\)</span> differ, so
+<span class="math notranslate nohighlight">\(|y| / |x| \le e^{-d/\nu}\)</span> with some <span class="math notranslate nohighlight">\(d &gt; 0\)</span> (<span class="math notranslate nohighlight">\(y = 0\)</span> included), and the root in <span class="math notranslate nohighlight">\(c\)</span> is at most a constant times <span class="math notranslate nohighlight">\(e^{-d/\nu}\)</span>. From some
+<span class="math notranslate nohighlight">\(n\)</span> on, <span class="math notranslate nohighlight">\(b \ge 1/(2e)\)</span>: where <span class="math notranslate nohighlight">\(e \ge \frac12\)</span> the right side is at most 1, and where <span class="math notranslate nohighlight">\(e &lt; \frac12\)</span>, <span class="math notranslate nohighlight">\(b = 1 + (1 - e)(1 + o(1)) / e\)</span>, as
+<span class="math notranslate nohighlight">\(y / x \to 0\)</span> and <span class="math notranslate nohighlight">\(\nu / x^2 \to 0\)</span>; that is <span class="math notranslate nohighlight">\(1/e\)</span> less <span class="math notranslate nohighlight">\(o(1)/e\)</span>. So a plain row has <span class="math notranslate nohighlight">\(c \le \frac{\text{constant}}{\nu} \, e^{1/2} e^{-d/\nu}\)</span>. A tied row has
+<span class="math notranslate nohighlight">\(b \ge 1\)</span> and <span class="math notranslate nohighlight">\(c \le \frac{\text{constant}}{\nu} \, e^{-1/2}\)</span>. An opposite row that is not tied has <span class="math notranslate nohighlight">\(b \ge 1\)</span> and, as <span class="math notranslate nohighlight">\(y = -x\)</span>, <span class="math notranslate nohighlight">\(b \ge 1 + (1 + \rho) / (2 (1 -
+\rho)) \ge 1/(2e)\)</span>, so <span class="math notranslate nohighlight">\(c \le \frac{\text{constant}}{\nu} \, e^{1/2}\)</span>. Together, with <span class="math notranslate nohighlight">\(N\)</span> the weight of the rows seen in both,</p>
+<div class="math notranslate nohighlight">
+\[\ell \le \text{constant} + N \log \frac{1}{\nu} - \frac{L d}{\nu} + \frac12 (T - L) \log \frac1e \;\to\; -\infty .\]</div>
+<p>For <span class="math notranslate nohighlight">\(\rho_n \le 0\)</span> turn one series: <span class="math notranslate nohighlight">\(O\)</span> takes the place of <span class="math notranslate nohighlight">\(T\)</span>. So the points as good as a given one are closed and bounded, with
+<span class="math notranslate nohighlight">\(\nu = \infty\)</span> counted in. The last sentence is clear. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 15.</strong> <em>Let there be no truncation. If the rows are those of Theorem 1(c), towards</em> <span class="math notranslate nohighlight">\(u = v\)</span> <em>or, with one series turned, towards</em> <span class="math notranslate nohighlight">\(u + v = 1\)</span>, <em>no
+Student-t copula is the best.</em></p>
+<p><em>Proof.</em> Each row is a chance: that of a range given one series, or that both series are in their ranges. The density is above 0 everywhere, so the
+steps of Theorem 1(c) hold word for word at every <span class="math notranslate nohighlight">\(\nu\)</span>: each row is below its limit, which is 1 or the length shared and does not depend on
+<span class="math notranslate nohighlight">\(\nu\)</span>. At a fixed <span class="math notranslate nohighlight">\(\nu\)</span>, as <span class="math notranslate nohighlight">\(\rho \to 1\)</span>, the other score given <span class="math notranslate nohighlight">\(x\)</span> has the centre <span class="math notranslate nohighlight">\(\rho x\)</span> and a scale that tends to 0
+as <span class="math notranslate nohighlight">\(\sqrt e\)</span>. So the law gathers at <span class="math notranslate nohighlight">\(u = v\)</span>, and every row tends to its limit. The sum comes near the sum of the limits and is
+below it everywhere. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Open.</em> Data that neither (a) nor (b) covers, and truncation in (b). A best answer at a finite <span class="math notranslate nohighlight">\(\nu\)</span> where the Gaussian is as good as any
+that the search found: <em>not proven</em> either way. Three series or more: nothing is proven.</p>
+<p><em>Peaks.</em> At a fixed <span class="math notranslate nohighlight">\(\nu\)</span> there can be two that are equally good. For the row <span class="math notranslate nohighlight">\((\frac12, v)\)</span>, <span class="math notranslate nohighlight">\(x = 0\)</span> and <span class="math notranslate nohighlight">\(c\)</span> depends on <span class="math notranslate nohighlight">\(e\)</span> alone, as <span class="math notranslate nohighlight">\(e^{-1/2} (1
++ y^2 / (\nu e))^{-(\nu + 2)/2}\)</span>, which is best at <span class="math notranslate nohighlight">\(e = y^2 (\nu + 1) / \nu\)</span> where that is below 1, so at two values of
+<span class="math notranslate nohighlight">\(\rho\)</span>. With both numbers free, how many there can be is not known. <em>Convergence</em> is false at a fixed <span class="math notranslate nohighlight">\(\nu\)</span> for that
+reason, and not known otherwise. <em>The fit in hand:</em> there is no ceiling. The scores move with <span class="math notranslate nohighlight">\(\nu\)</span>, and a bound on how fast they do is
+missing.</p>
+</section>
+<section id="vines">
+<h2>Vines<a class="headerlink" href="#vines" title="Link to this heading"></a></h2>
+<p>The likelihood of a vine is a sum with one term for each pair. The arguments of a pair in a later tree depend on the parameters of the
+earlier ones.</p>
+<p><strong>Theorem 10.</strong> <em>Let every pair after the first tree be the independence copula, and every row be seen in every series. Then there is a best answer if and only if
+each pair of the first tree has one, and it is these together. If each pair’s fit is proven within</em> <span class="math notranslate nohighlight">\(g_j\)</span> <em>of its best, the
+vine’s is within</em> <span class="math notranslate nohighlight">\(\sum_j g_j\)</span>.</p>
+<p><em>Proof.</em> The later terms are 0. The rest is a sum of functions of separate parameters. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Open:</em> every other vine, in all four statements. A proof for each pair in turn, the earlier ones held, is not one for the vine: the
+search goes on over all parameters together, and that sum of best values is no ceiling. More than one peak is
+possible, as it is for one pair, and so convergence is false.</p>
+</section>
+<section id="a-dependence-that-follows-covariates">
+<h2>A dependence that follows covariates<a class="headerlink" href="#a-dependence-that-follows-covariates" title="Link to this heading"></a></h2>
+<p>Row <span class="math notranslate nohighlight">\(i\)</span> has its own parameter, at <span class="math notranslate nohighlight">\(\eta_i = w_i^{\mathsf T} g\)</span>, with <span class="math notranslate nohighlight">\(w_i\)</span> its row of the design (the intercept included) and
+<span class="math notranslate nohighlight">\(g\)</span> the <span class="math notranslate nohighlight">\(q\)</span> coefficients. The regressions of the margins are held. A link takes <span class="math notranslate nohighlight">\(\eta\)</span> to the parameter, one-to-one. For the Frank it is
+<span class="math notranslate nohighlight">\(\theta = \eta\)</span>, for the Gaussian <span class="math notranslate nohighlight">\(\rho = \tanh \eta\)</span>. For the Clayton, Gumbel and Joe independence is at
+<span class="math notranslate nohighlight">\(\eta \to -\infty\)</span>. Without a covariate on the dependence these are the theorems for one number, with each row at its own margins.</p>
+<p><strong>Theorem 11.</strong> <em>Let the design have as many different rows as columns, and full rank. Then there is a best answer if and only if each group of equal
+rows, on its own, has one at a finite</em> <span class="math notranslate nohighlight">\(\eta\)</span>. <em>Ceilings of the groups add up.</em></p>
+<p><em>Proof.</em> The <span class="math notranslate nohighlight">\(\eta\)</span> of the groups are a one-to-one linear function of <span class="math notranslate nohighlight">\(g\)</span>, so they are free of each other, and
+<span class="math notranslate nohighlight">\(\ell\)</span> is a sum of one function of each. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So for the Clayton, Gumbel and Joe a group whose best is independence, and only that, leaves no best answer.</p>
+<p><strong>Theorem 12.</strong> <em>For the Frank and the Gaussian, let the design of the rows that are seen in both series, with</em> <span class="math notranslate nohighlight">\(u \ne v\)</span> <em>and</em> <span class="math notranslate nohighlight">\(u
++ v \ne 1\)</span>, <em>have full rank. Then there is a best answer.</em></p>
+<p><em>Proof.</em> Every row not seen in both series is at most 0. For the Frank, <span class="math notranslate nohighlight">\(k = 2\)</span> in Lemma 1 and its mirror image, with
+<span class="math notranslate nohighlight">\(\theta / (1 - e^{-\theta}) \le 1 + \theta\)</span>, give <span class="math notranslate nohighlight">\(\log c \le \log(1 + |\eta|) - |\eta| d\)</span>, with <span class="math notranslate nohighlight">\(d = \min(|u - v|, |u + v - 1|)\)</span>. For the Gaussian, Lemma
+4 in <span class="math notranslate nohighlight">\(\eta\)</span> reads</p>
+<div class="math notranslate nohighlight">
+\[\log c = \log \cosh \eta - \tfrac18 \left[ (a - b)^2 e^{2 \eta} + (a + b)^2 e^{-2 \eta} \right] + \tfrac14 (a^2 + b^2)
+\le |\eta| - \tfrac14 \eta^2 d + \tfrac14 (a^2 + b^2) ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(d = \min((a - b)^2, (a + b)^2)\)</span>, as <span class="math notranslate nohighlight">\(e^{2x} \ge 2 x^2\)</span> for <span class="math notranslate nohighlight">\(x \ge 0\)</span>. Rows with <span class="math notranslate nohighlight">\(d_i = 0\)</span> are covered, without the falling term.</p>
+<p><em>Frank.</em> <span class="math notranslate nohighlight">\(\sum n_i d_i |w_i^{\mathsf T} g|\)</span> is a norm of <span class="math notranslate nohighlight">\(g\)</span>, as the rows with <span class="math notranslate nohighlight">\(d_i &gt; 0\)</span> have full rank. So <span class="math notranslate nohighlight">\(\ell \le C + N \log(1 + c |g|) - \epsilon |g|\)</span>, with <span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span>.
+<em>Gaussian.</em> <span class="math notranslate nohighlight">\(\sum n_i d_i \eta_i^2\)</span> is at least <span class="math notranslate nohighlight">\(\epsilon |g|^2\)</span> for the same reason, against at most <span class="math notranslate nohighlight">\(c |g|\)</span>. In both <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span> as
+<span class="math notranslate nohighlight">\(|g| \to \infty\)</span>, and <span class="math notranslate nohighlight">\(\ell\)</span> is continuous. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 13.</strong> <em>On a box</em> <span class="math notranslate nohighlight">\(B\)</span> <em>of coefficients around</em> <span class="math notranslate nohighlight">\(g_0\)</span> <em>let</em> <span class="math notranslate nohighlight">\(K_i\)</span> <em>be at least the second derivative of row</em> <span class="math notranslate nohighlight">\(i\)</span> <em>in</em>
+<span class="math notranslate nohighlight">\(\eta_i\)</span>, <em>wherever</em> <span class="math notranslate nohighlight">\(g \in B\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(M = \sum_i n_i K_i w_i w_i^{\mathsf T}\)</span> <em>and</em> <span class="math notranslate nohighlight">\(G = \nabla \ell(g_0)\)</span>. <em>Then for</em> <span class="math notranslate nohighlight">\(g_0 + h \in B\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell(g_0 + h) \le \ell(g_0) + G^{\mathsf T} h + \tfrac12 h^{\mathsf T} M h ,\]</div>
+<p><em>and if all eigenvalues of</em> <span class="math notranslate nohighlight">\(M\)</span> <em>are negative, this is at most</em> <span class="math notranslate nohighlight">\(\ell(g_0) + \frac12 G^{\mathsf T} (-M)^{-1} G\)</span>.</p>
+<p><em>Proof.</em> Taylor’s formula along the line from <span class="math notranslate nohighlight">\(g_0\)</span>, on which <span class="math notranslate nohighlight">\(\ell'' = \sum n_i \ell_i'' (w_i^{\mathsf T} h)^2\)</span>. Then the
+highest value of a quadratic. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>The ceiling for a fit of the Frank or the Gaussian.</em> Theorem 12’s bounds give a box outside which everything is below the fit. Inside it, one
+box around the fit has the second bound, and the rest is split into boxes until the bound of Theorem 13 on each, or that of Theorem
+12, is below the fit’s value. The <span class="math notranslate nohighlight">\(K_i\)</span> rest on a computation, as in Theorem 5, and the allowance for rounding is assumed as there. With rows known to an
+interval nothing is said.</p>
+<p><em>Peaks and convergence.</em> With an intercept alone it is the fit of one number: two peaks are possible, and convergence is false. The most that there can be is
+not known. <em>Open:</em> the Clayton, Gumbel, Joe and AMH with a covariate that is not a group.</p>
+</section>
+<section id="margins-and-copula-fitted-together">
+<h2>Margins and copula fitted together<a class="headerlink" href="#margins-and-copula-fitted-together" title="Link to this heading"></a></h2>
+<p>Two series. Each margin has a location <span class="math notranslate nohighlight">\(\mu_d\)</span> and a scale <span class="math notranslate nohighlight">\(\sigma_d &gt; 0\)</span>, both free, on <span class="math notranslate nohighlight">\(y = x\)</span> or <span class="math notranslate nohighlight">\(y = \log x\)</span>: <span class="math notranslate nohighlight">\(z_d = (y_d - \mu_d) /
+\sigma_d\)</span> has the density <span class="math notranslate nohighlight">\(\varphi\)</span> and the distribution function <span class="math notranslate nohighlight">\(\Phi\)</span>, <em>of the same kind for both series</em>, one of the four laws of the first
+page. Rows are seen in both series, or censored in any way in one or both. There is no truncation.</p>
+<p><strong>Theorem 14.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(N\)</span> <em>be the weight of the rows seen in both series, and</em> <span class="math notranslate nohighlight">\(m\)</span> <em>the most weight of these on one line of the</em> <span class="math notranslate nohighlight">\((y_1,
+y_2)\)</span> <em>plane. If</em> <span class="math notranslate nohighlight">\(N &gt; 2 m\)</span>, <em>there is a best answer over the four parameters of the margins and that of the copula, for</em></p>
+<ol class="arabic simple">
+<li><p><em>the Clayton, Gumbel, Joe and AMH, also with both series turned, with any of the four laws;</em></p></li>
+<li><p><em>the Frank and the Gaussian, and any of the others with one series turned, with the normal or the logistic law.</em></p></li>
+</ol>
+<p><em>Proof.</em> It takes five steps. <span class="math notranslate nohighlight">\(C\)</span> and <span class="math notranslate nohighlight">\(\kappa\)</span> are numbers above 0 that do not depend on the parameters, not the same
+at each place. For a score <span class="math notranslate nohighlight">\(z\)</span> let <span class="math notranslate nohighlight">\(p = \min(\Phi(z), 1 - \Phi(z))\)</span>.</p>
+<p><em>Step 1: the laws.</em> For each of the four,</p>
+<div class="math notranslate nohighlight">
+\[p \le C e^{-\kappa |z|} , \qquad \kappa \, p \le \varphi \le C p \, (1 + \log(1/p)) .\]</div>
+<p>For the first, Lemma 2 of the first page. For the second, in the lower tail <span class="math notranslate nohighlight">\(\varphi / \Phi\)</span> tends to 1 for the Weibull’s law and the logistic; is <span class="math notranslate nohighlight">\(e^{-z} = \log(1 / \Phi)\)</span>
+for the GumbelLEV’s; and for the normal is at least <span class="math notranslate nohighlight">\(|z|\)</span> and at most <span class="math notranslate nohighlight">\(|z| + 1/|z|\)</span>, with <span class="math notranslate nohighlight">\(\log(1/p) \ge z^2/2\)</span>. The upper tails are the
+same with the first and third law changing places, and between the tails all is bounded and above 0.</p>
+<p>So powers of <span class="math notranslate nohighlight">\(1 + \log(1/p)\)</span> do not matter: they are at most <span class="math notranslate nohighlight">\(C p^{-\epsilon}\)</span> for any <span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span>. Let <span class="math notranslate nohighlight">\(p_1\)</span>, <span class="math notranslate nohighlight">\(p_2\)</span> belong to <span class="math notranslate nohighlight">\(z_1\)</span>,
+<span class="math notranslate nohighlight">\(z_2\)</span>, and let <span class="math notranslate nohighlight">\(Z = |z_1 - z_2|\)</span>.</p>
+<p><em>Step 2: the copulas.</em> <em>For every parameter, or for each sign of it for the Frank and the Gaussian,</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_i n_i \log c(u_i, v_i) \le C + N \log^+ \frac{1}{\Delta} + \sum_i n_i E_i , \qquad \Delta = \max_i \delta_i ,\]</div>
+<p><em>with</em></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 40.0%" />
+<col style="width: 40.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Family</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\delta\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(e^E\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Clayton</p></td>
+<td><p><span class="math notranslate nohighlight">\(|\log u - \log v|\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(1 / \max(u, v)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Joe</p></td>
+<td><p><span class="math notranslate nohighlight">\(|\log(1-u) - \log(1-v)|\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(1 / \max(1 - u, 1 - v)\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Gumbel</p></td>
+<td><p><span class="math notranslate nohighlight">\(|\log(-\log u) - \log(-\log v)|\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(\max(1, 1/x_0) / \max(u, v)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Frank, <span class="math notranslate nohighlight">\(\theta \ge 0\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(|u - v|\)</span></p></td>
+<td><p>1</p></td>
+</tr>
+<tr class="row-even"><td><p>Gaussian, <span class="math notranslate nohighlight">\(\rho \ge 0\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(|a - b|\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(e^{(a^2 + b^2)/4}\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>Here <span class="math notranslate nohighlight">\(x_0 = -\log \min(u, v)\)</span>. Let <span class="math notranslate nohighlight">\(\tau = \theta - \theta_0 \ge 0\)</span>, with <span class="math notranslate nohighlight">\(\theta_0\)</span> the value of
+independence. By Lemma 1 with <span class="math notranslate nohighlight">\(k = 2\)</span>, <span class="math notranslate nohighlight">\(\log c \le \log(1 + \tau) - \tau \delta + E + C\)</span>. (For the Gumbel, <span class="math notranslate nohighlight">\((\tau + 2 x_0) / x_0 \le 2 (1 + \tau) \max(1, 1/x_0)\)</span>.) As
+<span class="math notranslate nohighlight">\(\sum n_i \delta_i \ge \kappa \Delta\)</span>, the sum is at most <span class="math notranslate nohighlight">\(N \log(1 + \tau) - \kappa \tau \Delta + \sum n_i E_i + C\)</span>, and the highest value of this over <span class="math notranslate nohighlight">\(\tau \ge 0\)</span> is as said. For
+the Gaussian and <span class="math notranslate nohighlight">\(\rho \ge \frac12\)</span>, Lemma 4 gives at most <span class="math notranslate nohighlight">\(\frac{N}{2} \log \frac1e - \frac{\kappa \Delta^2}{e} + \sum n_i E_i\)</span>, with the same highest value; for
+<span class="math notranslate nohighlight">\(0 \le \rho \le \frac12\)</span> the first term is bounded. For negative parameters turn the second series: the law is symmetric, so <span class="math notranslate nohighlight">\(1 - \Phi(z_2) = \Phi(-z_2)\)</span>, and
+<span class="math notranslate nohighlight">\(-z_2\)</span> takes the place of <span class="math notranslate nohighlight">\(z_2\)</span>.</p>
+<p>For the AMH, by Theorem 4(b)’s formula, <span class="math notranslate nohighlight">\(c \le 3 / \max(u, v)\)</span>: for <span class="math notranslate nohighlight">\(\theta \ge 0\)</span>, <span class="math notranslate nohighlight">\(\Delta_\theta = 1 - \theta (1-u)(1-v)\)</span> is at least <span class="math notranslate nohighlight">\(1 - \theta\)</span>, at least
+<span class="math notranslate nohighlight">\(\max(u, v)\)</span> and at least <span class="math notranslate nohighlight">\(\sqrt{uv}\)</span>; for <span class="math notranslate nohighlight">\(\theta &lt; 0\)</span> it is at least 1, and <span class="math notranslate nohighlight">\(c \le 2\)</span>. So it is the Clayton’s line without the term in <span class="math notranslate nohighlight">\(\Delta\)</span>.</p>
+<p><em>Step 3: one row.</em> <em>For every</em> <span class="math notranslate nohighlight">\(0 \le r &lt; 2\)</span></p>
+<div class="math notranslate nohighlight">
+\[\max(1, \delta^{-r}) \; \varphi(z_1) \, \varphi(z_2) \, e^E \le C \min(Z, 1)^{-r} (p_1 p_2)^\kappa .\]</div>
+<p>Let <span class="math notranslate nohighlight">\(u &lt; v\)</span>, so <span class="math notranslate nohighlight">\(z_1 &lt; z_2\)</span>. The median is <span class="math notranslate nohighlight">\(z^*\)</span>.</p>
+<ol class="lowerroman simple">
+<li><p><em>Both in the upper half,</em> <span class="math notranslate nohighlight">\(u \ge \frac12\)</span>, so <span class="math notranslate nohighlight">\(p_1 \ge p_2\)</span>. As <span class="math notranslate nohighlight">\(-\log(p_2 / p_1) = \int_{z_1}^{z_2} \varphi / (1 - \Phi) \ge \kappa Z\)</span>,</p></li>
+</ol>
+<div class="math notranslate nohighlight">
+\[v - u = p_1 - p_2 \ge p_1 (1 - e^{-\kappa Z}) \ge \kappa \, p_1 \min(Z, 1) .\]</div>
+<p><em>Clayton and Frank:</em> <span class="math notranslate nohighlight">\(\delta \ge v - u\)</span> and <span class="math notranslate nohighlight">\(e^E \le 2\)</span>. By step 1 the left side is at most <span class="math notranslate nohighlight">\(C \min(Z, 1)^{-r} p_1^{1-r} p_2\)</span> times powers of <span class="math notranslate nohighlight">\(1 + \log(1/p)\)</span>. And
+<span class="math notranslate nohighlight">\(p_1^{1-r} p_2 = (p_1 p_2)^{1 - r/2} (p_2/p_1)^{r/2} \le (p_1 p_2)^{1 - r/2}\)</span>, a positive power, as <span class="math notranslate nohighlight">\(r &lt; 2\)</span>. (The factor <span class="math notranslate nohighlight">\(\max(1, \cdot)\)</span> is the case <span class="math notranslate nohighlight">\(r = 0\)</span>.)
+<em>Gumbel:</em> <span class="math notranslate nohighlight">\(-\log \Phi \le 2 (1 - \Phi)\)</span> here, so <span class="math notranslate nohighlight">\(\delta = \int \varphi / (\Phi \cdot (-\log \Phi)) \ge \kappa Z\)</span>. And <span class="math notranslate nohighlight">\(e^E \le C / p_1\)</span>, as <span class="math notranslate nohighlight">\(x_0 \ge 1 - u =
+p_1\)</span>. The left side is at most <span class="math notranslate nohighlight">\(C \min(Z, 1)^{-r} p_2\)</span> times logs, and <span class="math notranslate nohighlight">\(p_2 \le (p_1 p_2)^{1/2}\)</span>.</p>
+<p>(ii) <em>One in the lower half,</em> <span class="math notranslate nohighlight">\(u &lt; \frac12\)</span>. <em>Clayton:</em> <span class="math notranslate nohighlight">\(\delta = \int_{z_1}^{z_2} \varphi / \Phi\)</span>, and <span class="math notranslate nohighlight">\(\varphi / \Phi \ge \kappa\)</span> up to <span class="math notranslate nohighlight">\(z^* + 1\)</span>, so <span class="math notranslate nohighlight">\(\delta \ge \kappa
+\min(Z, 1)\)</span>. If <span class="math notranslate nohighlight">\(v \ge \frac12\)</span>, <span class="math notranslate nohighlight">\(e^E \le 2\)</span> and the left side is at most <span class="math notranslate nohighlight">\(C \min(Z, 1)^{-r} (p_1 p_2)^{1/2}\)</span>. If <span class="math notranslate nohighlight">\(v &lt; \frac12\)</span>, <span class="math notranslate nohighlight">\(\varphi(z_2) / v \le C (1 + \log(1/p_2))\)</span> and
+<span class="math notranslate nohighlight">\(p_1 \le p_2\)</span>, so it is at most <span class="math notranslate nohighlight">\(C \min(Z, 1)^{-r} p_1^{1/2}\)</span>, and <span class="math notranslate nohighlight">\(p_1^{1/2} \le (p_1 p_2)^{1/4}\)</span>.
+<em>Gumbel:</em> <span class="math notranslate nohighlight">\(x_0 \ge \log 2\)</span>, so <span class="math notranslate nohighlight">\(e^E \le 2/v\)</span>. In <span class="math notranslate nohighlight">\(\delta\)</span> there is <span class="math notranslate nohighlight">\(-\log \Phi \le -\log u\)</span> more in the denominator: <span class="math notranslate nohighlight">\(\delta \ge \kappa \min(Z, 1) / (1 + \log(1/p_1))\)</span>, one more log.
+<em>Frank:</em> if <span class="math notranslate nohighlight">\(v &lt; \frac12\)</span> too, it is (i) seen from the other side. If not, <span class="math notranslate nohighlight">\([z_1, z_2]\)</span> holds <span class="math notranslate nohighlight">\(z^*\)</span>, near which <span class="math notranslate nohighlight">\(\varphi \ge \kappa\)</span>, so <span class="math notranslate nohighlight">\(\delta \ge \kappa \min(Z, 1)\)</span>.</p>
+<ol class="lowerroman simple" start="3">
+<li><p><em>The Joe</em> is the Clayton with <span class="math notranslate nohighlight">\(1 - u\)</span>, <span class="math notranslate nohighlight">\(1 - v\)</span> for <span class="math notranslate nohighlight">\(u\)</span>, <span class="math notranslate nohighlight">\(v\)</span> and the mirrored law, which is one of the four.</p></li>
+</ol>
+<p>(iv) <em>Gaussian.</em> <span class="math notranslate nohighlight">\(p = 1 - \Phi(|a|) \le \frac12 e^{-a^2/2}\)</span>, so <span class="math notranslate nohighlight">\(e^{a^2/4} \le C p^{-1/2}\)</span>, and <span class="math notranslate nohighlight">\(\varphi \varphi e^E\)</span> is at most <span class="math notranslate nohighlight">\((p_1 p_2)^{1/2}\)</span> times
+logs. The slope of <span class="math notranslate nohighlight">\(a\)</span> in <span class="math notranslate nohighlight">\(z\)</span> is <span class="math notranslate nohighlight">\(\varphi(z)\)</span> over the normal density at <span class="math notranslate nohighlight">\(a\)</span>, which is at most <span class="math notranslate nohighlight">\(C p (1 + \log(1/p))\)</span>: so it is at least <span class="math notranslate nohighlight">\(\kappa / (1 +
+\log(1/p))\)</span>. Between <span class="math notranslate nohighlight">\(z_1\)</span> and <span class="math notranslate nohighlight">\(z_2\)</span>, <span class="math notranslate nohighlight">\(p \ge \min(p_1, p_2)\)</span>. So <span class="math notranslate nohighlight">\(\delta \ge \kappa Z\)</span> over logs.</p>
+<ol class="loweralpha simple" start="22">
+<li><p><em>AMH:</em> <span class="math notranslate nohighlight">\(r = 0\)</span> in the Clayton’s.</p></li>
+</ol>
+<p><em>Step 4: rows on and off a line.</em> Take any sequence of parameters. <span class="math notranslate nohighlight">\(z_1 - z_2\)</span> is a linear function of <span class="math notranslate nohighlight">\((y_1, y_2)\)</span>, with the coefficients <span class="math notranslate nohighlight">\(1/\sigma_1\)</span> and
+<span class="math notranslate nohighlight">\(-1/\sigma_2\)</span>. Let <span class="math notranslate nohighlight">\(s\)</span> be the larger of <span class="math notranslate nohighlight">\(1/\sigma_1\)</span>, <span class="math notranslate nohighlight">\(1/\sigma_2\)</span>. Along a part of the sequence, <span class="math notranslate nohighlight">\((z_1 - z_2)/s\)</span> tends to a linear function that is not
+constant, or its constant term is unbounded and it is unbounded at every row. So there is a line such that every row off it has <span class="math notranslate nohighlight">\(Z \ge \kappa s\)</span> from some point on. Let
+<span class="math notranslate nohighlight">\(Q\)</span> be the rows off it. Their weight is <span class="math notranslate nohighlight">\(N_Q \ge N - m &gt; N/2\)</span>. Put <span class="math notranslate nohighlight">\(r = N / N_Q &lt; 2\)</span>. As <span class="math notranslate nohighlight">\(\Delta \ge \delta_i\)</span> for each,</p>
+<div class="math notranslate nohighlight">
+\[N \log^+ \frac1\Delta = \sum_{i \in Q} n_i \, r \log^+ \frac1\Delta \le \sum_{i \in Q} n_i \, r \log^+ \frac{1}{\delta_i} .\]</div>
+<p>Use step 3 with this <span class="math notranslate nohighlight">\(r\)</span> for the rows in <span class="math notranslate nohighlight">\(Q\)</span> and with <span class="math notranslate nohighlight">\(r = 0\)</span> for the others, and <span class="math notranslate nohighlight">\(\log p \le C - \kappa |z|\)</span>. For every parameter of the
+copula</p>
+<div class="math notranslate nohighlight">
+\[\ell_{\text{seen}} \le C + N \log^+ \frac1s - N \log \sigma_1 - N \log \sigma_2 - \kappa \sum_i n_i \left( |z_{i1}| + |z_{i2}| \right) .\]</div>
+<p>A row seen in one series adds at most <span class="math notranslate nohighlight">\(C - \kappa |z_d| - \log \sigma_d\)</span> times its weight, one seen in none at most 0. Let <span class="math notranslate nohighlight">\(N'\)</span> be the weight of the first kind.</p>
+<p><em>Step 5: every way off.</em> Let <span class="math notranslate nohighlight">\(\sigma_1 \le \sigma_2\)</span>, or change the series; so <span class="math notranslate nohighlight">\(s = 1/\sigma_1\)</span>. Go on to a part of the sequence along which <span class="math notranslate nohighlight">\(\sigma_1\)</span>, <span class="math notranslate nohighlight">\(\sigma_2\)</span>,
+<span class="math notranslate nohighlight">\(\mu_1\)</span>, <span class="math notranslate nohighlight">\(\mu_2\)</span> tend to limits, infinity among them.</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(\sigma_1 \to 0\)</span>. The logs add at most <span class="math notranslate nohighlight">\((2N + N') \log(1/\sigma_1) + C\)</span>. Two of the <span class="math notranslate nohighlight">\(N\)</span> rows have different <span class="math notranslate nohighlight">\(y_1\)</span>, as they are not all on one line. For these
+<span class="math notranslate nohighlight">\(|z_{i1}| + |z_{j1}| \ge |y_{i1} - y_{j1}| / \sigma_1\)</span>. So <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(\sigma_1 \to \infty\)</span>. Then <span class="math notranslate nohighlight">\(N \log^+(1/s) - N \log \sigma_1 = 0\)</span>, and <span class="math notranslate nohighlight">\(-N \log \sigma_2 \to -\infty\)</span>. The rows seen in one series add nothing that grows.</p></li>
+<li><p><span class="math notranslate nohighlight">\(\sigma_1\)</span> <em>tends to a number above 0</em>. If <span class="math notranslate nohighlight">\(\sigma_2 \to \infty\)</span>, <span class="math notranslate nohighlight">\(-N \log \sigma_2 \to -\infty\)</span>. If <span class="math notranslate nohighlight">\(\sigma_2\)</span> has a finite limit and some <span class="math notranslate nohighlight">\(|\mu_d| \to \infty\)</span>, then
+<span class="math notranslate nohighlight">\(|z_{id}| \to \infty\)</span> for every row.</p></li>
+<li><p><em>All four tend to finite limits, with</em> <span class="math notranslate nohighlight">\(\sigma_1, \sigma_2 &gt; 0\)</span>. Then the copula’s parameter leaves every closed and bounded part of its range, or the sequence stays in such a
+part. In the limit the rows off one line have <span class="math notranslate nohighlight">\(u \ne v\)</span> (<span class="math notranslate nohighlight">\(u + v \ne 1\)</span> at the negative end), so <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span> as in Theorem 1(a), evenly for margins near
+their limits, as the constants of Lemmas 1 and 4 are continuous.</p></li>
+</ul>
+<p>So <span class="math notranslate nohighlight">\(\ell\)</span> tends to <span class="math notranslate nohighlight">\(-\infty\)</span> along a part of every sequence that leaves the closed and bounded sets, and it is continuous.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>For the AMH the two laws may be of different kinds.</em> The term in <span class="math notranslate nohighlight">\(\Delta\)</span> is absent, so step 4 needs no line, and step 3 is wanted for
+<span class="math notranslate nohighlight">\(r = 0\)</span> only: for <span class="math notranslate nohighlight">\(u &lt; v &lt; \frac12\)</span>, <span class="math notranslate nohighlight">\(\varphi_1(z_1) \le C p_1 (1 + \log(1/p_1))\)</span> and <span class="math notranslate nohighlight">\(\varphi_2(z_2) / v \le C (1 +
+\log(1/p_2))\)</span> with <span class="math notranslate nohighlight">\(p_1 \le p_2\)</span>, each by its own law; and for <span class="math notranslate nohighlight">\(v \ge \frac12\)</span> the bound <span class="math notranslate nohighlight">\(1/v \le 2\)</span> is enough.</p>
+<p><strong>The condition cannot simply be dropped.</strong> <em>The Clayton with Weibull margins has no best answer for the three log ages</em> <span class="math notranslate nohighlight">\((0, 0)\)</span>, <span class="math notranslate nohighlight">\((1, 1)\)</span>, <span class="math notranslate nohighlight">\((2, 2.05)\)</span>, <em>where</em>
+<span class="math notranslate nohighlight">\(N = 3\)</span> <em>and</em> <span class="math notranslate nohighlight">\(m = 2\)</span>.</p>
+<p><em>Proof.</em> Take both scales <span class="math notranslate nohighlight">\(\frac12\)</span> and both locations such that <span class="math notranslate nohighlight">\(e^{z} = \log \theta\)</span> for the age 2. Let <span class="math notranslate nohighlight">\(\theta \to \infty\)</span>. With <span class="math notranslate nohighlight">\(\lambda = \log \theta\)</span>, the six values of <span class="math notranslate nohighlight">\(e^z\)</span>
+are <span class="math notranslate nohighlight">\(e^{-4} \lambda\)</span> twice, <span class="math notranslate nohighlight">\(e^{-2} \lambda\)</span> twice, and <span class="math notranslate nohighlight">\(\lambda\)</span> and <span class="math notranslate nohighlight">\(e^{0.1} \lambda\)</span>; and <span class="math notranslate nohighlight">\(1 - u = \theta^{-e^z / \lambda}\)</span>. The densities <span class="math notranslate nohighlight">\(\varphi = e^z e^{-e^z}\)</span> multiply to a power of
+<span class="math notranslate nohighlight">\(\lambda\)</span> times <span class="math notranslate nohighlight">\(\theta^{-2 e^{-4} - 2 e^{-2} - 1 - e^{0.1}}\)</span>. For the first two rows <span class="math notranslate nohighlight">\(u = v\)</span>, and <span class="math notranslate nohighlight">\(c = (1 + \theta) \, u^{-2 - 2\theta} (2 u^{-\theta} - 1)^{-2 - 1/\theta} \ge (1 +
+\theta) / 8\)</span>. For the third <span class="math notranslate nohighlight">\(u^{-\theta} \to e\)</span> and <span class="math notranslate nohighlight">\(v^{-\theta} \to 1\)</span>, so <span class="math notranslate nohighlight">\(c / \theta \to e \cdot e^{-2}\)</span>. The likelihood is therefore at least a constant times a power of <span class="math notranslate nohighlight">\(\lambda\)</span>
+times <span class="math notranslate nohighlight">\(\theta^{2 - 2 e^{-4} - 2 e^{-2} - e^{0.1}}\)</span>, and the exponent is above 0.58. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Open.</em> <span class="math notranslate nohighlight">\(N \le 2m\)</span> in general; two margins of different kinds; the Frank, the Gaussian and one series turned with the Weibull’s or GumbelLEV’s law; truncation; margins with a third parameter or covariates; three
+series or more; the Student-t.</p>
+<p><em>Peaks, convergence, and the fit in hand:</em> not known, not known, and not proven. The likelihood is not concave in the copula’s parameter (Theorem 4), and no
+ceiling over all five is known.</p>
+</section>
+<section id="what-the-code-does-with-the-conditions">
+<h2>What the code does with the conditions<a class="headerlink" href="#what-the-code-does-with-the-conditions" title="Link to this heading"></a></h2>
+<p>Probabilities are computed. Two count as different where they are more than <span class="math notranslate nohighlight">\(10^{-12}\)</span> apart, and as one only where they
+are the same number, neither cut off next to 0 or 1 nor rounded in turning a series. Where they are neither, nothing is said. A fit is refused
+only where Theorem 1 with <span class="math notranslate nohighlight">\(S &gt; 0\)</span>, or 1(c), or Theorem 9(a), shows that there is no best answer. A refusal is the
+theorem’s answer for the computed numbers: where only the margins’ rounding made two probabilities equal, the exact ones could have
+a best answer. For <span class="math notranslate nohighlight">\(S = 0\)</span> the fit is compared with bounds on what lies further out, as past <span class="math notranslate nohighlight">\(x_m\)</span> above, and where these are not low
+enough <code class="docutils literal notranslate"><span class="pre">maximum_exists</span></code> answers <code class="docutils literal notranslate"><span class="pre">None</span></code>, as it does wherever neither side is proven.</p>
+</section>
+<section id="sources">
+<h2>Sources<a class="headerlink" href="#sources" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><ol class="upperalpha simple" start="8">
+<li><ol class="upperalpha simple" start="10">
+<li><p>Brascamp and E. H. Lieb (1976), On extensions of the Brunn-Minkowski and Prékopa-Leindler theorems, <em>J. Functional Analysis</em> 22.</p></li>
+</ol>
+</li>
+</ol>
+</li>
+<li><ol class="upperalpha simple">
+<li><ol class="upperalpha simple" start="7">
+<li><p>Khovanskii (1991), <em>Fewnomials</em>, American Mathematical Society.</p></li>
+</ol>
+</li>
+</ol>
+</li>
+<li><ol class="upperalpha simple" start="18">
+<li><ol class="upperalpha simple" start="12">
+<li><p>Plackett (1954), A reduction formula for normal multivariate integrals, <em>Biometrika</em> 41.</p></li>
+</ol>
+</li>
+</ol>
+</li>
+<li><ol class="upperalpha simple" start="16">
+<li><p>Zwiernik, C. Uhler and D. Richards (2017), Maximum likelihood estimation for linear Gaussian covariance models, <em>J. Royal Statistical Society B</em> 79.</p></li>
+</ol>
+</li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="additive_weibull.html" class="btn btn-neutral float-left" title="Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="counting_peaks.html" class="btn btn-neutral float-right" title="Counting the Peaks of One Likelihood" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

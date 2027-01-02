@@ -1,0 +1,1163 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regression Modelling &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Cox Proportional Hazards" href="regression/cox_ph.html" />
+    <link rel="prev" title="Bayesian Fitting" href="surpyval.bayes.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="surpyval.html">API</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="surpyval.nonparametric.html">Non-Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.parametric.html">Parametric</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.bayes.html">Bayesian Fitting</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Regression Modelling</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#semi-parametric-models">Semi-Parametric Models</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="regression/cox_ph.html">Cox Proportional Hazards</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/interval_cox.html">Interval-Censored Cox (Semi-Parametric PH)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/additive_hazards.html">Semi-Parametric Additive Hazards</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/aalen_additive.html">Non-Parametric Additive Hazards (Aalen)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/cox_aalen.html">Cox-Aalen</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/additive_band_scale.html">The Scale of an Additive Model’s Bounds</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/proportional_odds.html">Semi-Parametric Proportional Odds</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/buckley_james.html">Buckley-James</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/rank_aft.html">Rank-based AFT (Gehan and log-rank)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/quantile_regression.html">Censored Quantile Regression</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#parametric-models">Parametric Models</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="regression/parametric.html">Parametric Regression Models</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#which-family-a-model-is">Which Family a Model Is</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#covariates-on-every-parameter">Covariates on Every Parameter</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="regression/distributional.html">Distributional Regression</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/mixture_cure.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l4"><a class="reference internal" href="regression/zero_inflated.html">Zero-Inflated Regression</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#correlated-observations">Correlated Observations</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="regression/frailty.html">Shared Frailty Models</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#choosing-covariates">Choosing Covariates</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#surpyval.penalty_path"><code class="docutils literal notranslate"><span class="pre">penalty_path()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#surpyval.PenaltyPath"><code class="docutils literal notranslate"><span class="pre">PenaltyPath</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#surpyval.stability_selection"><code class="docutils literal notranslate"><span class="pre">stability_selection()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#surpyval.StabilitySelection"><code class="docutils literal notranslate"><span class="pre">StabilitySelection</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#surpyval.sure_screening"><code class="docutils literal notranslate"><span class="pre">sure_screening()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#surpyval.Screening"><code class="docutils literal notranslate"><span class="pre">Screening</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#regression-on-a-probability-or-a-mean">Regression on a Probability or a Mean</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="regression/pseudo.html">Pseudo-Observations</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#plotting">Plotting</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="regression/plot_coefficients.html">Forest Plots of Coefficients</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.ml.html">Machine Learning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.competing_risks.html">Competing Risks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.counting.html">Recurrent Event Models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.degradation.html">Degradation Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.multivariate.html">Multivariate Modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.test_planning.html">Test Planning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="comparison_and_validation.html">Comparison Tests and Validation Metrics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.serialisation.html">Saving and Loading Models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.utilities.html">Utilities</a></li>
+<li class="toctree-l2"><a class="reference internal" href="surpyval.datasets.html">Datasets</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="surpyval.html">API</a></li>
+      <li class="breadcrumb-item active">Regression Modelling</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/surpyval.regression.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="regression-modelling">
+<h1>Regression Modelling<a class="headerlink" href="#regression-modelling" title="Link to this heading"></a></h1>
+<p>Models in which covariates change the survival of an individual unit.
+The families differ in <em>how</em> a covariate acts: multiplying the hazard,
+adding to it, scaling time, or shifting the odds.</p>
+<p>The univariate regression models are importable directly from
+<code class="docutils literal notranslate"><span class="pre">surpyval</span></code>. For the theory see <a class="reference internal" href="regression%20analysis.html"><span class="doc">Regression Analysis</span></a>; for a
+narrative introduction with worked examples, see
+<a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html"><span class="doc">Regression Modelling with SurPyval</span></a>. Tree-based models are under
+<a class="reference internal" href="surpyval.ml.html"><span class="doc">Machine Learning</span></a>, and regression for recurrent events under
+<a class="reference internal" href="surpyval.counting.html"><span class="doc">Recurrent Event Models</span></a>. Excess hazard regression, where the covariates
+act on the hazard beyond a population’s own rates, is documented with
+net survival in <a class="reference internal" href="univariate/relative_survival.html"><span class="doc">Relative Survival</span></a>.</p>
+<section id="semi-parametric-models">
+<h2>Semi-Parametric Models<a class="headerlink" href="#semi-parametric-models" title="Link to this heading"></a></h2>
+<p>No assumed baseline distribution: the shape of the baseline is left to
+the data, and only the covariate effect is parameterised.</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="regression/cox_ph.html">Cox Proportional Hazards</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/interval_cox.html">Interval-Censored Cox (Semi-Parametric PH)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/additive_hazards.html">Semi-Parametric Additive Hazards</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/aalen_additive.html">Non-Parametric Additive Hazards (Aalen)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/cox_aalen.html">Cox-Aalen</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/additive_band_scale.html">The Scale of an Additive Model’s Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/proportional_odds.html">Semi-Parametric Proportional Odds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/buckley_james.html">Buckley-James</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/rank_aft.html">Rank-based AFT (Gehan and log-rank)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/quantile_regression.html">Censored Quantile Regression</a></li>
+</ul>
+</div>
+</section>
+<section id="parametric-models">
+<h2>Parametric Models<a class="headerlink" href="#parametric-models" title="Link to this heading"></a></h2>
+<p>A fitted baseline distribution combined with a covariate function. The
+page below covers the proportional-hazards, accelerated-failure-time,
+proportional-odds, parametric additive-hazards and accelerated-life
+families, the fitted model they all return, and the time-varying
+covariate paths (step schedules and continuously varying paths) they can be
+evaluated along.</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="regression/parametric.html">Parametric Regression Models</a></li>
+</ul>
+</div>
+</section>
+<section id="which-family-a-model-is">
+<h2>Which Family a Model Is<a class="headerlink" href="#which-family-a-model-is" title="Link to this heading"></a></h2>
+<p>A fitted parametric regression model names its family in <code class="docutils literal notranslate"><span class="pre">model.kind</span></code>.
+Compare it with the constants in <code class="docutils literal notranslate"><span class="pre">surpyval.univariate.regression.kinds</span></code>
+rather than with a string:</p>
+<p>The names of the parametric regression families.</p>
+<p>A fitted <code class="docutils literal notranslate"><span class="pre">ParametricRegressionModel</span></code> says which family it is in its
+public <code class="docutils literal notranslate"><span class="pre">kind</span></code> attribute, one of these strings, which <code class="docutils literal notranslate"><span class="pre">to_dict</span></code>
+stores. Compare a model’s <code class="docutils literal notranslate"><span class="pre">kind</span></code> with these names rather than with
+string literals, so a family is renamed or added in one place:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surv</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.univariate.regression</span><span class="w"> </span><span class="kn">import</span> <span class="n">kinds</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">14.0</span><span class="p">,</span> <span class="mf">21.0</span><span class="p">,</span> <span class="mf">26.0</span><span class="p">,</span> <span class="mf">35.0</span><span class="p">,</span> <span class="mf">41.0</span><span class="p">,</span> <span class="mf">52.0</span><span class="p">,</span> <span class="mf">60.0</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Z</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">]]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">WeibullAFT</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="o">=</span><span class="n">Z</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="n">kinds</span><span class="o">.</span><span class="n">ACCELERATED_FAILURE_TIME</span>
+<span class="go">True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">model</span><span class="o">.</span><span class="n">kind</span> <span class="ow">in</span> <span class="n">kinds</span><span class="o">.</span><span class="n">TIME_SCALING</span>
+<span class="go">True</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">TIME_SCALING</span></code> holds the families whose covariates stretch or shrink
+the time axis; <code class="docutils literal notranslate"><span class="pre">HAZARD_BASED</span></code> those whose covariates act on the
+hazard. Proportional odds and distributional regression are in neither.</p>
+<dl class="py data">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.kinds.</span></span><span class="sig-name descname"><span class="pre">ACCELERATED_FAILURE_TIME</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'Accelerated</span> <span class="pre">Failure</span> <span class="pre">Time'</span></em></dt>
+<dd><p>The covariates rescale time (<code class="docutils literal notranslate"><span class="pre">AFT</span></code>, <code class="docutils literal notranslate"><span class="pre">WeibullAFT</span></code>).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.kinds.</span></span><span class="sig-name descname"><span class="pre">ACCELERATED_LIFE</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'Accelerated</span> <span class="pre">Life'</span></em></dt>
+<dd><p>A life model gives a distribution’s life parameter at each stress
+(<code class="docutils literal notranslate"><span class="pre">AcceleratedLife</span></code>).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.kinds.</span></span><span class="sig-name descname"><span class="pre">ADDITIVE_HAZARD</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'Additive</span> <span class="pre">Hazard'</span></em></dt>
+<dd><p>The covariates add to the baseline hazard (<code class="docutils literal notranslate"><span class="pre">AH</span></code>, <code class="docutils literal notranslate"><span class="pre">WeibullAH</span></code>).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.kinds.</span></span><span class="sig-name descname"><span class="pre">DISTRIBUTIONAL</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'Distributional'</span></em></dt>
+<dd><p>Every parameter of the distribution has its own linear predictor and
+link (<code class="docutils literal notranslate"><span class="pre">Distributional</span></code>).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.kinds.</span></span><span class="sig-name descname"><span class="pre">HAZARD_BASED</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'Additive</span> <span class="pre">Hazard',</span> <span class="pre">'Proportional</span> <span class="pre">Hazard'})</span></em></dt>
+<dd><p>The families whose covariates act on the baseline hazard, by
+multiplying it or adding to it.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.kinds.</span></span><span class="sig-name descname"><span class="pre">PROPORTIONAL_HAZARD</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'Proportional</span> <span class="pre">Hazard'</span></em></dt>
+<dd><p>The covariates multiply the baseline hazard (<code class="docutils literal notranslate"><span class="pre">PH</span></code>, <code class="docutils literal notranslate"><span class="pre">WeibullPH</span></code>).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.kinds.</span></span><span class="sig-name descname"><span class="pre">PROPORTIONAL_ODDS</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'Proportional</span> <span class="pre">Odds'</span></em></dt>
+<dd><p>The covariates scale the baseline odds (<code class="docutils literal notranslate"><span class="pre">PO</span></code>, <code class="docutils literal notranslate"><span class="pre">WeibullPO</span></code>; also
+the semi-parametric <code class="docutils literal notranslate"><span class="pre">ProportionalOdds</span></code>).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">surpyval.univariate.regression.kinds.</span></span><span class="sig-name descname"><span class="pre">TIME_SCALING</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'Accelerated</span> <span class="pre">Failure</span> <span class="pre">Time',</span> <span class="pre">'Accelerated</span> <span class="pre">Life'})</span></em></dt>
+<dd><p>a unit under covariates
+<code class="docutils literal notranslate"><span class="pre">Z</span></code> ages along the baseline’s clock run faster or slower.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The families whose covariates rescale time</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+<section id="covariates-on-every-parameter">
+<h2>Covariates on Every Parameter<a class="headerlink" href="#covariates-on-every-parameter" title="Link to this heading"></a></h2>
+<p>Distributional regression: each parameter of the distribution (the scale
+and the shape, say) has its own linear predictor and link. See
+<a class="reference internal" href="Distributional%20Regression.html"><span class="doc">Distributional Regression</span></a> for the guide.</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="regression/distributional.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/mixture_cure.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression/zero_inflated.html">Zero-Inflated Regression</a></li>
+</ul>
+</div>
+</section>
+<section id="correlated-observations">
+<h2>Correlated Observations<a class="headerlink" href="#correlated-observations" title="Link to this heading"></a></h2>
+<p>For data arriving in groups that share an unobserved effect.</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="regression/frailty.html">Shared Frailty Models</a></li>
+</ul>
+</div>
+</section>
+<section id="choosing-covariates">
+<h2>Choosing Covariates<a class="headerlink" href="#choosing-covariates" title="Link to this heading"></a></h2>
+<p>The fits of a penalised regression along a path of penalties, the covariates
+that are kept in most subsamples, and a first ranking of very many
+covariates. The guide is the penalised regression section of
+<a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html"><span class="doc">Regression Modelling with SurPyval</span></a>.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="surpyval.penalty_path">
+<span class="sig-prename descclassname"><span class="pre">surpyval.</span></span><span class="sig-name descname"><span class="pre">penalty_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fit_penalised</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">penalizers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">l1_ratio</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_penalties</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">20</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_ratio</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.001</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">penalty_factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">adaptive</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">adaptive_power</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.PenaltyPath" title="surpyval.univariate.regression.penalty_path.PenaltyPath"><span class="pre">PenaltyPath</span></a></span></span><a class="headerlink" href="#surpyval.penalty_path" title="Link to this definition"></a></dt>
+<dd><p>Fit a penalised model over a path of penalties, and choose the penalty
+by AIC or BIC.</p>
+<p><code class="docutils literal notranslate"><span class="pre">fit_penalised</span></code> is any fit that takes a <code class="docutils literal notranslate"><span class="pre">penalizer</span></code> (<code class="docutils literal notranslate"><span class="pre">CoxPH.fit</span></code>,
+<code class="docutils literal notranslate"><span class="pre">WeibullAFT.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxPH.fit_tvc</span></code>, <code class="docutils literal notranslate"><span class="pre">ProportionalIntensityHPP.fit</span></code>,
+…; the <code class="docutils literal notranslate"><span class="pre">fit_penalised</span></code> methods were removed in v0.31);
+a <code class="docutils literal notranslate"><span class="pre">fit_from_df</span></code> with its columns works as well
+(<code class="docutils literal notranslate"><span class="pre">penalty_groups=&quot;terms&quot;</span></code> then groups the columns of each term of its
+<code class="docutils literal notranslate"><span class="pre">formula</span></code>);
+<code class="docutils literal notranslate"><span class="pre">args</span></code> and <code class="docutils literal notranslate"><span class="pre">kwargs</span></code> are passed to it (the data, <code class="docutils literal notranslate"><span class="pre">standardise</span></code>,
+<code class="docutils literal notranslate"><span class="pre">tie_method</span></code>, …), with each penalty of the path as its
+<code class="docutils literal notranslate"><span class="pre">penalizer</span></code>. Every fit starts afresh, so each is the same model the
+fit gives at that penalty.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">penalizers</span></code> the path is glmnet’s: <code class="docutils literal notranslate"><span class="pre">n_penalties</span></code> penalties
+evenly spaced on the log scale from the smallest penalty that sets every
+coefficient to 0 (found by search, to six digits; for a ridge
+path, the one for <code class="docutils literal notranslate"><span class="pre">l1_ratio=0.001</span></code>, as glmnet) down to <code class="docutils literal notranslate"><span class="pre">min_ratio</span></code>
+times it. A ridge fit at that penalty is small but not 0 (glmnet
+reports its first ridge fit as 0). Columns with a <code class="docutils literal notranslate"><span class="pre">penalty_factor</span></code>
+of 0 are left out of the search: they are never 0.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>fit_penalised</strong> (<em>callable</em>) – A fit that takes a <code class="docutils literal notranslate"><span class="pre">penalizer</span></code>, such as <code class="docutils literal notranslate"><span class="pre">CoxPH.fit</span></code>.</p></li>
+<li><p><strong>*args</strong> – The arguments of the fit other than <code class="docutils literal notranslate"><span class="pre">penalizer</span></code> and
+<code class="docutils literal notranslate"><span class="pre">l1_ratio</span></code>.</p></li>
+<li><p><strong>**kwargs</strong> – The arguments of the fit other than <code class="docutils literal notranslate"><span class="pre">penalizer</span></code> and
+<code class="docutils literal notranslate"><span class="pre">l1_ratio</span></code>.</p></li>
+<li><p><strong>penalizers</strong> (<em>array_like</em><em>, </em><em>optional</em>) – The penalties, instead of the default path; sorted, largest
+first.</p></li>
+<li><p><strong>l1_ratio</strong> (<em>float</em><em>, </em><em>optional</em>) – The <code class="docutils literal notranslate"><span class="pre">l1_ratio</span></code> of every fit: 0 (ridge, the default) to 1 (lasso).
+With <code class="docutils literal notranslate"><span class="pre">penalty_groups</span></code> the default is 1, the group lasso.</p></li>
+<li><p><strong>n_penalties</strong> (<em>int</em><em>, </em><em>optional</em>) – The number of penalties of the default path. Default 20.</p></li>
+<li><p><strong>min_ratio</strong> (<em>float</em><em>, </em><em>optional</em>) – The smallest penalty of the default path as a fraction of the
+largest. Default 0.001.</p></li>
+<li><p><strong>penalty_factor</strong> (<em>array_like</em><em>, </em><em>optional</em>) – One factor per covariate column, multiplying the penalty for that
+column’s coefficient (0 leaves it unpenalised), as glmnet’s
+<code class="docutils literal notranslate"><span class="pre">penalty.factor</span></code>. Default 1 for every column. With
+<code class="docutils literal notranslate"><span class="pre">penalty_groups</span></code>, the same for the columns of one group.</p></li>
+<li><p><strong>adaptive</strong> (<em>bool</em><em>, </em><em>model</em><em> or </em><em>array_like</em><em>, </em><em>optional</em>) – The adaptive lasso (Zou 2006; Zhang and Lu 2007 for the Cox
+model): each column’s penalty is multiplied by <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span>
+<span class="pre">|b_j|**adaptive_power</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code> initial estimates of the
+coefficients, so a strong effect is shrunk less than a weak one.
+<code class="docutils literal notranslate"><span class="pre">True</span></code> takes the unpenalised estimates (the fit with
+<code class="docutils literal notranslate"><span class="pre">penalizer=0</span></code>, Zhang and Lu’s choice); a penalised model (such
+as a ridge fit, <code class="docutils literal notranslate"><span class="pre">CoxPH.fit(...,</span> <span class="pre">penalizer=0.1)</span></code>, for more
+covariates than the unpenalised fit takes) or an array of one
+coefficient per column, on the covariates’ own scale, gives
+others. With <code class="docutils literal notranslate"><span class="pre">standardise=True</span></code> (the fit’s default) the weights
+are of the standardised coefficients, <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">|b_j</span> <span class="pre">s_j|</span></code>, so the
+path does not depend on the covariates’ units. They multiply any
+<code class="docutils literal notranslate"><span class="pre">penalty_factor</span></code>. Use <code class="docutils literal notranslate"><span class="pre">l1_ratio=1</span></code>. With <code class="docutils literal notranslate"><span class="pre">penalty_groups</span></code>
+(an argument of the fit) a group’s penalty is multiplied by one
+over the length of its initial coefficients, as the penalty
+measures it, to <code class="docutils literal notranslate"><span class="pre">adaptive_power</span></code>; <code class="docutils literal notranslate"><span class="pre">adaptive</span></code> is then <code class="docutils literal notranslate"><span class="pre">True</span></code>
+or a model fitted with the same groups.</p></li>
+<li><p><strong>adaptive_power</strong> (<em>float</em><em>, </em><em>optional</em>) – The power of the adaptive weights, <span class="math notranslate nohighlight">\(\gamma\)</span>, above 0.
+Default 1.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Each fit, with <code class="docutils literal notranslate"><span class="pre">table()</span></code>, <code class="docutils literal notranslate"><span class="pre">best(criterion)</span></code>,
+<code class="docutils literal notranslate"><span class="pre">best_penalizer(criterion)</span></code> and <code class="docutils literal notranslate"><span class="pre">plot()</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#surpyval.PenaltyPath" title="surpyval.PenaltyPath">PenaltyPath</a></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxPH</span><span class="p">,</span> <span class="n">penalty_path</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_rossi_static</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span> <span class="o">=</span> <span class="n">load_rossi_static</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cols</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"fin"</span><span class="p">,</span> <span class="s2">"age"</span><span class="p">,</span> <span class="s2">"race"</span><span class="p">,</span> <span class="s2">"wexp"</span><span class="p">,</span> <span class="s2">"mar"</span><span class="p">,</span> <span class="s2">"paro"</span><span class="p">,</span> <span class="s2">"prio"</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">path</span> <span class="o">=</span> <span class="n">penalty_path</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">CoxPH</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">df</span><span class="p">[</span><span class="s2">"week"</span><span class="p">],</span> <span class="n">df</span><span class="p">[</span><span class="n">cols</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">df</span><span class="p">[</span><span class="s2">"arrest"</span><span class="p">],</span>
+<span class="gp">... </span>    <span class="n">l1_ratio</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">n_penalties</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">path</span><span class="o">.</span><span class="n">table</span><span class="p">()[[</span><span class="s2">"penalizer"</span><span class="p">,</span> <span class="s2">"nonzero"</span><span class="p">]]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="go">   penalizer  nonzero</span>
+<span class="go">0     0.0886        0</span>
+<span class="go">1     0.0411        4</span>
+<span class="go">2     0.0191        6</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">round</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">best_penalizer</span><span class="p">(</span><span class="s2">"bic"</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span>
+<span class="go">0.0411</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.</span></span><span class="sig-name descname"><span class="pre">PenaltyPath</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">penalizers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NDArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">l1_ratio</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">models</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#surpyval.PenaltyPath" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The fits of <a class="reference internal" href="#surpyval.penalty_path" title="surpyval.penalty_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">penalty_path()</span></code></a>, one per penalty, largest penalty
+first.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.penalizers">
+<span class="sig-name descname"><span class="pre">penalizers</span></span><a class="headerlink" href="#surpyval.PenaltyPath.penalizers" title="Link to this definition"></a></dt>
+<dd><p>The penalties, decreasing.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.l1_ratio">
+<span class="sig-name descname"><span class="pre">l1_ratio</span></span><a class="headerlink" href="#surpyval.PenaltyPath.l1_ratio" title="Link to this definition"></a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">l1_ratio</span></code> of every fit.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.models">
+<span class="sig-name descname"><span class="pre">models</span></span><a class="headerlink" href="#surpyval.PenaltyPath.models" title="Link to this definition"></a></dt>
+<dd><p>The fitted models, in the order of <code class="docutils literal notranslate"><span class="pre">penalizers</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.coefficient_names">
+<span class="sig-name descname"><span class="pre">coefficient_names</span></span><a class="headerlink" href="#surpyval.PenaltyPath.coefficient_names" title="Link to this definition"></a></dt>
+<dd><p>The names of the penalised coefficients.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list of str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.coefficients">
+<span class="sig-name descname"><span class="pre">coefficients</span></span><a class="headerlink" href="#surpyval.PenaltyPath.coefficients" title="Link to this definition"></a></dt>
+<dd><p>One row per penalty, one column per penalised coefficient, on the
+covariates’ own scale.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">effective_df,</span> <span class="pre">neg_ll,</span> <span class="pre">aic,</span> <span class="pre">bic</span></span></dt>
+<dd><p>Each fit’s effective degrees of freedom (<code class="docutils literal notranslate"><span class="pre">penalty.effective_df</span></code>,
+which the criteria count), negative log-likelihood (the partial
+likelihood for a Cox model) and its <code class="docutils literal notranslate"><span class="pre">aic()</span></code> and <code class="docutils literal notranslate"><span class="pre">bic()</span></code>
+(<code class="docutils literal notranslate"><span class="pre">nan</span></code> for weighted fits, whose criteria are refused).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.groups">
+<span class="sig-name descname"><span class="pre">groups</span></span><a class="headerlink" href="#surpyval.PenaltyPath.groups" title="Link to this definition"></a></dt>
+<dd><p>With <code class="docutils literal notranslate"><span class="pre">penalty_groups</span></code>, the label of each column’s group (<code class="docutils literal notranslate"><span class="pre">None</span></code>
+for a column on its own); <code class="docutils literal notranslate"><span class="pre">None</span></code> without.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.nonzero_groups">
+<span class="sig-name descname"><span class="pre">nonzero_groups</span></span><a class="headerlink" href="#surpyval.PenaltyPath.nonzero_groups" title="Link to this definition"></a></dt>
+<dd><p>With <code class="docutils literal notranslate"><span class="pre">penalty_groups</span></code>, the number of groups not at 0 in each fit.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.weighted">
+<span class="sig-name descname"><span class="pre">weighted</span></span><a class="headerlink" href="#surpyval.PenaltyPath.weighted" title="Link to this definition"></a></dt>
+<dd><p>Whether the fits were weighted (<code class="docutils literal notranslate"><span class="pre">w</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>bool</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.likelihood">
+<span class="sig-name descname"><span class="pre">likelihood</span></span><a class="headerlink" href="#surpyval.PenaltyPath.likelihood" title="Link to this definition"></a></dt>
+<dd><p>Whether the model has a likelihood: Lin and Ying’s additive
+hazards model has none, so its path has the coefficients and
+effective degrees of freedom but <code class="docutils literal notranslate"><span class="pre">nan</span></code> for <code class="docutils literal notranslate"><span class="pre">neg_ll</span></code>, <code class="docutils literal notranslate"><span class="pre">aic</span></code> and
+<code class="docutils literal notranslate"><span class="pre">bic</span></code>, and <code class="docutils literal notranslate"><span class="pre">best</span></code> refuses.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>bool</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxPH</span><span class="p">,</span> <span class="n">penalty_path</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_rossi_static</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span> <span class="o">=</span> <span class="n">load_rossi_static</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">path</span> <span class="o">=</span> <span class="n">penalty_path</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">CoxPH</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">df</span><span class="p">[</span><span class="s2">"week"</span><span class="p">],</span> <span class="n">df</span><span class="p">[[</span><span class="s2">"fin"</span><span class="p">,</span> <span class="s2">"age"</span><span class="p">,</span> <span class="s2">"prio"</span><span class="p">]],</span>
+<span class="gp">... </span>    <span class="n">c</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">df</span><span class="p">[</span><span class="s2">"arrest"</span><span class="p">],</span> <span class="n">l1_ratio</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">n_penalties</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">len</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">path</span><span class="o">.</span><span class="n">coefficients</span><span class="o">.</span><span class="n">shape</span>
+<span class="go">(5, (5, 3))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">path</span><span class="o">.</span><span class="n">best</span><span class="p">(</span><span class="s2">"bic"</span><span class="p">)</span><span class="o">.</span><span class="n">penalty</span><span class="o">.</span><span class="n">effective_df</span>
+<span class="go">3.0</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.best">
+<span class="sig-name descname"><span class="pre">best</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">criterion</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bic'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#surpyval.PenaltyPath.best" title="Link to this definition"></a></dt>
+<dd><p>The fitted model with the smallest <code class="docutils literal notranslate"><span class="pre">criterion</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;aic&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&quot;bic&quot;</span></code>, the default). Like every penalised model it has no
+standard errors or bounds; for inference, refit the unpenalised
+model on the covariates it keeps.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.best_penalizer">
+<span class="sig-name descname"><span class="pre">best_penalizer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">criterion</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bic'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#surpyval.PenaltyPath.best_penalizer" title="Link to this definition"></a></dt>
+<dd><p>The penalty whose fit has the smallest <code class="docutils literal notranslate"><span class="pre">criterion</span></code>
+(<code class="docutils literal notranslate"><span class="pre">&quot;aic&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;bic&quot;</span></code>).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.plot">
+<span class="sig-name descname"><span class="pre">plot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Axes</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Axes</span></span></span><a class="headerlink" href="#surpyval.PenaltyPath.plot" title="Link to this definition"></a></dt>
+<dd><p>The coefficient path: each coefficient against the penalty (on
+a log scale, decreasing to the right), with the penalties AIC and
+BIC choose marked.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.PenaltyPath.table">
+<span class="sig-name descname"><span class="pre">table</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">pd.DataFrame</span></span></span><a class="headerlink" href="#surpyval.PenaltyPath.table" title="Link to this definition"></a></dt>
+<dd><p>One row per penalty: the <code class="docutils literal notranslate"><span class="pre">penalizer</span></code>, the <code class="docutils literal notranslate"><span class="pre">effective_df</span></code>, the
+number of <code class="docutils literal notranslate"><span class="pre">nonzero</span></code> coefficients, <code class="docutils literal notranslate"><span class="pre">neg_ll</span></code>, <code class="docutils literal notranslate"><span class="pre">aic</span></code> and
+<code class="docutils literal notranslate"><span class="pre">bic</span></code>; with <code class="docutils literal notranslate"><span class="pre">penalty_groups</span></code>, the number of <code class="docutils literal notranslate"><span class="pre">nonzero_groups</span></code>
+too.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="surpyval.stability_selection">
+<span class="sig-prename descclassname"><span class="pre">surpyval.</span></span><span class="sig-name descname"><span class="pre">stability_selection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fit_penalised</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">q</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cutoff</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pfer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_subsamples</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">100</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampling</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'pairs'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">assumption</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">l1_ratio</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_penalties</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">100</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_ratio</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.001</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.StabilitySelection" title="surpyval.univariate.regression.stability_selection.StabilitySelection"><span class="pre">StabilitySelection</span></a></span></span><a class="headerlink" href="#surpyval.stability_selection" title="Link to this definition"></a></dt>
+<dd><p>How often each covariate is selected by a penalised fit on subsamples
+of half the units, and the covariates selected stably, with a bound on
+the expected number of false selections (Meinshausen and Bühlmann
+2010; Shah and Samworth 2013).</p>
+<p>On each subsample the fit’s lasso (<code class="docutils literal notranslate"><span class="pre">l1_ratio=1</span></code>) or elastic-net path
+is followed down from the penalty that sets every coefficient to 0
+(glmnet’s path of <code class="docutils literal notranslate"><span class="pre">n_penalties</span></code> penalties to <code class="docutils literal notranslate"><span class="pre">min_ratio</span></code> times it,
+as <a class="reference internal" href="#surpyval.penalty_path" title="surpyval.penalty_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">penalty_path()</span></code></a>), and the first <code class="docutils literal notranslate"><span class="pre">q</span></code> covariates to
+enter are selected. A covariate selected in at least a fraction
+<code class="docutils literal notranslate"><span class="pre">cutoff</span></code> of the subsamples is stable, and the expected number of
+noise covariates among the stable ones is at most <code class="docutils literal notranslate"><span class="pre">pfer</span></code>. Give two
+of <code class="docutils literal notranslate"><span class="pre">q</span></code>, <code class="docutils literal notranslate"><span class="pre">cutoff</span></code> and <code class="docutils literal notranslate"><span class="pre">pfer</span></code>; the third follows.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>fit_penalised</strong> (<em>callable</em>) – A fit that takes a <code class="docutils literal notranslate"><span class="pre">penalizer</span></code>, such as <code class="docutils literal notranslate"><span class="pre">CoxPH.fit</span></code>.</p></li>
+<li><p><strong>*args</strong> – The fit’s data and other arguments, as for
+<a class="reference internal" href="#surpyval.penalty_path" title="surpyval.penalty_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">penalty_path()</span></code></a>. Every argument with one entry per
+row (<code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code>, …) is subsampled; with
+<code class="docutils literal notranslate"><span class="pre">i</span></code> (several rows per unit) the units are subsampled, each with
+all its rows. Counts <code class="docutils literal notranslate"><span class="pre">n</span></code> other than 1 are refused: repeat the
+rows instead, so that a subsample is half the units.</p></li>
+<li><p><strong>**kwargs</strong> – The fit’s data and other arguments, as for
+<a class="reference internal" href="#surpyval.penalty_path" title="surpyval.penalty_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">penalty_path()</span></code></a>. Every argument with one entry per
+row (<code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code>, <code class="docutils literal notranslate"><span class="pre">w</span></code>, …) is subsampled; with
+<code class="docutils literal notranslate"><span class="pre">i</span></code> (several rows per unit) the units are subsampled, each with
+all its rows. Counts <code class="docutils literal notranslate"><span class="pre">n</span></code> other than 1 are refused: repeat the
+rows instead, so that a subsample is half the units.</p></li>
+<li><p><strong>q</strong> (<em>int</em><em>, </em><em>optional</em>) – The most covariates each subsample selects.</p></li>
+<li><p><strong>cutoff</strong> (<em>float</em><em>, </em><em>optional</em>) – The selection frequency, above 0.5 and at most 1, at which a
+covariate is stable.</p></li>
+<li><p><strong>pfer</strong> (<em>float</em><em>, </em><em>optional</em>) – The bound on the expected number of false selections wanted.</p></li>
+<li><p><strong>n_subsamples</strong> (<em>int</em><em>, </em><em>optional</em>) – The number of subsamples: 100 by default, 50 complementary pairs
+(R <code class="docutils literal notranslate"><span class="pre">stabs</span></code>’ default).</p></li>
+<li><p><strong>sampling</strong> (<em>str</em><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">&quot;pairs&quot;</span></code> (the default): complementary pairs, a random half of
+the units and the other half (Shah and Samworth). <code class="docutils literal notranslate"><span class="pre">&quot;halves&quot;</span></code>:
+independent random halves (Meinshausen and Bühlmann).</p></li>
+<li><p><strong>assumption</strong> (<em>str</em><em>, </em><em>optional</em>) – The bound’s assumption: <code class="docutils literal notranslate"><span class="pre">&quot;unimodal&quot;</span></code> (Shah and Samworth’s
+tighter bound, the default for pairs, as <code class="docutils literal notranslate"><span class="pre">stabs</span></code>; it needs <code class="docutils literal notranslate"><span class="pre">q</span></code>
+at most <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">/</span> <span class="pre">sqrt(3)</span></code>), <code class="docutils literal notranslate"><span class="pre">&quot;r-concave&quot;</span></code> (theirs under a
+stronger assumption, tighter still, for any <code class="docutils literal notranslate"><span class="pre">q</span></code>; <code class="docutils literal notranslate"><span class="pre">stabs</span></code>’
+option of that name) or <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> (Meinshausen and Bühlmann’s,
+the only one for halves).</p></li>
+<li><p><strong>l1_ratio</strong> (<em>float</em><em>, </em><em>optional</em>) – The fits’ <code class="docutils literal notranslate"><span class="pre">l1_ratio</span></code>, above 0 (a ridge fit selects every
+covariate): 1, the lasso, by default.</p></li>
+<li><p><strong>n_penalties</strong> (<em>int</em><em>, </em><em>float</em><em>, </em><em>optional</em>) – Each subsample’s path: 100 penalties (glmnet’s default) from the
+largest down to 0.001 times it.</p></li>
+<li><p><strong>min_ratio</strong> (<em>int</em><em>, </em><em>float</em><em>, </em><em>optional</em>) – Each subsample’s path: 100 penalties (glmnet’s default) from the
+largest down to 0.001 times it.</p></li>
+<li><p><strong>random_state</strong> (<em>None</em><em>, </em><em>int</em><em> or </em><em>numpy.random.Generator</em><em>, </em><em>optional</em>) – The seed of the subsamples (principle 19).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The frequencies, the stable set (<code class="docutils literal notranslate"><span class="pre">selected</span></code>), <code class="docutils literal notranslate"><span class="pre">q</span></code>, <code class="docutils literal notranslate"><span class="pre">cutoff</span></code>
+and the bound <code class="docutils literal notranslate"><span class="pre">pfer</span></code>, each subsample’s selection, and
+<code class="docutils literal notranslate"><span class="pre">table()</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#surpyval.StabilitySelection" title="surpyval.StabilitySelection">StabilitySelection</a></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxPH</span><span class="p">,</span> <span class="n">stability_selection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Z</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="mi">10</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">exponential</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="p">(</span><span class="n">Z</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">Z</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">])))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">stability_selection</span><span class="p">(</span><span class="n">CoxPH</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">q</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">pfer</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<span class="gp">... </span>                        <span class="n">n_subsamples</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">n_penalties</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span>
+<span class="gp">... </span>                        <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">selected</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">cutoff</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">pfer</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+<span class="go">(['coef_0', 'coef_1'], 0.65, 0.8)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.</span></span><span class="sig-name descname"><span class="pre">StabilitySelection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">selections</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NDArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path_selections</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NDArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subsamples</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">q</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cutoff</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pfer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampling</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">assumption</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">l1_ratio</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#surpyval.StabilitySelection" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>What <a class="reference internal" href="#surpyval.stability_selection" title="surpyval.stability_selection"><code class="xref py py-func docutils literal notranslate"><span class="pre">stability_selection()</span></code></a> found: each covariate’s selection
+frequency and the stable set.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.coefficient_names">
+<span class="sig-name descname"><span class="pre">coefficient_names</span></span><a class="headerlink" href="#surpyval.StabilitySelection.coefficient_names" title="Link to this definition"></a></dt>
+<dd><p>The penalised coefficients.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list of str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.frequencies">
+<span class="sig-name descname"><span class="pre">frequencies</span></span><a class="headerlink" href="#surpyval.StabilitySelection.frequencies" title="Link to this definition"></a></dt>
+<dd><p>The fraction of the subsamples that selected each.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.selected">
+<span class="sig-name descname"><span class="pre">selected</span></span><a class="headerlink" href="#surpyval.StabilitySelection.selected" title="Link to this definition"></a></dt>
+<dd><p>The stable set: the coefficients with a frequency of at least
+<code class="docutils literal notranslate"><span class="pre">cutoff</span></code>, in the columns’ order.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list of str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.path_frequencies">
+<span class="sig-name descname"><span class="pre">path_frequencies</span></span><a class="headerlink" href="#surpyval.StabilitySelection.path_frequencies" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">(n_penalties,</span> <span class="pre">p)</span></code>: the fraction of the subsamples that had
+selected each coefficient by each step of their paths (each
+subsample’s own path, from its largest penalty down; a step past
+the subsample’s <code class="docutils literal notranslate"><span class="pre">q</span></code>-th covariate keeps its selection), as R
+<code class="docutils literal notranslate"><span class="pre">stabs</span></code>’ <code class="docutils literal notranslate"><span class="pre">phat</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.selections">
+<span class="sig-name descname"><span class="pre">selections</span></span><a class="headerlink" href="#surpyval.StabilitySelection.selections" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">(n_subsamples,</span> <span class="pre">p)</span></code> booleans: what each subsample selected.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.subsamples">
+<span class="sig-name descname"><span class="pre">subsamples</span></span><a class="headerlink" href="#surpyval.StabilitySelection.subsamples" title="Link to this definition"></a></dt>
+<dd><p>The units (row indices, or indices into the unique <code class="docutils literal notranslate"><span class="pre">i</span></code>) of each
+subsample.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list of ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">q,</span> <span class="pre">cutoff,</span> <span class="pre">pfer</span></span></dt>
+<dd><p>The most covariates a subsample selects, the stable frequency and
+the bound on the expected number of false selections it gives.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int, float, float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.p">
+<span class="sig-name descname"><span class="pre">p</span></span><a class="headerlink" href="#surpyval.StabilitySelection.p" title="Link to this definition"></a></dt>
+<dd><p>The number of penalised coefficients.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">sampling,</span> <span class="pre">assumption</span></span></dt>
+<dd><p>How the subsamples were drawn and the bound’s assumption.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.l1_ratio">
+<span class="sig-name descname"><span class="pre">l1_ratio</span></span><a class="headerlink" href="#surpyval.StabilitySelection.l1_ratio" title="Link to this definition"></a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">l1_ratio</span></code> of every fit.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxPH</span><span class="p">,</span> <span class="n">stability_selection</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_rossi_static</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span> <span class="o">=</span> <span class="n">load_rossi_static</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cols</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"fin"</span><span class="p">,</span> <span class="s2">"age"</span><span class="p">,</span> <span class="s2">"race"</span><span class="p">,</span> <span class="s2">"wexp"</span><span class="p">,</span> <span class="s2">"mar"</span><span class="p">,</span> <span class="s2">"paro"</span><span class="p">,</span> <span class="s2">"prio"</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">stability_selection</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">CoxPH</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">df</span><span class="p">[</span><span class="s2">"week"</span><span class="p">],</span> <span class="n">df</span><span class="p">[</span><span class="n">cols</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">df</span><span class="p">[</span><span class="s2">"arrest"</span><span class="p">],</span>
+<span class="gp">... </span>    <span class="n">q</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">cutoff</span><span class="o">=</span><span class="mf">0.75</span><span class="p">,</span> <span class="n">n_subsamples</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">n_penalties</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="n">random_state</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">selected</span>
+<span class="go">['age']</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">frequencies</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<span class="go">[0.2, 0.8, 0.0, 0.4, 0.3, 0.0, 0.7]</span>
+</pre></div>
+</div>
+<dl class="py property">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.n_subsamples">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">n_subsamples</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></em><a class="headerlink" href="#surpyval.StabilitySelection.n_subsamples" title="Link to this definition"></a></dt>
+<dd><p>The number of subsamples fitted.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.StabilitySelection.table">
+<span class="sig-name descname"><span class="pre">table</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">pd.DataFrame</span></span></span><a class="headerlink" href="#surpyval.StabilitySelection.table" title="Link to this definition"></a></dt>
+<dd><p>One row per coefficient: its <code class="docutils literal notranslate"><span class="pre">name</span></code>, selection
+<code class="docutils literal notranslate"><span class="pre">frequency</span></code> and whether it is <code class="docutils literal notranslate"><span class="pre">selected</span></code> (stable).</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="surpyval.sure_screening">
+<span class="sig-prename descclassname"><span class="pre">surpyval.</span></span><span class="sig-name descname"><span class="pre">sure_screening</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">d</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">utility</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'likelihood'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iterate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">l1_ratio</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">adaptive</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">criterion</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'bic'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#surpyval.Screening" title="surpyval.univariate.regression.screening.Screening"><span class="pre">Screening</span></a></span></span><a class="headerlink" href="#surpyval.sure_screening" title="Link to this definition"></a></dt>
+<dd><p>Rank the covariates of a regression one at a time and keep the <code class="docutils literal notranslate"><span class="pre">d</span></code>
+strongest: sure independence screening (Fan, Feng and Wu 2010).</p>
+<p>Each column of <code class="docutils literal notranslate"><span class="pre">Z</span></code> is fitted alone, <code class="docutils literal notranslate"><span class="pre">fit(x,</span> <span class="pre">Z[:,</span> <span class="pre">[j]],</span> <span class="pre">**kwargs)</span></code>,
+and ranked by its marginal utility, the maximised log-likelihood of
+that fit (the partial likelihood for <code class="docutils literal notranslate"><span class="pre">CoxPH.fit</span></code>, Fan, Feng and
+Wu’s choice; any likelihood fit that takes <code class="docutils literal notranslate"><span class="pre">x</span></code> and <code class="docutils literal notranslate"><span class="pre">Z</span></code> first
+works). The <code class="docutils literal notranslate"><span class="pre">d</span></code> largest are kept. Use it when there are more
+covariates than units, or too many for a penalised fit, and then fit
+the kept columns, for example with <a class="reference internal" href="#surpyval.penalty_path" title="surpyval.penalty_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">penalty_path()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>fit</strong> (<em>callable</em>) – The regression’s fit, such as <code class="docutils literal notranslate"><span class="pre">CoxPH.fit</span></code>.</p></li>
+<li><p><strong>x</strong> (<em>array_like</em>) – The times, as for <code class="docutils literal notranslate"><span class="pre">fit</span></code>.</p></li>
+<li><p><strong>Z</strong> (<em>array_like</em>) – The covariates, one column per covariate (a DataFrame’s column
+names name them).</p></li>
+<li><p><strong>d</strong> (<em>int</em><em>, </em><em>optional</em>) – How many to keep. Default <code class="docutils literal notranslate"><span class="pre">floor(n</span> <span class="pre">/</span> <span class="pre">(4</span> <span class="pre">log</span> <span class="pre">n))</span></code> with <code class="docutils literal notranslate"><span class="pre">n</span></code> the
+number of units (the rows), at most the number of columns: R
+<code class="docutils literal notranslate"><span class="pre">SIS</span></code>’s default for a Cox model.</p></li>
+<li><p><strong>utility</strong> (<em>str</em><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">&quot;likelihood&quot;</span></code> (the default): the maximised log-likelihood of
+each marginal fit. <code class="docutils literal notranslate"><span class="pre">&quot;correlation&quot;</span></code>: the absolute correlation of
+each column with <code class="docutils literal notranslate"><span class="pre">x</span></code>, ignoring the censoring, which is what R
+<code class="docutils literal notranslate"><span class="pre">SIS</span></code> 1.5 ranks a Cox model’s covariates by; offered to
+reproduce it, and fits nothing.</p></li>
+<li><p><strong>iterate</strong> (<em>bool</em><em>, </em><em>optional</em>) – Iterated screening (ISIS; see
+<code class="xref py py-mod docutils literal notranslate"><span class="pre">screening</span></code>): alternate
+screening on what each covariate adds to those kept with a
+penalised fit that drops some, keeping at most <code class="docutils literal notranslate"><span class="pre">d</span></code>. For
+covariates that matter only jointly. <code class="docutils literal notranslate"><span class="pre">fit</span></code> must take a
+<code class="docutils literal notranslate"><span class="pre">penalizer</span></code>, as <code class="docutils literal notranslate"><span class="pre">CoxPH.fit</span></code> does. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>, one pass.</p></li>
+<li><p><strong>l1_ratio</strong> (<em>float</em><em>, </em><em>bool</em><em>, </em><em>optional</em>) – With <code class="docutils literal notranslate"><span class="pre">iterate=True</span></code>: the penalised fits’ <code class="docutils literal notranslate"><span class="pre">l1_ratio</span></code>, above 0
+(1, the lasso, by default), and whether they are the adaptive
+lasso, as for <a class="reference internal" href="#surpyval.penalty_path" title="surpyval.penalty_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">penalty_path()</span></code></a>.</p></li>
+<li><p><strong>adaptive</strong> (<em>float</em><em>, </em><em>bool</em><em>, </em><em>optional</em>) – With <code class="docutils literal notranslate"><span class="pre">iterate=True</span></code>: the penalised fits’ <code class="docutils literal notranslate"><span class="pre">l1_ratio</span></code>, above 0
+(1, the lasso, by default), and whether they are the adaptive
+lasso, as for <a class="reference internal" href="#surpyval.penalty_path" title="surpyval.penalty_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">penalty_path()</span></code></a>.</p></li>
+<li><p><strong>criterion</strong> (<em>{&quot;bic&quot;</em><em>, </em><em>&quot;aic&quot;}</em><em>, </em><em>optional</em>) – With <code class="docutils literal notranslate"><span class="pre">iterate=True</span></code>: what chooses their penalty.</p></li>
+<li><p><strong>max_iter</strong> (<em>int</em><em>, </em><em>optional</em>) – With <code class="docutils literal notranslate"><span class="pre">iterate=True</span></code>: the most rounds, 10 by default (R
+<code class="docutils literal notranslate"><span class="pre">SIS</span></code>’s).</p></li>
+<li><p><strong>**kwargs</strong> – The other arguments of <code class="docutils literal notranslate"><span class="pre">fit</span></code>, by name (<code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">n</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code>,
+<code class="docutils literal notranslate"><span class="pre">tie_method</span></code>, …).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The utilities, the ranking and the kept columns (<code class="docutils literal notranslate"><span class="pre">kept</span></code>,
+<code class="docutils literal notranslate"><span class="pre">kept_index</span></code>), with <code class="docutils literal notranslate"><span class="pre">table()</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#surpyval.Screening" title="surpyval.Screening">Screening</a></p>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxPH</span><span class="p">,</span> <span class="n">sure_screening</span><span class="p">,</span> <span class="n">penalty_path</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Z</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="mi">200</span><span class="p">))</span>   <span class="c1"># 200 covariates, 100 units</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">exponential</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="p">(</span><span class="n">Z</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">Z</span><span class="p">[:,</span> <span class="mi">7</span><span class="p">])))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">sure_screening</span><span class="p">(</span><span class="n">CoxPH</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">kept_index</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<span class="go">(5, [7, 3, 143, 59, 24])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">path</span> <span class="o">=</span> <span class="n">penalty_path</span><span class="p">(</span><span class="n">CoxPH</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">[:,</span> <span class="n">s</span><span class="o">.</span><span class="n">kept_index</span><span class="p">],</span> <span class="n">l1_ratio</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<span class="gp">... </span>                    <span class="n">n_penalties</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>A covariate that matters but looks as if it did not, because another
+hides it, is found by iterating:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">Z</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="mi">30</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Z</span><span class="p">[:,</span> <span class="mi">9</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.8</span> <span class="o">*</span> <span class="n">Z</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.6</span> <span class="o">*</span> <span class="n">Z</span><span class="p">[:,</span> <span class="mi">9</span><span class="p">]</span>    <span class="c1"># (correlated with 3)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">exponential</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">Z</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="mf">2.5</span> <span class="o">*</span> <span class="n">Z</span><span class="p">[:,</span> <span class="mi">9</span><span class="p">])))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sure_screening</span><span class="p">(</span><span class="n">CoxPH</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">)</span><span class="o">.</span><span class="n">kept_index</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<span class="go">[9, 6, 29, 1, 22]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sure_screening</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">CoxPH</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">iterate</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">adaptive</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">... </span><span class="p">)</span><span class="o">.</span><span class="n">kept_index</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<span class="go">[9, 3]</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="surpyval.Screening">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">surpyval.</span></span><span class="sig-name descname"><span class="pre">Screening</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">utility</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NDArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">d</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">final</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iterations</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stopped</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#surpyval.Screening" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>What <a class="reference internal" href="#surpyval.sure_screening" title="surpyval.sure_screening"><code class="xref py py-func docutils literal notranslate"><span class="pre">sure_screening()</span></code></a> ranked and kept.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.Screening.names">
+<span class="sig-name descname"><span class="pre">names</span></span><a class="headerlink" href="#surpyval.Screening.names" title="Link to this definition"></a></dt>
+<dd><p>The covariates, in the columns’ order (<code class="docutils literal notranslate"><span class="pre">Z</span></code>’s column names, else
+<code class="docutils literal notranslate"><span class="pre">coef_j</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list of str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.Screening.utility">
+<span class="sig-name descname"><span class="pre">utility</span></span><a class="headerlink" href="#surpyval.Screening.utility" title="Link to this definition"></a></dt>
+<dd><p>Each covariate’s marginal utility: the maximised log-likelihood of
+the fit with that covariate alone (<code class="docutils literal notranslate"><span class="pre">utility=&quot;likelihood&quot;</span></code>), or
+the absolute correlation of the covariate with the times
+(<code class="docutils literal notranslate"><span class="pre">&quot;correlation&quot;</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.Screening.order">
+<span class="sig-name descname"><span class="pre">order</span></span><a class="headerlink" href="#surpyval.Screening.order" title="Link to this definition"></a></dt>
+<dd><p>The columns’ indices from the largest utility to the smallest
+(ties in the columns’ order).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.Screening.d">
+<span class="sig-name descname"><span class="pre">d</span></span><a class="headerlink" href="#surpyval.Screening.d" title="Link to this definition"></a></dt>
+<dd><p>How many were kept.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.Screening.kept_index">
+<span class="sig-name descname"><span class="pre">kept_index</span></span><a class="headerlink" href="#surpyval.Screening.kept_index" title="Link to this definition"></a></dt>
+<dd><p>The indices of the kept columns, largest utility first.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.Screening.kept">
+<span class="sig-name descname"><span class="pre">kept</span></span><a class="headerlink" href="#surpyval.Screening.kept" title="Link to this definition"></a></dt>
+<dd><p>Their names.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list of str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.Screening.method">
+<span class="sig-name descname"><span class="pre">method</span></span><a class="headerlink" href="#surpyval.Screening.method" title="Link to this definition"></a></dt>
+<dd><p>The utility ranked by.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.Screening.iterations">
+<span class="sig-name descname"><span class="pre">iterations</span></span><a class="headerlink" href="#surpyval.Screening.iterations" title="Link to this definition"></a></dt>
+<dd><p>For an iterated screening, each round’s <code class="docutils literal notranslate"><span class="pre">&quot;added&quot;</span></code> (the names
+that joined the penalised fit), <code class="docutils literal notranslate"><span class="pre">&quot;kept&quot;</span></code> (those it left) and
+<code class="docutils literal notranslate"><span class="pre">&quot;penalizer&quot;</span></code> (the penalty chosen); <code class="docutils literal notranslate"><span class="pre">None</span></code> for one pass. The
+<code class="docutils literal notranslate"><span class="pre">utility</span></code> and <code class="docutils literal notranslate"><span class="pre">order</span></code> are the first round’s, the marginal ones,
+and <code class="docutils literal notranslate"><span class="pre">d</span></code> may be fewer than asked for.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>list of dict or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="surpyval.Screening.stopped">
+<span class="sig-name descname"><span class="pre">stopped</span></span><a class="headerlink" href="#surpyval.Screening.stopped" title="Link to this definition"></a></dt>
+<dd><p>Why the iteration stopped: <code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">d</span></code> covariates),
+<code class="docutils literal notranslate"><span class="pre">&quot;repeated&quot;</span></code> (a set it had before) or <code class="docutils literal notranslate"><span class="pre">&quot;max_iter&quot;</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoxPH</span><span class="p">,</span> <span class="n">sure_screening</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">surpyval.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_rossi_static</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">df</span> <span class="o">=</span> <span class="n">load_rossi_static</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cols</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"fin"</span><span class="p">,</span> <span class="s2">"age"</span><span class="p">,</span> <span class="s2">"race"</span><span class="p">,</span> <span class="s2">"wexp"</span><span class="p">,</span> <span class="s2">"mar"</span><span class="p">,</span> <span class="s2">"paro"</span><span class="p">,</span> <span class="s2">"prio"</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">sure_screening</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">CoxPH</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">df</span><span class="p">[</span><span class="s2">"week"</span><span class="p">],</span> <span class="n">df</span><span class="p">[</span><span class="n">cols</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">df</span><span class="p">[</span><span class="s2">"arrest"</span><span class="p">],</span> <span class="n">d</span><span class="o">=</span><span class="mi">3</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s</span><span class="o">.</span><span class="n">kept</span>
+<span class="go">['age', 'prio', 'wexp']</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="surpyval.Screening.table">
+<span class="sig-name descname"><span class="pre">table</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">pd.DataFrame</span></span></span><a class="headerlink" href="#surpyval.Screening.table" title="Link to this definition"></a></dt>
+<dd><p>One row per covariate, largest utility first: its <code class="docutils literal notranslate"><span class="pre">name</span></code>,
+<code class="docutils literal notranslate"><span class="pre">utility</span></code>, <code class="docutils literal notranslate"><span class="pre">rank</span></code> (1 the largest) and whether it was
+<code class="docutils literal notranslate"><span class="pre">kept</span></code>.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="regression-on-a-probability-or-a-mean">
+<h2>Regression on a Probability or a Mean<a class="headerlink" href="#regression-on-a-probability-or-a-mean" title="Link to this heading"></a></h2>
+<p>Pseudo-observations: regression directly on the survival probability at
+chosen times, the restricted mean survival time, or a cause’s cumulative
+incidence, with robust standard errors. See <a class="reference internal" href="Pseudo-Observations.html"><span class="doc">Pseudo-Observations</span></a>
+for the guide.</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="regression/pseudo.html">Pseudo-Observations</a></li>
+</ul>
+</div>
+</section>
+<section id="plotting">
+<h2>Plotting<a class="headerlink" href="#plotting" title="Link to this heading"></a></h2>
+<p>The coefficients of one or more models, with their intervals.</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="regression/plot_coefficients.html">Forest Plots of Coefficients</a></li>
+</ul>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="surpyval.bayes.html" class="btn btn-neutral float-left" title="Bayesian Fitting" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="regression/cox_ph.html" class="btn btn-neutral float-right" title="Cox Proportional Hazards" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

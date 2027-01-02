@@ -1,0 +1,1576 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recurrent Events: Systems That Differ &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proofs for the Parametric Regressions" href="regressions.html" />
+    <link rel="prev" title="Proofs: Likelihood-ratio Bounds of Two Shape Families" href="quick_shapes.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Recurrent Events: Systems That Differ</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-likelihood">The likelihood</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-the-data-need">What the data need</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-many-peaks">How many peaks</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#convergence">Convergence</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#pooled-rate"><code class="docutils literal notranslate"><span class="pre">pooled_rate</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#causespecificfrailty"><code class="docutils literal notranslate"><span class="pre">CauseSpecificFrailty</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#recurrentcoxfrailty"><code class="docutils literal notranslate"><span class="pre">RecurrentCoxFrailty</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#splinenhpp"><code class="docutils literal notranslate"><span class="pre">SplineNHPP</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#nested-frailty">Nested frailty</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#every-event-at-an-end">Every event at an end</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#jointfrailty"><code class="docutils literal notranslate"><span class="pre">JointFrailty</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-nested-fit-in-hand">The nested fit in hand</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-many-peaks-over-all-data-and-for-given-data">How many peaks, over all data and for given data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-proven">What is not proven</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">Recurrent Events: Systems That Differ</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/recurrent_frailty.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="recurrent-events-systems-that-differ">
+<h1>Recurrent Events: Systems That Differ<a class="headerlink" href="#recurrent-events-systems-that-differ" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>This page proves when the recurrent-event models with a frailty, and
+<code class="docutils literal notranslate"><span class="pre">pooled_rate</span></code>, have a best answer, how many peaks their likelihoods can have,
+when a climb reaches the best, and what the package shows of the fit in hand.
+The last section lists what is not proven.</p>
+<section id="the-likelihood">
+<h2>The likelihood<a class="headerlink" href="#the-likelihood" title="Link to this heading"></a></h2>
+<p>There are <span class="math notranslate nohighlight">\(G\)</span> clusters. Cluster <span class="math notranslate nohighlight">\(g\)</span> had <span class="math notranslate nohighlight">\(n_g\)</span> events, and
+<span class="math notranslate nohighlight">\(n = \sum n_g \ge 1\)</span>. Its intensities are multiplied by an unseen factor
+<span class="math notranslate nohighlight">\(u &gt; 0\)</span>, drawn anew for each cluster from a law with the parameter
+<span class="math notranslate nohighlight">\(\theta \ge 0\)</span>; at <span class="math notranslate nohighlight">\(\theta = 0\)</span>, <span class="math notranslate nohighlight">\(u = 1\)</span>.</p>
+<ul class="simple">
+<li><p><em>Gamma</em>: mean 1 and variance <span class="math notranslate nohighlight">\(\theta\)</span>.</p></li>
+<li><p><em>Log-normal</em>: <span class="math notranslate nohighlight">\(\log u\)</span> is Normal, mean 0 and variance <span class="math notranslate nohighlight">\(\theta\)</span>.</p></li>
+<li><p><em>Inverse Gaussian</em>: mean 1 and variance <span class="math notranslate nohighlight">\(\theta\)</span>.</p></li>
+</ul>
+<p>Write <span class="math notranslate nohighlight">\(v\)</span> for the log of the age (<code class="docutils literal notranslate"><span class="pre">CrowAMSAA</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane</span></code>) or the age
+(<code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code>). An item with covariates <span class="math notranslate nohighlight">\(z\)</span> has, per unit of <span class="math notranslate nohighlight">\(v\)</span>, the
+intensity <span class="math notranslate nohighlight">\(u \, e^{w \cdot \phi}\)</span>, where <span class="math notranslate nohighlight">\(w = (1, v, z)\)</span> and
+<span class="math notranslate nohighlight">\(\phi = (a, b, \gamma)\)</span>. For a power law <span class="math notranslate nohighlight">\(b &gt; 0\)</span> is its shape. The
+parameters of each model are one-to-one with <span class="math notranslate nohighlight">\(\phi\)</span> and smooth both ways.
+An item is watched over finitely many windows of <span class="math notranslate nohighlight">\(v\)</span>; a window that starts
+at age 0 has the lower end <span class="math notranslate nohighlight">\(-\infty\)</span> for a power law. No event is at the
+lower end of its window. With</p>
+<div class="math notranslate nohighlight">
+\[A_g(\phi) = \int_{\text{watched in } g} e^{w \cdot \phi} \, dv , \qquad
+S = \sum_{\text{events}} w , \qquad
+\psi(n, A, \theta) = \log E \left[ u^n e^{-u A} \right] ,\]</div>
+<p>the log-likelihood is, but for a constant,</p>
+<div class="math notranslate nohighlight">
+\[L(\phi, \theta) = S \cdot \phi + \sum_g \psi(n_g, A_g(\phi), \theta) .\]</div>
+<p>A system watched late is not selected: it is in the data whatever happened before its
+watch, and late entry adds no term. (Where it is there because it had no event
+before, this is not its likelihood. Give its record from age 0 instead.)
+Two points <span class="math notranslate nohighlight">\(\phi\)</span> that give the same intensity everywhere watched are the
+same point: a covariate that is a combination of the others has been left out.</p>
+<p><strong>Lemma 1.</strong> <span class="math notranslate nohighlight">\(\log A_g\)</span> <em>is convex in</em> <span class="math notranslate nohighlight">\(\phi\)</span>.</p>
+<p><em>Proof.</em> Hölder’s inequality:
+<span class="math notranslate nohighlight">\(\int e^{w \cdot (\lambda \phi + (1 - \lambda) \phi')} \le
+(\int e^{w \cdot \phi})^{\lambda} (\int e^{w \cdot \phi'})^{1 - \lambda}\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 2.</strong> <em>At a given</em> <span class="math notranslate nohighlight">\(\theta\)</span>, <span class="math notranslate nohighlight">\(\psi(n, e^l, \theta)\)</span> <em>is
+concave in</em> <span class="math notranslate nohighlight">\(l\)</span> <em>and strictly falls as</em> <span class="math notranslate nohighlight">\(l\)</span> <em>rises. So</em>
+<span class="math notranslate nohighlight">\(L(\cdot, \theta)\)</span> <em>is concave.</em></p>
+<p><em>Proof.</em> It falls because <span class="math notranslate nohighlight">\(e^{-u A}\)</span> does for every <span class="math notranslate nohighlight">\(u &gt; 0\)</span>. For
+concavity write <span class="math notranslate nohighlight">\(w = \log u\)</span>. The density of <span class="math notranslate nohighlight">\(w\)</span> is, but for a
+constant, <span class="math notranslate nohighlight">\(\exp(w / \theta - e^w / \theta)\)</span>,
+<span class="math notranslate nohighlight">\(\exp(-w^2 / 2 \theta)\)</span> or
+<span class="math notranslate nohighlight">\(\exp(-w / 2 - (\cosh w - 1) / \theta)\)</span>: the exponential of a concave
+function. So <span class="math notranslate nohighlight">\(E[u^n e^{-u A}]\)</span> is the integral over <span class="math notranslate nohighlight">\(w\)</span> of the
+exponential of a function concave in <span class="math notranslate nohighlight">\((w, l)\)</span> together, as
+<span class="math notranslate nohighlight">\(e^{w + l}\)</span> is convex. By Prekopa’s theorem (1973) its logarithm is concave
+in <span class="math notranslate nohighlight">\(l\)</span>. A concave function that falls, of a convex function, is concave,
+and <span class="math notranslate nohighlight">\(S \cdot \phi\)</span> is linear. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 3.</strong> <em>For</em> <span class="math notranslate nohighlight">\(m \ge 0\)</span> <em>let</em> <span class="math notranslate nohighlight">\(J(n, m, \theta)\)</span> <em>be the
+supremum of</em> <span class="math notranslate nohighlight">\(\psi(n, e^l, \theta) + m l\)</span> <em>over</em> <span class="math notranslate nohighlight">\(l\)</span>. <em>Then, with</em>
+<span class="math notranslate nohighlight">\(0 \log 0 = 0\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[J(n, m, \theta) \le m \log m - m + \log E[u^{n - m}] .\]</div>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(e^{m l} E[u^n e^{-u e^l}] = E[u^{n - m} (u e^l)^m e^{-u e^l}]\)</span>,
+and <span class="math notranslate nohighlight">\(x^m e^{-x} \le m^m e^{-m}\)</span> for <span class="math notranslate nohighlight">\(x &gt; 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The moments <span class="math notranslate nohighlight">\(E[u^r]\)</span> are finite and continuous in <span class="math notranslate nohighlight">\(\theta\)</span> on
+<span class="math notranslate nohighlight">\([0, \Theta]\)</span> for every <span class="math notranslate nohighlight">\(r\)</span> (log-normal, inverse Gaussian), or for
+<span class="math notranslate nohighlight">\(r &gt; -1 / \Theta\)</span> (gamma). So there is a <span class="math notranslate nohighlight">\(c &gt; 0\)</span> with
+<span class="math notranslate nohighlight">\(J(n_g, m, \theta)\)</span> bounded over <span class="math notranslate nohighlight">\(0 \le m \le n_g + c\)</span> and
+<span class="math notranslate nohighlight">\(\theta \le \Theta\)</span>.</p>
+</section>
+<section id="what-the-data-need">
+<h2>What the data need<a class="headerlink" href="#what-the-data-need" title="Link to this heading"></a></h2>
+<p>A <em>direction</em> is a <span class="math notranslate nohighlight">\(d = (d_a, d_b, d_\gamma) \ne 0\)</span> with
+<span class="math notranslate nohighlight">\(w \cdot d = 0\)</span> at every event and <span class="math notranslate nohighlight">\(w \cdot d \le 0\)</span> everywhere
+watched (so <span class="math notranslate nohighlight">\(d_b \ge 0\)</span> if something is watched from
+<span class="math notranslate nohighlight">\(v = -\infty\)</span>). There is one where a covariate separates the events from
+time watched without one, such as a group without an event, or where every event
+is at the end of all that was watched with its covariates.</p>
+<p><strong>Theorem 1.</strong> <em>If there is a direction there is no best answer, whatever the
+law of the frailty.</em></p>
+<p><em>Proof.</em> Go from <span class="math notranslate nohighlight">\((\phi, \theta)\)</span> to <span class="math notranslate nohighlight">\((\phi + d, \theta)\)</span>.
+<span class="math notranslate nohighlight">\(S \cdot \phi\)</span> stays, as each event’s term does. No <span class="math notranslate nohighlight">\(A_g\)</span> rises, and
+one falls, or <span class="math notranslate nohighlight">\(w \cdot d\)</span> would be 0 everywhere watched and the two the
+same point. By Lemma 2 <span class="math notranslate nohighlight">\(L\)</span> rises. (<span class="math notranslate nohighlight">\(b\)</span> stays above 0: if nothing is
+watched from <span class="math notranslate nohighlight">\(-\infty\)</span> and <span class="math notranslate nohighlight">\(d_b &lt; 0\)</span>, take a small multiple of
+<span class="math notranslate nohighlight">\(d\)</span>.) <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 4.</strong> (no way out at a bounded variance). <em>Let there be no direction, and
+let</em> <span class="math notranslate nohighlight">\(|\phi_k| \to \infty\)</span> <em>with</em> <span class="math notranslate nohighlight">\(0 \le \theta_k \le \Theta\)</span>.
+<em>Then</em> <span class="math notranslate nohighlight">\(L(\phi_k, \theta_k) \to -\infty\)</span>.</p>
+<p><em>Proof.</em> It is enough to show it for a part of any part of the sequence. Take one
+on which <span class="math notranslate nohighlight">\(\phi_k / |\phi_k| \to d\)</span>. Let <span class="math notranslate nohighlight">\(s_g\)</span> be the supremum of
+<span class="math notranslate nohighlight">\(w \cdot d\)</span> over what was watched in <span class="math notranslate nohighlight">\(g\)</span>. It is finite: for a window
+from <span class="math notranslate nohighlight">\(-\infty\)</span>, <span class="math notranslate nohighlight">\(b_k &gt; 0\)</span> and so <span class="math notranslate nohighlight">\(d_b \ge 0\)</span>. For any
+<span class="math notranslate nohighlight">\(\varepsilon &gt; 0\)</span> the part of it with
+<span class="math notranslate nohighlight">\(w \cdot d &gt; s_g - \varepsilon\)</span> contains a bounded stretch of some length,
+on which <span class="math notranslate nohighlight">\(w \cdot \phi_k \ge |\phi_k| (s_g - 2 \varepsilon)\)</span> from some
+<span class="math notranslate nohighlight">\(k\)</span> on. So <span class="math notranslate nohighlight">\(\log A_g(\phi_k) \ge |\phi_k| (s_g - 2 \varepsilon) - C\)</span>.</p>
+<p>By Lemma 3, <span class="math notranslate nohighlight">\(L \le C + S \cdot \phi - \sum m_g \log A_g\)</span> for any
+<span class="math notranslate nohighlight">\(m_g\)</span> between 0 and <span class="math notranslate nohighlight">\(n_g + c\)</span>. Take <span class="math notranslate nohighlight">\(m_g = n_g + c\)</span> where
+<span class="math notranslate nohighlight">\(s_g &gt; 0\)</span> and <span class="math notranslate nohighlight">\(m_g = 0\)</span> elsewhere. Then</p>
+<div class="math notranslate nohighlight">
+\[L(\phi_k, \theta_k) \le C + |\phi_k| \Big( \sum_g \Big[
+\sum_{e \in g} w_e \cdot d - m_g s_g \Big] + C \varepsilon \Big) .\]</div>
+<p>Each event has <span class="math notranslate nohighlight">\(w_e \cdot d \le s_g\)</span>. So a bracket is at most
+<span class="math notranslate nohighlight">\(-c \, s_g &lt; 0\)</span> where <span class="math notranslate nohighlight">\(s_g &gt; 0\)</span>, and at most
+<span class="math notranslate nohighlight">\(n_g s_g \le 0\)</span> elsewhere. If all are 0 then no <span class="math notranslate nohighlight">\(s_g\)</span> is above 0 and
+every event has <span class="math notranslate nohighlight">\(w_e \cdot d = 0\)</span>: a direction. So the sum is below 0, and
+a small <span class="math notranslate nohighlight">\(\varepsilon\)</span> leaves it there. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 5.</strong> (a rate for each cluster). <em>Suppose that some event is before the end
+of its window. Then</em></p>
+<div class="math notranslate nohighlight">
+\[M = \sup_\phi \Big[ S \cdot \phi - \sum_{n_g &gt; 0} n_g \log A_g(\phi) \Big]
+&lt; \infty .\]</div>
+<p><em>Proof.</em> The bracket is the sum over the events <span class="math notranslate nohighlight">\(e\)</span> of
+<span class="math notranslate nohighlight">\(w_e \cdot \phi - \log A_g\)</span>. Let <span class="math notranslate nohighlight">\(e\)</span> be at <span class="math notranslate nohighlight">\(v_e\)</span> in the window
+from <span class="math notranslate nohighlight">\(p_e\)</span> to <span class="math notranslate nohighlight">\(q_e\)</span>. As <span class="math notranslate nohighlight">\(A_g\)</span> is at least the integral over
+that window, its term is at most
+<span class="math notranslate nohighlight">\(-\log \int_{p_e}^{q_e} e^{b (v - v_e)} dv\)</span>, whatever <span class="math notranslate nohighlight">\(a\)</span> and
+<span class="math notranslate nohighlight">\(\gamma\)</span> are.</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(b &lt; 0\)</span>. The integral is at least that over the part before
+<span class="math notranslate nohighlight">\(v_e\)</span>, so at least <span class="math notranslate nohighlight">\(v_e - p_e &gt; 0\)</span> (or infinite).</p></li>
+<li><p><span class="math notranslate nohighlight">\(b \ge 0\)</span>, <span class="math notranslate nohighlight">\(v_e &lt; q_e\)</span>. It is at least
+<span class="math notranslate nohighlight">\(\int_{v_e}^{q_e} e^{b (v - v_e)} dv\)</span>, which is at least
+<span class="math notranslate nohighlight">\(q_e - v_e\)</span>, and grows with <span class="math notranslate nohighlight">\(b\)</span> as
+<span class="math notranslate nohighlight">\(e^{b (q_e - v_e)} / b\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(b \ge 0\)</span>, <span class="math notranslate nohighlight">\(v_e = q_e\)</span>. It is
+<span class="math notranslate nohighlight">\((1 - e^{-b (q_e - p_e)}) / b\)</span>, so the term is at most
+<span class="math notranslate nohighlight">\(\log^+ b + C\)</span>.</p></li>
+</ul>
+<p>So every term is bounded for bounded <span class="math notranslate nohighlight">\(b\)</span> and for <span class="math notranslate nohighlight">\(b &lt; 0\)</span>. As
+<span class="math notranslate nohighlight">\(b \to \infty\)</span> the terms of the last kind grow by at most
+<span class="math notranslate nohighlight">\(n \log b\)</span>, and the one event of the second kind takes off
+<span class="math notranslate nohighlight">\(b (q_e - v_e) - \log b\)</span>. A line beats a logarithm.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 2.</strong> (enough, gamma and log-normal). <em>Let there be no direction, and let
+some event be before the end of its window. For a power law, let something be
+watched from age 0. Then there is a best answer, with a finite variance.</em></p>
+<p><em>Proof.</em> <em>Large</em> <span class="math notranslate nohighlight">\(\theta\)</span>. For the log-normal the density of <span class="math notranslate nohighlight">\(w\)</span> is
+at most <span class="math notranslate nohighlight">\((2 \pi \theta)^{-1/2}\)</span>, and
+<span class="math notranslate nohighlight">\(\int e^{n w - A e^w} dw = \Gamma(n) A^{-n}\)</span>. So for <span class="math notranslate nohighlight">\(n \ge 1\)</span></p>
+<div class="math notranslate nohighlight">
+\[\psi(n, A, \theta) \le \log \Gamma(n) - n \log A
+- \tfrac12 \log(2 \pi \theta) .\]</div>
+<p>For the gamma, <span class="math notranslate nohighlight">\(\psi(n, A, \theta) \le J(n, n, \theta) - n \log A\)</span>, and by
+Lemma 6 below <span class="math notranslate nohighlight">\(J(n, n, \theta) = \sum_{k &lt; n} \log(1 + k \theta) + n \log n
+- (n + 1 / \theta) \log(1 + n \theta)\)</span>, which is <span class="math notranslate nohighlight">\(-\log \theta + O(1)\)</span>.
+For <span class="math notranslate nohighlight">\(n = 0\)</span>, <span class="math notranslate nohighlight">\(\psi \le 0\)</span>. So
+<span class="math notranslate nohighlight">\(L(\phi, \theta) \le M + h(\theta)\)</span> with
+<span class="math notranslate nohighlight">\(h(\theta) \to -\infty\)</span>, as some <span class="math notranslate nohighlight">\(n_g \ge 1\)</span>. By Lemma 5 there is a
+<span class="math notranslate nohighlight">\(\Theta\)</span> past which <span class="math notranslate nohighlight">\(L\)</span> is below its value at some fixed point.</p>
+<p><em>Bounded</em> <span class="math notranslate nohighlight">\(\theta\)</span>. By Lemma 4 the points with <span class="math notranslate nohighlight">\(\theta \le \Theta\)</span>
+that are as good as that point are bounded. <span class="math notranslate nohighlight">\(L\)</span> is continuous there, also
+as <span class="math notranslate nohighlight">\(\theta \to 0\)</span>. For a power law, as <span class="math notranslate nohighlight">\(b \to 0\)</span> with <span class="math notranslate nohighlight">\(\phi\)</span>
+bounded, the <span class="math notranslate nohighlight">\(A_g\)</span> of a window from <span class="math notranslate nohighlight">\(-\infty\)</span> tends to infinity,
+<span class="math notranslate nohighlight">\(\psi\)</span> to <span class="math notranslate nohighlight">\(-\infty\)</span>, and no other term grows. So these points are
+also closed, and <span class="math notranslate nohighlight">\(L\)</span> has a highest value on them. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 3.</strong> (needed, gamma and log-normal). <em>If every event is at the last</em>
+<span class="math notranslate nohighlight">\(v\)</span> <em>that was watched in its own cluster, and some cluster has two events
+or more, then</em> <span class="math notranslate nohighlight">\(L\)</span> <em>has no upper bound.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(v_g\)</span> be the last <span class="math notranslate nohighlight">\(v\)</span> of cluster <span class="math notranslate nohighlight">\(g\)</span>,
+<span class="math notranslate nohighlight">\(v_0\)</span> the least of them, <span class="math notranslate nohighlight">\(x_g = v_g - v_0 \ge 0\)</span>, and <span class="math notranslate nohighlight">\(I_g\)</span>
+its number of windows. Take <span class="math notranslate nohighlight">\(b \ge 1\)</span>, <span class="math notranslate nohighlight">\(\gamma = 0\)</span> and
+<span class="math notranslate nohighlight">\(a = -b v_0\)</span>. Then <span class="math notranslate nohighlight">\(A_g \le I_g e^{b x_g} / b\)</span>, and the events of
+<span class="math notranslate nohighlight">\(g\)</span> add <span class="math notranslate nohighlight">\(n_g b x_g\)</span>.</p>
+<p><em>Gamma</em>, <span class="math notranslate nohighlight">\(\theta = b\)</span>. By Lemma 6,
+<span class="math notranslate nohighlight">\(\psi = \sum_{k &lt; n} \log(1 + k \theta) - (n + 1/\theta) \log(1 + \theta
+A)\)</span>. As <span class="math notranslate nohighlight">\(\log(1 + I e^{b x}) \le \log(1 + I) + b x\)</span>, the cluster adds at
+least</p>
+<div class="math notranslate nohighlight">
+\[\sum_{k &lt; n_g} \log(1 + k b) - x_g - (n_g + 1) \log(1 + I_g) .\]</div>
+<p>This is bounded below for <span class="math notranslate nohighlight">\(n_g = 0\)</span>, and at least
+<span class="math notranslate nohighlight">\((n_g - 1) \log b - C\)</span> for <span class="math notranslate nohighlight">\(n_g \ge 1\)</span>.</p>
+<p><em>Log-normal</em>, <span class="math notranslate nohighlight">\(\theta = b^2\)</span>. Let <span class="math notranslate nohighlight">\(l = \log I_g + b x_g - \log b\)</span>,
+so that <span class="math notranslate nohighlight">\(\log A_g \le l\)</span>. For <span class="math notranslate nohighlight">\(n_g \ge 1\)</span> keep only
+<span class="math notranslate nohighlight">\(-l - 1 \le w \le -l\)</span> of the integral: there <span class="math notranslate nohighlight">\(e^{n w - A e^w} \ge
+e^{-n (l + 1) - 1}\)</span>, and the density is at least
+<span class="math notranslate nohighlight">\((2 \pi)^{-1/2} b^{-1} e^{-(|l| + 1)^2 / 2 b^2}\)</span>, whose exponent is
+bounded. So the cluster adds at least <span class="math notranslate nohighlight">\(n b x - n l - \log b - C
+= (n - 1) \log b - C'\)</span>. For <span class="math notranslate nohighlight">\(n_g = 0\)</span>, <span class="math notranslate nohighlight">\(E e^{-u A} \ge e^{-1}
+P(w \le -l)\)</span>, and <span class="math notranslate nohighlight">\(l / b\)</span> is bounded, so it is bounded below.</p>
+<p>The sum grows as <span class="math notranslate nohighlight">\(\sum_{n_g \ge 1} (n_g - 1) \log b\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>What is left, without a direction, are the data where every event is at the end of
+its window, and Theorem 3 does not apply. Theorems 19 to 22 are on them.</p>
+<p><strong>Theorem 4.</strong> (inverse Gaussian, exact). <em>Let something be watched from age 0 if
+the process is a power law. There is a best answer if and only if there is no
+direction.</em></p>
+<p><em>Proof.</em> Theorem 1 is one half. For the other let <span class="math notranslate nohighlight">\(\kappa = 1 / \theta\)</span>
+and take the scale of <span class="math notranslate nohighlight">\(u\)</span> into the level: <span class="math notranslate nohighlight">\(u = \kappa s\)</span> and
+<span class="math notranslate nohighlight">\(\tilde a = a + \log \kappa\)</span>. The density of <span class="math notranslate nohighlight">\(s\)</span> is
+<span class="math notranslate nohighlight">\((2 \pi)^{-1/2} s^{-3/2} \exp(\kappa - \kappa^2 s / 2 - 1 / 2 s)\)</span>, so with
+<span class="math notranslate nohighlight">\(\tilde A_g = A_g(\tilde \phi) = \kappa A_g(\phi)\)</span></p>
+<div class="math notranslate nohighlight">
+\[L = S \cdot \tilde \phi + G \kappa + \sum_g \Lambda_{n_g} \left(
+\tilde A_g + \kappa^2 / 2 \right) , \qquad
+\Lambda_n(q) = \log \int_0^\infty \frac{s^{n - 3/2}}{\sqrt{2 \pi}}
+e^{-q s - 1 / 2 s} ds .\]</div>
+<p><span class="math notranslate nohighlight">\(\Lambda_n\)</span> falls, and is smooth for <span class="math notranslate nohighlight">\(q &gt; 0\)</span>. As <span class="math notranslate nohighlight">\(q \to 0\)</span> it
+is bounded for <span class="math notranslate nohighlight">\(n = 0\)</span>, and <span class="math notranslate nohighlight">\(-(n - \frac12) \log q + O(1)\)</span> for
+<span class="math notranslate nohighlight">\(n \ge 1\)</span>; as <span class="math notranslate nohighlight">\(q \to \infty\)</span> it falls as <span class="math notranslate nohighlight">\(-\sqrt{2 q}\)</span>. So
+<span class="math notranslate nohighlight">\(\Lambda_n(q) + m \log q\)</span> is bounded above for every
+<span class="math notranslate nohighlight">\(m \ge n - \frac12\)</span> if <span class="math notranslate nohighlight">\(n \ge 1\)</span>, and every <span class="math notranslate nohighlight">\(m \ge 0\)</span> if
+<span class="math notranslate nohighlight">\(n = 0\)</span>. The proof of Lemma 4 then holds for
+<span class="math notranslate nohighlight">\(0 \le \kappa \le \kappa_0\)</span>, with <span class="math notranslate nohighlight">\(m_g = n_g + 1\)</span> where
+<span class="math notranslate nohighlight">\(s_g &gt; 0\)</span>, and elsewhere <span class="math notranslate nohighlight">\(m_g = n_g - \frac12\)</span>, or 0 for
+<span class="math notranslate nohighlight">\(n_g = 0\)</span>: such a bracket is at most <span class="math notranslate nohighlight">\(\frac12 s_g\)</span>. It is 0 only
+where <span class="math notranslate nohighlight">\(s_g = 0\)</span> and the events have <span class="math notranslate nohighlight">\(w_e \cdot d = 0\)</span>. (The lower
+bound of <span class="math notranslate nohighlight">\(\log(\tilde A_g + \kappa^2 / 2)\)</span> by <span class="math notranslate nohighlight">\(\log \tilde A_g\)</span> is
+the one needed, as <span class="math notranslate nohighlight">\(m_g \ge 0\)</span>.)</p>
+<p>So with <span class="math notranslate nohighlight">\(\kappa = 0\)</span> allowed, and Lemma 4 itself for
+<span class="math notranslate nohighlight">\(\theta \le 1 / \kappa_0\)</span>, the points as good as a given one are closed and
+bounded (<span class="math notranslate nohighlight">\(b \to 0\)</span> is left out as in Theorem 2), and <span class="math notranslate nohighlight">\(L\)</span> has a
+highest value. It is not at <span class="math notranslate nohighlight">\(\kappa = 0\)</span>: from
+such a point, with <span class="math notranslate nohighlight">\(\tilde \phi\)</span> held, <span class="math notranslate nohighlight">\(L\)</span> changes by
+<span class="math notranslate nohighlight">\(G \kappa + O(\kappa^2) &gt; 0\)</span>. (Each <span class="math notranslate nohighlight">\(\tilde A_g &gt; 0\)</span>, where
+<span class="math notranslate nohighlight">\(\Lambda\)</span> is smooth.) <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 5.</strong> (a power law, everything watched late). <em>Let nothing be watched
+from age 0, and let the other hypotheses of Theorem 2 or 4 hold. Then</em> <span class="math notranslate nohighlight">\(L\)</span>
+<em>is defined and continuous for every real</em> <span class="math notranslate nohighlight">\(b\)</span>, <em>and has a highest value
+on</em> <span class="math notranslate nohighlight">\(b \ge 0\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(E\)</span> <em>be its supremum on</em> <span class="math notranslate nohighlight">\(b = 0\)</span>. <em>There is
+no best answer (with</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span>) <em>if at every</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>either</em>
+<span class="math notranslate nohighlight">\(L &lt; E\)</span> <em>for all</em> <span class="math notranslate nohighlight">\(b \ge 0\)</span>, <em>or some point with</em> <span class="math notranslate nohighlight">\(b &lt; 0\)</span> <em>is
+higher than every point with</em> <span class="math notranslate nohighlight">\(b \ge 0\)</span>.</p>
+<p><em>Proof.</em> Every window is bounded, so the integrals exist for every <span class="math notranslate nohighlight">\(b\)</span>, and
+the proofs of Theorems 2 and 4 hold with <span class="math notranslate nohighlight">\(b \ge 0\)</span> closed. Suppose that
+<span class="math notranslate nohighlight">\((\phi^*, \theta^*)\)</span> is best among those with <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. Points near
+the line <span class="math notranslate nohighlight">\(b = 0\)</span> are as near to <span class="math notranslate nohighlight">\(E\)</span> as we like, so
+<span class="math notranslate nohighlight">\(L^* \ge E\)</span>, and the first case does not hold at <span class="math notranslate nohighlight">\(\theta^*\)</span>. In the
+second, let <span class="math notranslate nohighlight">\(f(b)\)</span> be the highest of <span class="math notranslate nohighlight">\(L(\cdot, \theta^*)\)</span> at a given
+<span class="math notranslate nohighlight">\(b\)</span>: a concave function (Lemma 2). There is a <span class="math notranslate nohighlight">\(b' &lt; 0\)</span> with
+<span class="math notranslate nohighlight">\(f(b') &gt; f(b)\)</span> for every <span class="math notranslate nohighlight">\(b \ge 0\)</span>. So <span class="math notranslate nohighlight">\(f\)</span> falls somewhere
+between <span class="math notranslate nohighlight">\(b'\)</span> and 0, and, being concave, falls strictly from 0 on. Then
+<span class="math notranslate nohighlight">\(f(b^* / 2) &gt; f(b^*)\)</span>, and <span class="math notranslate nohighlight">\((\phi^*, \theta^*)\)</span> was not best.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>There is a best answer in the other case that the package tells: where the
+supremum over <span class="math notranslate nohighlight">\(b \le 0\)</span> is below the value at some point with
+<span class="math notranslate nohighlight">\(b &gt; 0\)</span>.</p>
+<p>Where there is none a fit is not always refused. The likelihood can still have an
+ordinary peak: a <span class="math notranslate nohighlight">\(\theta\)</span>, 0 among them, at which <span class="math notranslate nohighlight">\(P(\theta)\)</span>, the
+highest value over <span class="math notranslate nohighlight">\(\phi\)</span>, is higher than next to it. The package then looks
+for one at 71 variances from 0 to 1,000, and gives the highest it finds as a “local
+maximum”, with the reason why the likelihood has no highest point. It refuses the
+data where it finds none. (A peak that is narrower than the steps, or beyond them,
+is not found.) Data with a direction have none: at no <span class="math notranslate nohighlight">\(\theta\)</span> is there a
+best <span class="math notranslate nohighlight">\(\phi\)</span>. Nor have the data of Theorem 11 in <code class="docutils literal notranslate"><span class="pre">pooled_rate</span></code>: at any mean,
+more spread makes both “all” and “none” more likely.</p>
+</section>
+<section id="how-many-peaks">
+<h2>How many peaks<a class="headerlink" href="#how-many-peaks" title="Link to this heading"></a></h2>
+<p><strong>Theorem 6.</strong> <em>At a given</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>there is one best</em> <span class="math notranslate nohighlight">\(\phi\)</span>,
+<em>where there is no direction, and no other point where the slope in</em>
+<span class="math notranslate nohighlight">\(\phi\)</span> <em>is 0.</em></p>
+<p><em>Proof.</em> There is one by Lemma 4 (with <span class="math notranslate nohighlight">\(\theta\)</span> held; for a power law
+with something watched from age 0, or on <span class="math notranslate nohighlight">\(b \ge 0\)</span>). It is enough that the
+second derivative of <span class="math notranslate nohighlight">\(L\)</span> is below 0 along every <span class="math notranslate nohighlight">\(x \ne 0\)</span>. With
+<span class="math notranslate nohighlight">\(l_g = \log A_g\)</span>, <span class="math notranslate nohighlight">\(m_g = -\partial \psi / \partial l_g &gt; 0\)</span> and
+<span class="math notranslate nohighlight">\(V_g = -\partial^2 \psi / \partial l_g^2\)</span>, minus that derivative is</p>
+<div class="math notranslate nohighlight">
+\[\sum_g \left[ m_g v_g(x) + V_g e_g(x)^2 \right] ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(e_g\)</span> and <span class="math notranslate nohighlight">\(v_g\)</span> the mean and the variance of <span class="math notranslate nohighlight">\(w \cdot x\)</span>
+over what was watched in <span class="math notranslate nohighlight">\(g\)</span>, by the weight <span class="math notranslate nohighlight">\(e^{w \cdot \phi}\)</span>.
+<span class="math notranslate nohighlight">\(V_g &gt; 0\)</span>: at <span class="math notranslate nohighlight">\(\theta = 0\)</span> it is <span class="math notranslate nohighlight">\(A_g\)</span>; for the gamma see Lemma
+8; and for the others <span class="math notranslate nohighlight">\(V = E x - \operatorname{Var} x\)</span> for
+<span class="math notranslate nohighlight">\(x = u A\)</span> given the data, whose <span class="math notranslate nohighlight">\(w\)</span> has the density <span class="math notranslate nohighlight">\(e^{-H}\)</span>
+with <span class="math notranslate nohighlight">\(H'' = x + c''(w) / \theta\)</span>, <span class="math notranslate nohighlight">\(c'' \ge 1\)</span>, so that the
+inequality of Brascamp and Lieb (1976) gives <span class="math notranslate nohighlight">\(\operatorname{Var} x \le
+E[x^2 / H''] &lt; E x\)</span>. So the sum is 0 only if <span class="math notranslate nohighlight">\(w \cdot x = 0\)</span> everywhere
+watched, and then <span class="math notranslate nohighlight">\(x = 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Over <span class="math notranslate nohighlight">\(\theta\)</span> as well there can be more than one.</p>
+<p><strong>Theorem 7.</strong> <em>The gamma likelihood of</em> <code class="docutils literal notranslate"><span class="pre">CrowAMSAA</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane</span></code>, <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code>,
+<code class="docutils literal notranslate"><span class="pre">RecurrentCoxFrailty</span></code> <em>and of</em> <code class="docutils literal notranslate"><span class="pre">pooled_rate</span></code> <em>for rates can have two peaks:
+one at a variance of 0 and a higher one above 0.</em></p>
+<p><em>Proof.</em> Let one cluster have <span class="math notranslate nohighlight">\(N = 100\)</span> events at an exposure (the
+<span class="math notranslate nohighlight">\(A_g\)</span> at a rate of 1) of 100; five have 2 events, and ninety-five none, at
+an exposure of 0.1 each. For the processes this is a cluster of 1,000 items and
+a hundred of one item, all watched over the same ages, the events at any ages
+of which one is before the end. The likelihood is then that of the counts, with
+the number <span class="math notranslate nohighlight">\(m\)</span> expected at an exposure of 1 and <span class="math notranslate nohighlight">\(A_g = m T_g\)</span>, times
+that of the ages given the counts, which has <span class="math notranslate nohighlight">\(b\)</span> in it (or the shares of
+the jumps) but neither <span class="math notranslate nohighlight">\(m\)</span> nor <span class="math notranslate nohighlight">\(\theta\)</span>. So look at the counts alone. There are 110 events at an
+exposure of 110. At <span class="math notranslate nohighlight">\(\theta = 0\)</span> the best rate is <span class="math notranslate nohighlight">\(m = 1\)</span>.</p>
+<p><em>A peak at 0.</em> The slope of <span class="math notranslate nohighlight">\(L\)</span> in <span class="math notranslate nohighlight">\(\theta\)</span> at
+<span class="math notranslate nohighlight">\(\theta = 0\)</span> is <span class="math notranslate nohighlight">\(\frac12 \sum [(n_g - A_g)^2 - n_g]\)</span>
+(from Lemma 6). At <span class="math notranslate nohighlight">\(m = 1\)</span> that is
+<span class="math notranslate nohighlight">\(\frac12 [-100 + 5 (1.9^2 - 2) + 95 (0.1)^2] &lt; 0\)</span>. At <span class="math notranslate nohighlight">\(\theta = 0\)</span>
+the likelihood is strictly concave in <span class="math notranslate nohighlight">\(\log m\)</span>, so in a small enough
+neighbourhood of <span class="math notranslate nohighlight">\((1, 0)\)</span> it is below its value there.</p>
+<p><em>A higher point.</em> At <span class="math notranslate nohighlight">\(m = 1\)</span> and <span class="math notranslate nohighlight">\(\theta = 1\)</span>, less the value at
+<span class="math notranslate nohighlight">\((1, 0)\)</span>, a cluster adds <span class="math notranslate nohighlight">\(\log n_g! - (n_g + 1) \log(1 + A_g) +
+A_g\)</span>. For the large one, by <span class="math notranslate nohighlight">\(N! \ge \sqrt{2 \pi N} (N / e)^N\)</span> and
+<span class="math notranslate nohighlight">\(N \log(1 + 1/N) \le 1\)</span>, this is at least
+<span class="math notranslate nohighlight">\(\frac12 \log(2 \pi N) - \log(N + 1) - 1 &gt; -2.40\)</span>. For one with two events
+it is <span class="math notranslate nohighlight">\(\log 2 - 3 \log 1.1 + 0.1 &gt; 0.507\)</span>, and for one with none
+<span class="math notranslate nohighlight">\(0.1 - \log 1.1 &gt; 0.0046\)</span>. The sum is above
+<span class="math notranslate nohighlight">\(-2.40 + 2.53 + 0.43 &gt; 0\)</span>.</p>
+<p>By Theorem 2, 10 or 15 there is a best answer. It is as high as the second point,
+so it is not <span class="math notranslate nohighlight">\((1, 0)\)</span>, nor any point with <span class="math notranslate nohighlight">\(\theta = 0\)</span>. It is another
+peak. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Over all data there is no limit to the peaks, for any of the three laws (Theorem
+26). How many can be equally good is not known. With the same exposure in every cluster and a constant rate the
+gamma has one: a variance of 0 where <span class="math notranslate nohighlight">\(\sum (n_g - \bar n)^2 \le \sum n_g\)</span>,
+and one above 0 otherwise (Levin and Reeds 1977).</p>
+</section>
+<section id="convergence">
+<h2>Convergence<a class="headerlink" href="#convergence" title="Link to this heading"></a></h2>
+<p>A <em>climb</em> is that of the page “Proofs That a Fit Has a Solution”.</p>
+<p><strong>Theorem 8.</strong> <em>At a given</em> <span class="math notranslate nohighlight">\(\theta\)</span>, <em>where there is no direction (and for
+a power law something is watched from age 0), a climb in</em> <span class="math notranslate nohighlight">\(\phi\)</span> <em>converges
+to the best one from any start. Over</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>as well a climb can be held
+at a peak that is not the best: with the data of Theorem 7 there are a ball around</em>
+<em>the lower peak and a level</em> <span class="math notranslate nohighlight">\(\ell_0\)</span> <em>below it, such that no climb that is
+held at</em> <span class="math notranslate nohighlight">\(\theta \ge 0\)</span>, <em>starts in the ball above</em> <span class="math notranslate nohighlight">\(\ell_0\)</span>, <em>never
+falls, and takes steps shorter than half the ball’s radius leaves the ball. Nor
+does a continuous one.</em></p>
+<p><em>Proof.</em> The points as good as the start are closed and bounded (Lemma 4), and
+one point has a slope of 0 (Theorem 6). The proof of Theorem 4 on that page uses
+no more.</p>
+<p>For the second let <span class="math notranslate nohighlight">\(q\)</span> be the lower peak in all the coordinates: the point
+<span class="math notranslate nohighlight">\((1, 0)\)</span> of Theorem 7 with the best <span class="math notranslate nohighlight">\(b\)</span>, or the best shares of the
+jumps, of the other factor of the likelihood, which has one strict peak of its own.
+Let <span class="math notranslate nohighlight">\(r\)</span> be such that <span class="math notranslate nohighlight">\(L &lt; L(q)\)</span> at every other point with
+<span class="math notranslate nohighlight">\(\theta \ge 0\)</span> within <span class="math notranslate nohighlight">\(r\)</span> of <span class="math notranslate nohighlight">\(q\)</span>, and that the higher point is
+not among them. On the points with
+<span class="math notranslate nohighlight">\(\theta \ge 0\)</span> whose distance from <span class="math notranslate nohighlight">\(q\)</span> is from <span class="math notranslate nohighlight">\(r / 2\)</span> to <span class="math notranslate nohighlight">\(r\)</span>, a closed
+and bounded set, <span class="math notranslate nohighlight">\(L\)</span> has a highest value <span class="math notranslate nohighlight">\(\ell_0 &lt; L(q)\)</span>. A step
+shorter than <span class="math notranslate nohighlight">\(r / 2\)</span>, or a continuous path, out of the ball of radius
+<span class="math notranslate nohighlight">\(r / 2\)</span> comes to a point of that set first, where <span class="math notranslate nohighlight">\(L \le \ell_0\)</span>. A
+climb that started above <span class="math notranslate nohighlight">\(\ell_0\)</span> is never there. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="the-fit-in-hand">
+<h2>The fit in hand<a class="headerlink" href="#the-fit-in-hand" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(P(\theta)\)</span> be the highest of <span class="math notranslate nohighlight">\(L(\cdot, \theta)\)</span>. The package
+solves for it at a few variances, and proves from each a ceiling on
+<span class="math notranslate nohighlight">\(P\)</span> at all the others.</p>
+<p><strong>Lemma 6.</strong> (gamma). <em>With</em> <span class="math notranslate nohighlight">\(d = n - m\)</span>, <em>for</em> <span class="math notranslate nohighlight">\(1 + d \theta &gt; 0\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\psi = \sum_{k &lt; n} \log(1 + k \theta)
+- (n + \tfrac{1}{\theta}) \log(1 + \theta A) ,
+\qquad
+J = \sum_{k &lt; n} \log(1 + k \theta) + m \log m
+- (n + \tfrac{1}{\theta}) \log(1 + n \theta)
++ (d + \tfrac{1}{\theta}) \log(1 + d \theta) .\]</div>
+<p><em>With</em> <span class="math notranslate nohighlight">\(f(x) = (x - \log(1 + x)) / x^2\)</span> <em>the derivative of</em> <span class="math notranslate nohighlight">\(J\)</span> <em>in</em>
+<span class="math notranslate nohighlight">\(\theta\)</span> <em>is</em></p>
+<div class="math notranslate nohighlight">
+\[d^2 f(d \theta) - \sum_{k &lt; n} \frac{f(\theta / (1 + k \theta))}
+{(1 + k \theta)^2} .\]</div>
+<p><em>The first term falls with</em> <span class="math notranslate nohighlight">\(\theta\)</span> <em>if</em> <span class="math notranslate nohighlight">\(d &gt; 0\)</span> <em>and rises if</em>
+<span class="math notranslate nohighlight">\(d &lt; 0\)</span>. <em>The sum falls.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\psi\)</span> is the gamma integral, with
+<span class="math notranslate nohighlight">\(\Gamma(n + 1/\theta) / \Gamma(1/\theta) = \theta^{-n} \prod (1 + k
+\theta)\)</span>. In <span class="math notranslate nohighlight">\(\psi + m l\)</span> the best <span class="math notranslate nohighlight">\(l\)</span> has
+<span class="math notranslate nohighlight">\(\theta e^l = m \theta / (1 + d \theta)\)</span>; put in, it gives <span class="math notranslate nohighlight">\(J\)</span>. The
+derivative of <span class="math notranslate nohighlight">\((c + 1/\theta) \log(1 + c \theta)\)</span> is
+<span class="math notranslate nohighlight">\(c^2 f(c \theta)\)</span>. And <span class="math notranslate nohighlight">\(n^2 f(n \theta) - \sum k / (1 + k \theta)\)</span> is
+the sum in the statement: with <span class="math notranslate nohighlight">\(y_k = \theta / (1 + k \theta)\)</span> both are 0
+for <span class="math notranslate nohighlight">\(n = 0\)</span>, and going from <span class="math notranslate nohighlight">\(n\)</span> to <span class="math notranslate nohighlight">\(n + 1\)</span> each grows by
+<span class="math notranslate nohighlight">\([y_n - \log(1 + y_n)] / \theta^2\)</span>, as
+<span class="math notranslate nohighlight">\(1 + y_n = (1 + (n + 1) \theta) / (1 + n \theta)\)</span>.
+<span class="math notranslate nohighlight">\(f(x) = \int_0^1 t / (1 + t x) \, dt\)</span> is positive and falls on
+<span class="math notranslate nohighlight">\(x &gt; -1\)</span>. So <span class="math notranslate nohighlight">\(f(d \theta)\)</span> falls or rises with the sign of
+<span class="math notranslate nohighlight">\(d\)</span>; and <span class="math notranslate nohighlight">\(y_k\)</span> rises with <span class="math notranslate nohighlight">\(\theta\)</span>, so each term of the sum is
+a product of two positive functions that fall. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>At <span class="math notranslate nohighlight">\(\theta = 0\)</span> the derivative is <span class="math notranslate nohighlight">\((d^2 - n) / 2\)</span>, as
+<span class="math notranslate nohighlight">\(f(0) = \frac12\)</span>.</p>
+<p><strong>Theorem 9.</strong> (one ceiling for every variance). <em>Let</em> <span class="math notranslate nohighlight">\(p_1, \dots, p_r\)</span> <em>be
+points, and</em> <span class="math notranslate nohighlight">\(G_j\)</span> <em>the slope of</em> <span class="math notranslate nohighlight">\(L(\cdot, \theta_i)\)</span> <em>at</em>
+<span class="math notranslate nohighlight">\(p_j\)</span>. <em>Let weights</em> <span class="math notranslate nohighlight">\(\omega_j \ge 0\)</span> <em>that add up to 1 have</em>
+<span class="math notranslate nohighlight">\(\sum \omega_j G_j = 0\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(m_{gj} = A_g E[u \mid \text{data}]\)</span>
+<em>at</em> <span class="math notranslate nohighlight">\(p_j\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\theta_i\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\bar m_g = \sum_j \omega_j
+m_{gj}\)</span>. <em>With</em> <span class="math notranslate nohighlight">\(T = \sum_j \omega_j [L(p_j, \theta_i) - G_j \cdot p_j]\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[P(\theta) \le T + \sum_g \left[ J(n_g, \bar m_g, \theta)
+- J(n_g, \bar m_g, \theta_i) \right]
+\qquad \text{for every } \theta .\]</div>
+<p><em>For the log-normal and the inverse Gaussian also, where</em> <span class="math notranslate nohighlight">\(\theta_i &gt; 0\)</span>,
+<em>for every</em> <span class="math notranslate nohighlight">\(\theta &gt; 0\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(\sigma = \sum_j \omega_j \, \partial L /
+\partial \theta (p_j, \theta_i) + G / 2 \theta_i\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[P(\theta) \le T + \sigma (\theta - \theta_i)
+- \frac{G}{2} \log \frac{\theta}{\theta_i} .\]</div>
+<p><em>Proof.</em> <em>The first.</em> By the definition of <span class="math notranslate nohighlight">\(J\)</span>,
+<span class="math notranslate nohighlight">\(L(\phi, \theta) \le S \cdot \phi - \sum_g \bar m_g \log A_g(\phi) + \sum_g
+J(n_g, \bar m_g, \theta)\)</span>. By Lemma 1, <span class="math notranslate nohighlight">\(\log A_g(\phi) \ge \log A_g(p_j) +
+\nabla \log A_g(p_j) \cdot (\phi - p_j)\)</span>. Multiply by
+<span class="math notranslate nohighlight">\(\omega_j m_{gj} \ge 0\)</span> and add over <span class="math notranslate nohighlight">\(j\)</span>. As <span class="math notranslate nohighlight">\(-m_{gj}\)</span> is the
+derivative of <span class="math notranslate nohighlight">\(\psi\)</span> in <span class="math notranslate nohighlight">\(\log A\)</span> at <span class="math notranslate nohighlight">\(p_j\)</span>,
+<span class="math notranslate nohighlight">\(S - \sum_g m_{gj} \nabla \log A_g(p_j) = G_j\)</span>. The terms in <span class="math notranslate nohighlight">\(\phi\)</span>
+are <span class="math notranslate nohighlight">\(\sum_j \omega_j G_j \cdot \phi = 0\)</span>, and what is left is</p>
+<div class="math notranslate nohighlight">
+\[\sum_j \omega_j \Big[ S \cdot p_j - \sum_g m_{gj} \log A_g(p_j)
+- G_j \cdot p_j \Big] + \sum_g J(n_g, \bar m_g, \theta) .\]</div>
+<p><span class="math notranslate nohighlight">\(\psi\)</span> is concave in <span class="math notranslate nohighlight">\(\log A\)</span>, so its value at <span class="math notranslate nohighlight">\(p_j\)</span> is
+<span class="math notranslate nohighlight">\(J(n_g, m_{gj}, \theta_i) - m_{gj} \log A_g(p_j)\)</span>. So the first sum is
+<span class="math notranslate nohighlight">\(T - \sum_j \omega_j \sum_g J(n_g, m_{gj}, \theta_i)\)</span>. As a supremum of
+functions linear in <span class="math notranslate nohighlight">\(m\)</span>, <span class="math notranslate nohighlight">\(J\)</span> is convex in <span class="math notranslate nohighlight">\(m\)</span>, so
+<span class="math notranslate nohighlight">\(\sum_j \omega_j J(n_g, m_{gj}, \theta_i) \ge J(n_g, \bar m_g,
+\theta_i)\)</span>.</p>
+<p><em>The second.</em> The density of <span class="math notranslate nohighlight">\(w = \log u\)</span> is
+<span class="math notranslate nohighlight">\((2 \pi \theta)^{-1/2} e^{-c(w) / \theta}\)</span> times <span class="math notranslate nohighlight">\(1\)</span> or
+<span class="math notranslate nohighlight">\(e^{-w / 2}\)</span>, with <span class="math notranslate nohighlight">\(c = w^2 / 2\)</span> or <span class="math notranslate nohighlight">\(\cosh w - 1\)</span>. The second
+derivatives of <span class="math notranslate nohighlight">\(c(w) / \theta\)</span> are <span class="math notranslate nohighlight">\(c'' / \theta\)</span>,
+<span class="math notranslate nohighlight">\(-c' / \theta^2\)</span> and <span class="math notranslate nohighlight">\(2 c / \theta^3\)</span>, with the determinant
+<span class="math notranslate nohighlight">\((2 c c'' - c'^2) / \theta^4\)</span>. For the first <span class="math notranslate nohighlight">\(c\)</span> that is 0, and for
+the second <span class="math notranslate nohighlight">\((\cosh w - 1)^2 / \theta^4\)</span>. So <span class="math notranslate nohighlight">\(c(w) / \theta\)</span> is convex
+in <span class="math notranslate nohighlight">\((w, \theta)\)</span>, and by Prekopa’s theorem
+<span class="math notranslate nohighlight">\(\psi + \frac12 \log \theta\)</span> is concave in <span class="math notranslate nohighlight">\((l, \theta)\)</span> together. As
+in Lemma 2, <span class="math notranslate nohighlight">\(L + \frac G2 \log \theta\)</span> is concave in
+<span class="math notranslate nohighlight">\((\phi, \theta)\)</span>. It is below its tangent plane at each
+<span class="math notranslate nohighlight">\((p_j, \theta_i)\)</span>; mix these with the weights. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><span class="math notranslate nohighlight">\(T\)</span> is at most <span class="math notranslate nohighlight">\(L(p, \theta_i)\)</span> and a little, for <span class="math notranslate nohighlight">\(p\)</span> the point
+where the solver stopped: <span class="math notranslate nohighlight">\(L(p_j) \le L(p) + \nabla L(p) \cdot (p_j - p)\)</span>,
+as in the proofs of the other models.</p>
+<p><strong>Lemma 7.</strong> (next to a variance of 0). <em>Let</em> <span class="math notranslate nohighlight">\(\theta_i = 0\)</span>, <em>where</em>
+<span class="math notranslate nohighlight">\(m_g = A_g\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(d = n - m\)</span>.</p>
+<p>(a) <em>Log-normal:</em> <span class="math notranslate nohighlight">\(\partial J / \partial \theta \le \frac12 [d^2 - m / (1 +
+\theta m) + e]\)</span> <em>where</em> <span class="math notranslate nohighlight">\(\beta = \theta / (1 + \theta m)^2 &lt; 1\)</span>, <em>with</em>
+<span class="math notranslate nohighlight">\(e = \frac{\theta m^2}{1 + \theta m} \cdot \frac{\beta}{1 - \beta}\)</span>.</p>
+<p>(b) <em>Inverse Gaussian: let</em> <span class="math notranslate nohighlight">\(q = n (n - 1) / 2\)</span>, <em>and let</em>
+<span class="math notranslate nohighlight">\(F(B, \theta) = -B - n \log(1 + \theta B) + q \theta / (1 + \theta B) + m
+\log(B + \theta B^2 / 2)\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(J(n, m, \theta) - J(n, m, 0) \le
+\sup_B F(B, \theta) - \sup_B F(B, 0)\)</span>.</p>
+<p><em>Proof.</em> (a) The density of <span class="math notranslate nohighlight">\(N(0, \theta)\)</span> solves the heat equation, so
+<span class="math notranslate nohighlight">\(E = e^{n l} E[u^n e^{-u e^l}]\)</span>, a function of <span class="math notranslate nohighlight">\(l\)</span> smoothed by it,
+has <span class="math notranslate nohighlight">\(\partial_\theta E = \frac12 \partial_l^2 E\)</span>. For <span class="math notranslate nohighlight">\(\psi = \log E
+- n l\)</span> that is <span class="math notranslate nohighlight">\(\partial_\theta \psi = \frac12 [\psi_{ll} + (n +
+\psi_l)^2]\)</span>. At the best <span class="math notranslate nohighlight">\(l\)</span> of <span class="math notranslate nohighlight">\(J\)</span>, <span class="math notranslate nohighlight">\(\psi_l = -m\)</span>, and the
+derivative of <span class="math notranslate nohighlight">\(J\)</span> is that of <span class="math notranslate nohighlight">\(\psi\)</span> there: <span class="math notranslate nohighlight">\(\frac12 (d^2 - V)\)</span>
+with <span class="math notranslate nohighlight">\(V = -\psi_{ll} = E x - \operatorname{Var} x\)</span> for <span class="math notranslate nohighlight">\(x = u A\)</span>
+given the data, where <span class="math notranslate nohighlight">\(E x = m\)</span>. Given the data, <span class="math notranslate nohighlight">\(w\)</span> has the density
+<span class="math notranslate nohighlight">\(e^{-H}\)</span>, <span class="math notranslate nohighlight">\(H'' = x + 1/\theta\)</span>. With <span class="math notranslate nohighlight">\(\kappa = 1/\theta\)</span> the
+inequality of Brascamp and Lieb (1976) gives
+<span class="math notranslate nohighlight">\(\operatorname{Var} x \le E[x^2 / (x + \kappa)]\)</span>. The concave
+<span class="math notranslate nohighlight">\(x / (x + \kappa)\)</span> is below its tangent at <span class="math notranslate nohighlight">\(m\)</span>,
+<span class="math notranslate nohighlight">\(m^2 / (m + \kappa)^2 + \beta x\)</span>, with <span class="math notranslate nohighlight">\(\beta = \kappa / (m +
+\kappa)^2\)</span>, the one above. So <span class="math notranslate nohighlight">\(\operatorname{Var} x \le m^2 / (m + \kappa)
++ \beta \operatorname{Var} x\)</span>, that is,
+<span class="math notranslate nohighlight">\(\operatorname{Var} x \le \frac{\theta m^2}{1 + \theta m} \frac{1}{1 -
+\beta}\)</span>, and <span class="math notranslate nohighlight">\(V \ge m / (1 + \theta m) - e\)</span>.</p>
+<p>(b) With <span class="math notranslate nohighlight">\(B = (\sqrt{1 + 2 \theta A} - 1) / \theta\)</span>, so that
+<span class="math notranslate nohighlight">\(A = B + \theta B^2 / 2\)</span>, the integral is
+<span class="math notranslate nohighlight">\(e^{-B} (1 + \theta B)^{-n} y_{n-1}(s)\)</span>, <span class="math notranslate nohighlight">\(s = \theta / (1 + \theta
+B)\)</span>, where <span class="math notranslate nohighlight">\(y_N(s) = \sum_k \frac{(N + k)!}{(N - k)! \, k!} (s/2)^k\)</span> is a
+Bessel polynomial (1 for <span class="math notranslate nohighlight">\(n = 0\)</span>). As
+<span class="math notranslate nohighlight">\((N + i)(N + 1 - i) \le N (N + 1)\)</span> for <span class="math notranslate nohighlight">\(i \ge 1\)</span>,
+<span class="math notranslate nohighlight">\((N + k)! / (N - k)! \le (N (N + 1))^k\)</span>, and
+<span class="math notranslate nohighlight">\(y_N(s) \le e^{N (N + 1) s / 2}\)</span>. With <span class="math notranslate nohighlight">\(N = n - 1\)</span> that is
+<span class="math notranslate nohighlight">\(e^{q s}\)</span>. So <span class="math notranslate nohighlight">\(\psi + m l \le F\)</span>, with equality at
+<span class="math notranslate nohighlight">\(\theta = 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>In (a) the bound is integrated in closed form, with <span class="math notranslate nohighlight">\(\beta \le
+\min(\theta, 1 / 4 m)\)</span>. In (b) the derivative of the right side is
+<span class="math notranslate nohighlight">\(\partial F / \partial \theta\)</span> at a best <span class="math notranslate nohighlight">\(B\)</span> <em>of</em> <span class="math notranslate nohighlight">\(F\)</span>, which
+solves</p>
+<div class="math notranslate nohighlight">
+\[B = m + m \frac{\theta B / 2}{1 + \theta B / 2}
+- n \frac{\theta B}{1 + \theta B} - q \frac{\theta B}{(1 + \theta B)^2}
+\cdot \theta .\]</div>
+<p>So <span class="math notranslate nohighlight">\(0 \le B \le 2 m\)</span>; and bounds on <span class="math notranslate nohighlight">\(B\)</span>, over a range of
+<span class="math notranslate nohighlight">\(\theta\)</span>, put into the right side give bounds again.</p>
+<p><em>The cover</em> (a computation). The variances <span class="math notranslate nohighlight">\(0 = \theta_0 &lt; \theta_1 &lt; \dots
+&lt; \theta_K\)</span> are solved at. Past <span class="math notranslate nohighlight">\(\theta_K\)</span> the bound <span class="math notranslate nohighlight">\(M + h(\theta)\)</span>
+of Theorem 2, which falls, is below the fit’s <span class="math notranslate nohighlight">\(L\)</span>; or for the inverse
+Gaussian <span class="math notranslate nohighlight">\(L_\infty + G / \theta\)</span>, with <span class="math notranslate nohighlight">\(L_\infty\)</span> the best at
+<span class="math notranslate nohighlight">\(\kappa = 0\)</span> in Theorem 4. <span class="math notranslate nohighlight">\(M\)</span> and <span class="math notranslate nohighlight">\(L_\infty\)</span> are bounded by
+tangent planes as <span class="math notranslate nohighlight">\(T\)</span> is. Between two neighbours the lower of their two
+ceilings is shown to be below the fit’s <span class="math notranslate nohighlight">\(L\)</span> plus <span class="math notranslate nohighlight">\(10^{-6}\)</span>: for the
+second form of Theorem 9, which is convex, from the ends of each part of the
+range; for the gamma, on each part from its values at the ends and the bounds
+that Lemma 6 gives of its derivative over the part. Together with
+<span class="math notranslate nohighlight">\(\theta_0 = 0\)</span> and Lemma 7 that is every <span class="math notranslate nohighlight">\(\theta \ge 0\)</span> and every
+<span class="math notranslate nohighlight">\(\phi\)</span>. So <span class="math notranslate nohighlight">\(L\)</span> is nowhere more than <span class="math notranslate nohighlight">\(10^{-6}\)</span> above the fit.</p>
+<p><em>Rounding.</em> The arithmetic is ordinary double precision, not intervals. What
+rounding can take from the sums, <span class="math notranslate nohighlight">\(32\)</span> units in the last place of the sizes
+of their terms, is left free, and where it is above <span class="math notranslate nohighlight">\(10^{-7}\)</span> nothing is
+proven. (The gap that is reported is without that allowance.) The slopes
+<span class="math notranslate nohighlight">\(G_j\)</span> have to differ from each other as the second derivative says, to
+half their size.</p>
+<p>A computed slope is not the true one. For the height <span class="math notranslate nohighlight">\(T\)</span> that is allowed
+for as in Theorem 6 of the page “Proofs That a Fit Has a Solution”: in standard
+errors, with the points at the distance <span class="math notranslate nohighlight">\(\eta\)</span> and slopes off by
+<span class="math notranslate nohighlight">\(\rho = \eta / 4 d\)</span> at most, some weights <span class="math notranslate nohighlight">\(\omega'\)</span> cancel the true
+slopes, and <span class="math notranslate nohighlight">\(T \le L(p) + \max_j (|G_j - G_0| + 2 \rho) |p_j - p|\)</span>, with
+<span class="math notranslate nohighlight">\(G_0\)</span> the slope at <span class="math notranslate nohighlight">\(p\)</span>. The <span class="math notranslate nohighlight">\(\bar m_g\)</span> are mixed with the
+weights <span class="math notranslate nohighlight">\(\omega\)</span> that cancel the computed slopes. By Theorem 9 those of
+<span class="math notranslate nohighlight">\(\omega'\)</span>, <span class="math notranslate nohighlight">\(\bar m'_g\)</span>, give a bound. As <span class="math notranslate nohighlight">\(J\)</span> is convex in
+<span class="math notranslate nohighlight">\(m\)</span>, and its derivative there is the best <span class="math notranslate nohighlight">\(l\)</span>, <span class="math notranslate nohighlight">\(l^*(m,
+\theta)\)</span>, the two bounds differ by at most</p>
+<div class="math notranslate nohighlight">
+\[\sum_g |\bar m'_g - \bar m_g| \cdot
+| l^*(\bar m'_g, \theta) - l^*(\bar m_g, \theta_i) | .\]</div>
+<p>If the slopes are off by <span class="math notranslate nohighlight">\(\rho_1\)</span> the weights differ by about
+<span class="math notranslate nohighlight">\(4 d \rho_1 / \eta\)</span> at most in all, so the first factors add up to no more
+than that times the sum over <span class="math notranslate nohighlight">\(g\)</span> of <span class="math notranslate nohighlight">\(\max_j |m_{gj} - \bar m_g|\)</span>.
+The code adds this to the height with <span class="math notranslate nohighlight">\(\rho_1 = 10^{-12}\)</span>, or
+<span class="math notranslate nohighlight">\(10^{-11}\)</span> for the log-normal, whose slopes have the error of its rule too,
+and with the larger of 40 and <span class="math notranslate nohighlight">\(4 \theta_i\)</span> in the place of the second
+factor. Both are <em>assumptions</em>: that the slopes are right to so much in standard
+errors (for <span class="math notranslate nohighlight">\(n\)</span> events a sum is off by some <span class="math notranslate nohighlight">\(10^{-16} n\)</span>, and a
+standard error is some <span class="math notranslate nohighlight">\(1 / \sqrt n\)</span>), and that no best <span class="math notranslate nohighlight">\(l\)</span> moves by
+more. For <span class="math notranslate nohighlight">\(\sigma\)</span>, which is mixed with the weights too, the second factor
+is <span class="math notranslate nohighlight">\(|\theta - \theta_i|\)</span>, and that is no assumption: a ceiling of the second
+form is not used further than that from its <span class="math notranslate nohighlight">\(\theta_i\)</span>.</p>
+<p>That these allowances are enough is not
+proven: it is an estimate of the error of a sum, not a bound of every operation.
+The log-normal integral is by the trapezoidal rule, with an error of about
+<span class="math notranslate nohighlight">\(10^{-12}\)</span>, also estimated and not enclosed.</p>
+</section>
+<section id="pooled-rate">
+<h2><code class="docutils literal notranslate"><span class="pre">pooled_rate</span></code><a class="headerlink" href="#pooled-rate" title="Link to this heading"></a></h2>
+<p><strong>Rates.</strong> Source <span class="math notranslate nohighlight">\(g\)</span> had <span class="math notranslate nohighlight">\(x_g\)</span> events in the time <span class="math notranslate nohighlight">\(T_g &gt; 0\)</span>.
+This is the gamma likelihood above with <span class="math notranslate nohighlight">\(A_g = m T_g\)</span>, <span class="math notranslate nohighlight">\(\phi = \log
+m\)</span>, and <span class="math notranslate nohighlight">\(\theta\)</span> one over the population’s shape.</p>
+<p><strong>Theorem 10.</strong> <em>There is a best answer if and only if some source had an event.</em></p>
+<p><em>Proof.</em> Without an event <span class="math notranslate nohighlight">\(L = -\sum \frac1\theta \log(1 + \theta m T_g)\)</span>
+rises as <span class="math notranslate nohighlight">\(m\)</span> falls to 0, which no population has. With one, there is no
+direction (<span class="math notranslate nohighlight">\(w = 1\)</span>, and an event asks for <span class="math notranslate nohighlight">\(d = 0\)</span>), and
+<span class="math notranslate nohighlight">\(S \cdot \phi - \sum x_g \log(m T_g) = -\sum x_g \log T_g\)</span> is constant, so
+Lemma 5 holds as it stands. The proof of Theorem 2 then does.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>There can be two peaks (Theorem 7). Theorems 8 and 9 hold as they stand.</p>
+<p><strong>Probabilities.</strong> Source <span class="math notranslate nohighlight">\(g\)</span> had <span class="math notranslate nohighlight">\(x_g\)</span> events in <span class="math notranslate nohighlight">\(N_g\)</span>
+trials. With the mean <span class="math notranslate nohighlight">\(\mu\)</span> and <span class="math notranslate nohighlight">\(\theta = 1 / (a + b)\)</span> the
+beta-binomial log-likelihood is, but for a constant, the sum over the sources of</p>
+<div class="math notranslate nohighlight">
+\[\sum_{k &lt; x} \log(\mu + k \theta)
++ \sum_{k &lt; N - x} \log(1 - \mu + k \theta)
+- \sum_{k &lt; N} \log(1 + k \theta) , \qquad 0 &lt; \mu &lt; 1 , \; \theta \ge 0 .\]</div>
+<p><strong>Theorem 11.</strong> <em>Let some trial be an event and some not. There is a best answer
+if and only if some source had both, or every source had one trial.</em></p>
+<p><em>Proof.</em> <em>Some source had both.</em> As <span class="math notranslate nohighlight">\(\mu + k \theta \le 1 + k \theta\)</span>, and
+the same for <span class="math notranslate nohighlight">\(1 - \mu\)</span>, the likelihood is at most <span class="math notranslate nohighlight">\(N_1 \log \mu + N_0
+\log(1 - \mu) + h(\theta)\)</span>, with <span class="math notranslate nohighlight">\(N_1 \ge 1\)</span> the sources that had an event,
+<span class="math notranslate nohighlight">\(N_0 \ge 1\)</span> those that had a trial without one, and <span class="math notranslate nohighlight">\(h\)</span> the sum over
+the sources of</p>
+<div class="math notranslate nohighlight">
+\[\sum_{0 &lt; k &lt; x} \log(1 + k \theta) + \sum_{0 &lt; k &lt; N - x} \log(1 + k \theta)
+- \sum_{0 &lt; k &lt; N} \log(1 + k \theta) .\]</div>
+<p>That is 0 where <span class="math notranslate nohighlight">\(x = 0\)</span> or <span class="math notranslate nohighlight">\(x = N\)</span>. Elsewhere it is
+<span class="math notranslate nohighlight">\(\sum_{0 &lt; k &lt; x} \log \frac{1 + k \theta}{1 + (N - x - 1 + k) \theta} -
+\log(1 + (N - 1) \theta)\)</span>: no term rises, and the last tends to
+<span class="math notranslate nohighlight">\(-\infty\)</span>. So the likelihood tends to <span class="math notranslate nohighlight">\(-\infty\)</span> as
+<span class="math notranslate nohighlight">\(\mu \to 0\)</span>, as <span class="math notranslate nohighlight">\(\mu \to 1\)</span> and as <span class="math notranslate nohighlight">\(\theta \to \infty\)</span>, each
+whatever the other parameter does. The points as good as a given one are closed
+and bounded, and there is a highest.</p>
+<p><em>None had both.</em> Then the likelihood is the sum over the sources with only events
+of <span class="math notranslate nohighlight">\(\log \mu + \sum_{0 &lt; k &lt; N} \log \frac{\mu + k \theta}{1 + k \theta}\)</span>,
+and over the others of the same with <span class="math notranslate nohighlight">\(1 - \mu\)</span>. If some <span class="math notranslate nohighlight">\(N &gt; 1\)</span>,
+every such fraction rises strictly with <span class="math notranslate nohighlight">\(\theta\)</span>, as <span class="math notranslate nohighlight">\(\mu &lt; 1\)</span>: from
+any point a larger <span class="math notranslate nohighlight">\(\theta\)</span> is better, and there is no best. If every
+<span class="math notranslate nohighlight">\(N = 1\)</span>, <span class="math notranslate nohighlight">\(\theta\)</span> is not in it, and <span class="math notranslate nohighlight">\(N_1 \log \mu + N_0 \log(1 -
+\mu)\)</span> has its highest at <span class="math notranslate nohighlight">\(\mu = N_1 / (N_1 + N_0)\)</span>, with every
+<span class="math notranslate nohighlight">\(\theta\)</span> equally good. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 12.</strong> <em>Let some trial be an event and some not. At a given</em>
+<span class="math notranslate nohighlight">\(\theta\)</span> <em>there is one peak in</em> <span class="math notranslate nohighlight">\(\mu\)</span>. <em>Over both there can be two.</em></p>
+<p><em>Proof.</em> The sum is strictly concave in <span class="math notranslate nohighlight">\(\mu\)</span>. For the second part take the
+data of Theorem 7 with <span class="math notranslate nohighlight">\(R T_g\)</span> trials in the place of the exposure
+<span class="math notranslate nohighlight">\(T_g\)</span>, for a whole number <span class="math notranslate nohighlight">\(R\)</span> that is a multiple of 10 (so that these
+are whole), and look at the likelihood in
+<span class="math notranslate nohighlight">\((m, t)\)</span>, where <span class="math notranslate nohighlight">\(\mu = m / R\)</span> and <span class="math notranslate nohighlight">\(\theta = m t / R\)</span>. A source
+adds, less the constant <span class="math notranslate nohighlight">\(-x \log R\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[x \log m + \sum_{k &lt; x} \log(1 + k t) + \sum_{k &lt; R T - x} \log \left( 1 -
+\frac{m}{R} + \frac{k m t}{R} \right) - \sum_{k &lt; R T} \log \left( 1 +
+\frac{k m t}{R} \right) .\]</div>
+<p>As <span class="math notranslate nohighlight">\(R \to \infty\)</span> the last two sums tend to <span class="math notranslate nohighlight">\(-\int_0^T \frac{m \, dr}{1 +
+m t r} - x \log(1 + m t T) = -(x + 1/t) \log(1 + m t T)\)</span>, uniformly with their
+derivatives for <span class="math notranslate nohighlight">\((m, t)\)</span> in a bounded set with <span class="math notranslate nohighlight">\(m\)</span> away from 0. So the
+whole tends to the gamma likelihood of Theorem 7, with <span class="math notranslate nohighlight">\(t\)</span> as its variance.
+There <span class="math notranslate nohighlight">\((1, 0)\)</span> has a slope below 0 in <span class="math notranslate nohighlight">\(t\)</span> and a second derivative below
+0 in <span class="math notranslate nohighlight">\(m\)</span>: for a large <span class="math notranslate nohighlight">\(R\)</span> there is a peak near it with <span class="math notranslate nohighlight">\(t = 0\)</span>. The
+point <span class="math notranslate nohighlight">\((1, 1)\)</span> stays higher than it. By Theorem 11 there is a highest point,
+elsewhere. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 13.</strong> (the fit in hand). <em>Let</em> <span class="math notranslate nohighlight">\(\mu_i\)</span> <em>be any mean, and</em>
+<span class="math notranslate nohighlight">\(\lambda(\theta)^2 = L_\mu^2 / (-L_{\mu \mu})\)</span> <em>at</em>
+<span class="math notranslate nohighlight">\((\mu_i, \theta)\)</span>. <em>Where</em> <span class="math notranslate nohighlight">\(\lambda &lt; 1\)</span>,
+<span class="math notranslate nohighlight">\(P(\theta) \le L(\mu_i, \theta) - \lambda - \log(1 - \lambda)\)</span>.</p>
+<p><em>Proof.</em> As a function of <span class="math notranslate nohighlight">\(\mu\)</span>, <span class="math notranslate nohighlight">\(F = -L\)</span> is a sum of minus logs of
+linear functions, each with the weight 1. For one of them, <span class="math notranslate nohighlight">\(-\log t\)</span>,
+<span class="math notranslate nohighlight">\(|f'''| = 2 f''^{3/2}\)</span>, and as <span class="math notranslate nohighlight">\(\sum a^{3/2} \le (\sum a)^{3/2}\)</span>,
+<span class="math notranslate nohighlight">\(|F'''| \le 2 F''^{3/2}\)</span>. So <span class="math notranslate nohighlight">\(F''^{-1/2}\)</span> changes by at most 1 for
+each unit of <span class="math notranslate nohighlight">\(\mu\)</span>, and <span class="math notranslate nohighlight">\(t = |\mu - \mu_i|\)</span> away
+<span class="math notranslate nohighlight">\(F'' \ge \delta^2 / (1 + \delta t)^2\)</span>, with
+<span class="math notranslate nohighlight">\(\delta^2 = F''(\mu_i)\)</span>. Integrated twice, from the slope at
+<span class="math notranslate nohighlight">\(\mu_i\)</span>: <span class="math notranslate nohighlight">\(F(\mu) - F(\mu_i) \ge -\lambda \delta t + \delta t -
+\log(1 + \delta t)\)</span>, whose least value is <span class="math notranslate nohighlight">\(\lambda + \log(1 - \lambda)\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The cover is as above: past some <span class="math notranslate nohighlight">\(\theta_K\)</span> the bound of Theorem 11, and
+between the solved ones, on each part of the range, bounds from the sums at its
+ends. Each sum has terms that all fall or all rise with <span class="math notranslate nohighlight">\(\theta\)</span>:
+<span class="math notranslate nohighlight">\(\frac{\partial}{\partial \theta} \log \frac{\mu + k \theta}{1 + k
+\theta} = \frac{k (1 - \mu)}{(\mu + k \theta)(1 + k \theta)}\)</span>, and
+<span class="math notranslate nohighlight">\(\log(1 + k \theta)\)</span> with the weight that is left.</p>
+</section>
+<section id="causespecificfrailty">
+<h2><code class="docutils literal notranslate"><span class="pre">CauseSpecificFrailty</span></code><a class="headerlink" href="#causespecificfrailty" title="Link to this heading"></a></h2>
+<p>Each item has one <span class="math notranslate nohighlight">\(u\)</span> for all its types of event, each type with a baseline
+and coefficients of its own, or a constant rate. The log-likelihood is as above
+with a <span class="math notranslate nohighlight">\(\phi\)</span> for each type side by side, and <span class="math notranslate nohighlight">\(A_g\)</span> the sum of the
+types’ integrals: <span class="math notranslate nohighlight">\(w\)</span> is that of the type, with zeros for the others.
+Lemmas 1 to 4 and Theorems 1, 6, 8 and 9 hold as they stand.</p>
+<p><strong>Theorem 14.</strong> (enough). <em>Let there be no direction, and let each type whose
+baseline has a</em> <span class="math notranslate nohighlight">\(b\)</span> <em>have an event before the end of its item’s window. Let
+each power law have something watched from age 0. Then there is a best answer.</em></p>
+<p><em>Proof.</em> As for Theorem 2, with Lemma 5 for each type: an event’s term is
+bounded by the integral of its own type over its own window, so by the
+<span class="math notranslate nohighlight">\(b\)</span> of that type alone. For a constant rate it is minus the log of the
+window’s length. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The converse is not proven. Theorem 7 shows two peaks, with one type.</p>
+</section>
+<section id="recurrentcoxfrailty">
+<h2><code class="docutils literal notranslate"><span class="pre">RecurrentCoxFrailty</span></code><a class="headerlink" href="#recurrentcoxfrailty" title="Link to this heading"></a></h2>
+<p>The baseline is a jump <span class="math notranslate nohighlight">\(h_k &gt; 0\)</span> at each event time, or, with Efron’s ties,
+<span class="math notranslate nohighlight">\(m\)</span> jumps for <span class="math notranslate nohighlight">\(m\)</span> events at one time, a row that has its event there
+at risk of the <span class="math notranslate nohighlight">\(j\)</span>-th with the weight <span class="math notranslate nohighlight">\(1 - j / m\)</span>,
+<span class="math notranslate nohighlight">\(j = 0, \dots, m - 1\)</span>. So <span class="math notranslate nohighlight">\(\phi = (\log h, \beta)\)</span>, and
+<span class="math notranslate nohighlight">\(A_g\)</span> is a finite sum of exponentials: of <span class="math notranslate nohighlight">\(w \cdot \phi\)</span> with
+<span class="math notranslate nohighlight">\(w = (e_k, z)\)</span>, over the rows of <span class="math notranslate nohighlight">\(g\)</span> at risk at jump <span class="math notranslate nohighlight">\(k\)</span>. A
+cluster that is at risk at no jump has no event and adds nothing; it is left out,
+so that every <span class="math notranslate nohighlight">\(A_g &gt; 0\)</span>. The
+events add the sum of <span class="math notranslate nohighlight">\(\log h_k\)</span> over them, and of <span class="math notranslate nohighlight">\(\beta \cdot z\)</span>.</p>
+<p><strong>Theorem 15.</strong> <em>For a gamma or a log-normal frailty there is a best answer, with
+a finite variance, if and only if there is no direction. (That is the condition
+of</em> <code class="docutils literal notranslate"><span class="pre">AndersenGill</span></code>: <em>the partial likelihood, with the same ties, has a
+maximum.)</em></p>
+<p><em>Proof.</em> Theorem 1 is one half. For the other, Lemmas 1 to 4 hold for finite
+sums as for integrals. In the place of Lemma 5: the <span class="math notranslate nohighlight">\(n_g\)</span> events of
+<span class="math notranslate nohighlight">\(g\)</span> are among the terms of <span class="math notranslate nohighlight">\(A_g\)</span>, each with a weight <span class="math notranslate nohighlight">\(r_e \in
+(0, 1]\)</span>. A sum of <span class="math notranslate nohighlight">\(n_g\)</span> terms is at least <span class="math notranslate nohighlight">\(n_g\)</span> times their geometric
+mean, so <span class="math notranslate nohighlight">\(n_g \log A_g \ge n_g \log n_g + \sum_{e \in g} (w_e \cdot \phi +
+\log r_e)\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[S \cdot \phi - \sum_{n_g &gt; 0} n_g \log A_g \le - \sum n_g \log n_g
+- \sum_e \log r_e &lt; \infty .\]</div>
+<p>The proof of Theorem 2 then holds.</p>
+<p>As for the partial likelihood: at <span class="math notranslate nohighlight">\(\theta = 0\)</span> the best <span class="math notranslate nohighlight">\(h\)</span> for a
+given <span class="math notranslate nohighlight">\(\beta\)</span> is explicit, and gives it. By Lemma 4 at
+<span class="math notranslate nohighlight">\(\theta = 0\)</span> and Theorem 1 both have a maximum exactly where there is no
+direction. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>There is one peak at a given <span class="math notranslate nohighlight">\(\theta\)</span> (Theorem 6) and there can be two over
+all for the gamma (Theorem 7). Theorem 8
+holds. For the fit in hand Theorem 9 is used with one point in the place of the
+planes, as there is a parameter to each event time.</p>
+<p><strong>Theorem 16.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(H\)</span> <em>be minus the second derivative of</em>
+<span class="math notranslate nohighlight">\(L(\cdot, \theta)\)</span> <em>at</em> <span class="math notranslate nohighlight">\(p\)</span>, <em>positive definite, and</em>
+<span class="math notranslate nohighlight">\(\lambda^2 = \nabla L \cdot H^{-1} \nabla L\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(W^2 \ge w \cdot
+H^{-1} w\)</span> <em>for every</em> <span class="math notranslate nohighlight">\(w\)</span> <em>in some</em> <span class="math notranslate nohighlight">\(A_g\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(V_g &gt; 0\)</span> <em>be
+minus the second derivative of</em> <span class="math notranslate nohighlight">\(\psi\)</span> <em>in</em> <span class="math notranslate nohighlight">\(l_g = \log A_g\)</span>, <em>and</em>
+<span class="math notranslate nohighlight">\(|\partial \log V_g / \partial l_g| \le K\)</span> <em>within</em> <span class="math notranslate nohighlight">\(2 \lambda W\)</span> <em>of
+its place. If</em> <span class="math notranslate nohighlight">\(2 \lambda W (4 + K) \le \frac12\)</span>, <em>then the best point is
+within</em> <span class="math notranslate nohighlight">\(2 \lambda\)</span> <em>of</em> <span class="math notranslate nohighlight">\(p\)</span> <em>in the length</em> <span class="math notranslate nohighlight">\(|x|^2 = x \cdot H
+x\)</span>, <em>and at most</em> <span class="math notranslate nohighlight">\(\lambda^2\)</span> <em>higher.</em></p>
+<p><em>Proof.</em> Take a <span class="math notranslate nohighlight">\(\delta\)</span> with <span class="math notranslate nohighlight">\(|\delta| = 1\)</span>, and go from
+<span class="math notranslate nohighlight">\(p\)</span> to <span class="math notranslate nohighlight">\(p + t \delta\)</span>, <span class="math notranslate nohighlight">\(t \le 2 \lambda\)</span>. Every
+<span class="math notranslate nohighlight">\(|w \cdot \delta| \le W\)</span>, so each <span class="math notranslate nohighlight">\(l_g\)</span>, whose derivative is a mean
+of <span class="math notranslate nohighlight">\(w \cdot \delta\)</span> with the weights of the terms, moves by at most
+<span class="math notranslate nohighlight">\(t W\)</span>. Along any <span class="math notranslate nohighlight">\(x\)</span> minus the second derivative of <span class="math notranslate nohighlight">\(L\)</span> is
+<span class="math notranslate nohighlight">\(Q = \sum_g [m_g v_g(x) + V_g e_g(x)^2]\)</span>, with <span class="math notranslate nohighlight">\(e_g\)</span> and
+<span class="math notranslate nohighlight">\(v_g\)</span> the mean and the variance of <span class="math notranslate nohighlight">\(w \cdot x\)</span> under those weights,
+and <span class="math notranslate nohighlight">\(m_g = -\partial \psi / \partial l_g\)</span>. As <span class="math notranslate nohighlight">\(t\)</span> grows,
+<span class="math notranslate nohighlight">\(m_g\)</span> changes at the rate <span class="math notranslate nohighlight">\(V_g \, dl_g / dt \le m_g W\)</span>
+(<span class="math notranslate nohighlight">\(V \le m\)</span>, Lemma 8); <span class="math notranslate nohighlight">\(v_g\)</span> at the rate of a third central moment,
+at most <span class="math notranslate nohighlight">\(2 W v_g\)</span>; <span class="math notranslate nohighlight">\(V_g\)</span> at most <span class="math notranslate nohighlight">\(K W V_g\)</span>; and
+<span class="math notranslate nohighlight">\(e_g\)</span> at the rate of the covariance of <span class="math notranslate nohighlight">\(w \cdot x\)</span> and
+<span class="math notranslate nohighlight">\(w \cdot \delta\)</span>, at most <span class="math notranslate nohighlight">\(\sqrt{v_g} W\)</span>, so that
+<span class="math notranslate nohighlight">\(V_g e_g^2\)</span> changes by it at most <span class="math notranslate nohighlight">\(2 V_g |e_g| \sqrt{v_g} W \le
+W (V_g e_g^2 + m_g v_g)\)</span>. In all <span class="math notranslate nohighlight">\(|dQ / dt| \le (4 + K) W Q\)</span>. So within
+<span class="math notranslate nohighlight">\(2 \lambda\)</span> of <span class="math notranslate nohighlight">\(p\)</span>, <span class="math notranslate nohighlight">\(Q \ge e^{-1/2} |x|^2 &gt; \frac12 |x|^2\)</span>.</p>
+<p>Then at <span class="math notranslate nohighlight">\(p + t \delta\)</span>, <span class="math notranslate nohighlight">\(L - L(p) &lt; \lambda t - t^2 / 4\)</span>, for
+<span class="math notranslate nohighlight">\(0 &lt; t \le 2 \lambda\)</span>, whose highest value is <span class="math notranslate nohighlight">\(\lambda^2\)</span>, at
+<span class="math notranslate nohighlight">\(t = 2 \lambda\)</span>. The slope along <span class="math notranslate nohighlight">\(\delta\)</span> there is below
+<span class="math notranslate nohighlight">\(\lambda - \frac12 \cdot 2 \lambda = 0\)</span>, so as <span class="math notranslate nohighlight">\(L\)</span> is concave it is
+lower beyond. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The code asks for <span class="math notranslate nohighlight">\(2 \lambda W \le 0.005\)</span> as well: its bounds on
+<span class="math notranslate nohighlight">\(\bar m_g\)</span> and <span class="math notranslate nohighlight">\(V_g\)</span> within that distance rest on it.</p>
+<p><strong>Lemma 8.</strong> <em>For the gamma</em> <span class="math notranslate nohighlight">\(K = 1\)</span> <em>will do, and</em> <span class="math notranslate nohighlight">\(0 &lt; V \le m\)</span>.
+<em>For the log-normal</em> <span class="math notranslate nohighlight">\(0 &lt; V \le m\)</span> <em>and</em> <span class="math notranslate nohighlight">\(|\partial V / \partial l|
+\le 4 m + (2 + m)(m + m^2) + 3 m (m + m^2) + 2 m^3\)</span>.</p>
+<p><em>Proof.</em> Gamma: with <span class="math notranslate nohighlight">\(p = \theta A / (1 + \theta A)\)</span>,
+<span class="math notranslate nohighlight">\(m = (n + 1/\theta) p\)</span>, <span class="math notranslate nohighlight">\(V = (n + 1/\theta) p (1 - p)\)</span> and
+<span class="math notranslate nohighlight">\(\partial V / \partial l = V (1 - 2 p)\)</span>. Log-normal: for <span class="math notranslate nohighlight">\(x = u A\)</span>
+given the data, <span class="math notranslate nohighlight">\(V = E x - \operatorname{Var} x &gt; 0\)</span>, by Theorem 6, so
+<span class="math notranslate nohighlight">\(\operatorname{Var} x \le m\)</span> and <span class="math notranslate nohighlight">\(E x^2 \le m + m^2\)</span>. The derivative
+in <span class="math notranslate nohighlight">\(l\)</span> of a mean <span class="math notranslate nohighlight">\(E g(x)\)</span> is <span class="math notranslate nohighlight">\(E[x g'] - \operatorname{Cov}(g,
+x)\)</span>. So <span class="math notranslate nohighlight">\(V' = m - 3 \operatorname{Var} x + E (x - m)^3\)</span>. The density of
+<span class="math notranslate nohighlight">\(y = w + l\)</span> is, but for a constant, <span class="math notranslate nohighlight">\(e^{n y - e^y - (y - l)^2 / 2
+\theta}\)</span>, whose ratio for a larger <span class="math notranslate nohighlight">\(l\)</span> to a smaller one rises with
+<span class="math notranslate nohighlight">\(y\)</span>: so means of rising functions of <span class="math notranslate nohighlight">\(x = e^y\)</span> rise with <span class="math notranslate nohighlight">\(l\)</span>.
+For <span class="math notranslate nohighlight">\(x^2\)</span> that says <span class="math notranslate nohighlight">\(2 E x^2 - \operatorname{Cov}(x^2, x) \ge 0\)</span>, so
+<span class="math notranslate nohighlight">\(E x^3 \le (2 + m) E x^2\)</span>. Put these into
+<span class="math notranslate nohighlight">\(|V'| \le m + 3 m + E x^3 + 3 m E x^2 + 2 m^3\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><span class="math notranslate nohighlight">\(W\)</span> is bounded from the block of <span class="math notranslate nohighlight">\(H\)</span> of the jumps: with
+<span class="math notranslate nohighlight">\(q_{gk}\)</span> the share of jump <span class="math notranslate nohighlight">\(k\)</span> in <span class="math notranslate nohighlight">\(A_g\)</span>, that block is
+<span class="math notranslate nohighlight">\(\sum_g [m_g \operatorname{diag}(q_g) - (m_g - V_g) q_g q_g^{\mathsf T}]\)</span>,
+which is at least <span class="math notranslate nohighlight">\(\sum_g V_g \operatorname{diag}(q_g)\)</span>, as
+<span class="math notranslate nohighlight">\(q_g q_g^{\mathsf T} \le \operatorname{diag}(q_g)\)</span> where the shares add up
+to 1.</p>
+<p>The exact best point <span class="math notranslate nohighlight">\(p^*\)</span> has <span class="math notranslate nohighlight">\(\nabla L = 0\)</span>, so Theorem 9 holds
+with it alone. Its <span class="math notranslate nohighlight">\(m^*_g\)</span> are those at <span class="math notranslate nohighlight">\(p\)</span> times a factor between
+<span class="math notranslate nohighlight">\(e^{\pm 2 \lambda W}\)</span>, and what that can add is worked out and added: for
+the gamma from <span class="math notranslate nohighlight">\(\partial J / \partial \log m = m \log \frac{m}{1 + (n -
+m) \theta}\)</span>.</p>
+<p><em>The end.</em> The bound of Theorem 15 is far too high at a variance of 100, so two
+others are used with it. (i) The supremum on its left side is worked out by
+Newton’s method and Theorem 16, over the cells (jump, cluster) that can have a
+share where it is reached. (Leaving a cell out lowers an <span class="math notranslate nohighlight">\(A_g\)</span>, so the
+result is a bound whichever are left out.) (ii) For the gamma, with <span class="math notranslate nohighlight">\(\log h\)</span> moved by <span class="math notranslate nohighlight">\(\log \theta\)</span>,
+<span class="math notranslate nohighlight">\(L = T(\theta) + [\text{linear in } \phi] - \sum (n_g + 1/\theta) \log(1 +
+B_g(\phi))\)</span>, with <span class="math notranslate nohighlight">\(T(\theta) = \sum_g \sum_{k &lt; n_g} \log(1 + k \theta) - n
+\log \theta\)</span>, which falls. The highest over <span class="math notranslate nohighlight">\(\phi\)</span> of the rest is convex in
+<span class="math notranslate nohighlight">\(1 / \theta\)</span>, as a supremum of linear functions. So between a <span class="math notranslate nohighlight">\(1 /
+\theta\)</span> where it is known and a smaller one where it is bounded it is below the
+line between the two. For the log-normal the rest, with
+<span class="math notranslate nohighlight">\(T = -\frac G2 \log \theta\)</span>, is a supremum of sums of
+<span class="math notranslate nohighlight">\(\log \int e^{(\cdot) - w^2 / 2 \theta} dw\)</span>, convex in
+<span class="math notranslate nohighlight">\(1 / \theta\)</span> by Hölder’s inequality.</p>
+</section>
+<section id="splinenhpp">
+<h2><code class="docutils literal notranslate"><span class="pre">SplineNHPP</span></code><a class="headerlink" href="#splinenhpp" title="Link to this heading"></a></h2>
+<p>The log of the cumulative intensity is <span class="math notranslate nohighlight">\(s(\log t)\)</span>, a spline linear in its
+coefficients. Let every item be watched from age 0 without a break, with
+covariates that stay as they are.</p>
+<p><strong>Theorem 17.</strong> <em>With or without covariates and a frailty, the log-likelihood is
+concave at a given</em> <span class="math notranslate nohighlight">\(\theta\)</span>, <em>and Theorem 9 holds with</em> <span class="math notranslate nohighlight">\(S \cdot
+\phi\)</span> <em>replaced by the events’ log intensities.</em></p>
+<p><em>Proof.</em> An item adds <span class="math notranslate nohighlight">\(e^{s(\log T) + \gamma \cdot z}\)</span> to <span class="math notranslate nohighlight">\(A_g\)</span>, the
+exponential of a linear function, so Lemma 1 holds. An event at <span class="math notranslate nohighlight">\(t\)</span> adds
+<span class="math notranslate nohighlight">\(s(\log t) + \log s'(\log t) + \gamma \cdot z - \log t\)</span>, which is concave.
+In the proof of Theorem 9 it is below its tangent planes, whose slopes are part of
+the <span class="math notranslate nohighlight">\(G_j\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Whether there is a best answer is proven only fit by fit: where the ceilings
+cover every variance, they are planes that bound the points as good as the fit,
+so these are a bounded set. The set of the coefficients is that with
+<span class="math notranslate nohighlight">\(s' &gt; 0\)</span> at each event. A spline that falls between two events is a member,
+though it is no cumulative intensity; so a bound over all members is one over the
+splines that rise, and the fit in hand has to be one of these. The set is open
+where an <span class="math notranslate nohighlight">\(s'\)</span> tends to 0, and <span class="math notranslate nohighlight">\(L \to -\infty\)</span> there, so that the
+points as good as the fit are a closed set. It is a condition on the fit and not
+on the data.</p>
+</section>
+<section id="nested-frailty">
+<h2>Nested frailty<a class="headerlink" href="#nested-frailty" title="Link to this heading"></a></h2>
+<p>An item <span class="math notranslate nohighlight">\(j\)</span> of cluster <span class="math notranslate nohighlight">\(c\)</span> has the factor <span class="math notranslate nohighlight">\(v_c \, u_{cj}\)</span>,
+both gamma with mean 1 and the variances <span class="math notranslate nohighlight">\(\theta_c\)</span> and
+<span class="math notranslate nohighlight">\(\theta_i\)</span>.</p>
+<p><strong>Theorem 18.</strong> (enough). <em>Let there be no direction, let some event be before the
+end of its window, and for a power law let something be watched from age 0. Then
+there is a best answer, with both variances finite.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(M\)</span> be that of Lemma 5 with each item a cluster of its own.</p>
+<p><em>Large</em> <span class="math notranslate nohighlight">\(\theta_i\)</span>, <em>any</em> <span class="math notranslate nohighlight">\(\theta_c\)</span>. Given <span class="math notranslate nohighlight">\(v\)</span>, an item adds
+at most <span class="math notranslate nohighlight">\(e^{J(n, n, \theta_i)} (v A)^{-n}\)</span> to the likelihood beside its
+events’ <span class="math notranslate nohighlight">\(v^n\)</span>. The powers of <span class="math notranslate nohighlight">\(v\)</span> cancel, so
+<span class="math notranslate nohighlight">\(L \le M + \sum_j J(n_j, n_j, \theta_i)\)</span>, which tends to
+<span class="math notranslate nohighlight">\(-\infty\)</span> by Theorem 2.</p>
+<p><em>Large</em> <span class="math notranslate nohighlight">\(\theta_c\)</span>, <span class="math notranslate nohighlight">\(\theta_i \le \Theta\)</span>. With <span class="math notranslate nohighlight">\(\alpha = 1 /
+\theta_c\)</span> the density of <span class="math notranslate nohighlight">\(y = \log v\)</span> is highest at <span class="math notranslate nohighlight">\(y = 0\)</span>, where it
+is <span class="math notranslate nohighlight">\(\rho = \alpha^\alpha e^{-\alpha} / \Gamma(\alpha) \to 0\)</span>. In a cluster
+with an event take one item with <span class="math notranslate nohighlight">\(n \ge 1\)</span> events. Bound the others as
+above, by at most <span class="math notranslate nohighlight">\(e^{J(n_j, n_j, \theta_i)} \le n_j^{n_j} e^{-n_j}\)</span>
+(Lemma 3) times <span class="math notranslate nohighlight">\((v A_j)^{-n_j}\)</span>. The cluster’s integral is then at most
+<span class="math notranslate nohighlight">\(\rho \, C \prod_{\text{others}} A_j^{-n_j}\)</span> times
+<span class="math notranslate nohighlight">\(\int e^{n y} E[u^n e^{-u e^y A}] \, dy = \Gamma(n) A^{-n}\)</span>. So
+<span class="math notranslate nohighlight">\(L \le M + C' + C_1 \log \rho\)</span>, with <span class="math notranslate nohighlight">\(C_1 \ge 1\)</span> clusters that had an
+event, and this tends to <span class="math notranslate nohighlight">\(-\infty\)</span>.</p>
+<p><em>Both bounded.</em> The bound of Lemma 3 for a cluster is
+<span class="math notranslate nohighlight">\(\log E[\prod_j u_j^{n_j} e^{-u_j A_j}] \le \sum_j (m_j \log m_j - m_j - m_j
+\log A_j) + \log E \prod_j u_j^{n_j - m_j}\)</span> with <span class="math notranslate nohighlight">\(u_j = v u_{cj}\)</span>, by the
+same step for each <span class="math notranslate nohighlight">\(j\)</span>. The last is finite and bounded for <span class="math notranslate nohighlight">\(0 \le m_j
+\le n_j + c\)</span>, with a small <span class="math notranslate nohighlight">\(c &gt; 0\)</span>. So the proof of Lemma 4 holds with the
+items in the place of the clusters, and the rest is as for Theorem 2.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>At given variances the log-likelihood is concave in <span class="math notranslate nohighlight">\(\phi\)</span>: the cluster’s
+integral over <span class="math notranslate nohighlight">\(y\)</span> is of the exponential of a function concave in
+<span class="math notranslate nohighlight">\((y, \phi)\)</span>. With <span class="math notranslate nohighlight">\(\theta_i = 0\)</span>, or <span class="math notranslate nohighlight">\(\theta_c = 0\)</span>, it is the
+shared gamma frailty, and Theorem 7 shows two peaks in that part of its range;
+whether the whole likelihood keeps both as peaks is not proven.</p>
+</section>
+<section id="every-event-at-an-end">
+<h2>Every event at an end<a class="headerlink" href="#every-event-at-an-end" title="Link to this heading"></a></h2>
+<p>Theorems 2 and 3 leave out the data in which every event is at the very end of
+its window. Here the covariates are the same all through a cluster. Let
+<span class="math notranslate nohighlight">\(v_g\)</span> be the last <span class="math notranslate nohighlight">\(v\)</span> watched in cluster <span class="math notranslate nohighlight">\(g\)</span>, <span class="math notranslate nohighlight">\(I_g\)</span> the
+number of its windows that end there, <span class="math notranslate nohighlight">\(\ell\)</span> the shortest of all those
+windows (infinite where they are from age 0 on a power law), and
+<span class="math notranslate nohighlight">\(x_g = (1, z_g)\)</span>. Let <span class="math notranslate nohighlight">\(E\)</span> be the clusters with an event.</p>
+<p><strong>Theorem 19.</strong> (enough, gamma and log-normal). <em>Let there be no direction, let
+some event be before</em> <span class="math notranslate nohighlight">\(v_g\)</span> <em>in its cluster, and for a power law let
+something be watched from age 0. Then there is a best answer, with a finite
+variance.</em></p>
+<p><em>Proof.</em> It is enough that Lemma 5 holds, for then the proof of Theorem 2 does.
+For <span class="math notranslate nohighlight">\(b &lt; 0\)</span>, and at bounded <span class="math notranslate nohighlight">\(b\)</span>, the terms are bounded as there. For
+<span class="math notranslate nohighlight">\(b \ge 0\)</span> compare an event at <span class="math notranslate nohighlight">\(v_e\)</span> with a window of its cluster that
+ends at <span class="math notranslate nohighlight">\(v_g\)</span>, of length <span class="math notranslate nohighlight">\(\ell_g\)</span>; as the covariates are the same, its
+term is at most <span class="math notranslate nohighlight">\(-b (v_g - v_e) - \log \int_0^{\ell_g} e^{-b s} ds \le
+-b (v_g - v_e) + \log^+ b + C\)</span>. One of the <span class="math notranslate nohighlight">\(v_g - v_e\)</span> is above 0.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>What is left is every event at the <span class="math notranslate nohighlight">\(v_g\)</span> of its cluster. With two or more
+in one cluster there is no best answer (Theorem 3). So let each cluster have one
+event at most, <span class="math notranslate nohighlight">\(m\)</span> in all.</p>
+<p><strong>Theorem 20.</strong> (gamma, exact). <em>Let there be no direction, let every event be at
+the</em> <span class="math notranslate nohighlight">\(v_g\)</span> <em>of its cluster, with one at most to a cluster, and for a power
+law let something be watched from age 0. Let</em></p>
+<div class="math notranslate nohighlight">
+\[T = \min_\eta \Big\{ \sum_g (v_g + x_g \cdot \eta)_+ \; : \;
+v_e + x_e \cdot \eta \ge 0 \text{ for } e \in E \Big\} , \qquad
+B = -m \log \frac Tm - m - \sum_{e \in E} \log I_e .\]</div>
+<p><em>There is a best answer if and only if</em> <span class="math notranslate nohighlight">\(L \ge B\)</span> <em>at some point. If every
+window is from age 0 on a power law and every</em> <span class="math notranslate nohighlight">\(I_g = 1\)</span>, <em>then</em>
+<span class="math notranslate nohighlight">\(L &lt; B\)</span> <em>wherever</em> <span class="math notranslate nohighlight">\(\theta \ge 2 G\)</span>.</p>
+<p><em>Proof.</em> <em>T is above 0.</em> It is the value of a linear programme that is bounded
+below, so it is reached. Were it 0, the direction <span class="math notranslate nohighlight">\(b = 1\)</span> with the reached
+<span class="math notranslate nohighlight">\(\eta\)</span> would have <span class="math notranslate nohighlight">\(w \cdot d = 0\)</span> at every event and at most 0
+everywhere watched.</p>
+<p><em>A ceiling.</em> Let <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\delta = 1 - e^{-b \ell}\)</span> and
+<span class="math notranslate nohighlight">\(y_g = \log(\theta I_g \delta / b) + w_g \cdot \phi\)</span>, with <span class="math notranslate nohighlight">\(w_g\)</span> at
+the end <span class="math notranslate nohighlight">\(v_g\)</span>. Then <span class="math notranslate nohighlight">\(\theta A_g \ge e^{y_g}\)</span>. As
+<span class="math notranslate nohighlight">\(\psi(1, A, \theta) = -(1 + 1/\theta) \log(1 + \theta A)\)</span> and
+<span class="math notranslate nohighlight">\(\psi(0, A, \theta) = -\log(1 + \theta A) / \theta\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[L \le -m \log \frac{\theta \delta}{b} - \sum_E \log I_e
+- \sum_E \log(1 + e^{-y_e}) - \frac 1\theta \sum_g (y_g)_+ .\]</div>
+<p>Let <span class="math notranslate nohighlight">\(\eta_0\)</span> be the lowest <span class="math notranslate nohighlight">\(y_e\)</span> over <span class="math notranslate nohighlight">\(E\)</span>, and <span class="math notranslate nohighlight">\(T_b\)</span> the
+<span class="math notranslate nohighlight">\(T\)</span> of the ends <span class="math notranslate nohighlight">\(v_g + \log I_g / b\)</span>. The <span class="math notranslate nohighlight">\((y_g - \eta_0) / b\)</span>
+are such ends plus an <span class="math notranslate nohighlight">\(x_g \cdot \eta\)</span>, and not below 0 on <span class="math notranslate nohighlight">\(E\)</span>. So
+<span class="math notranslate nohighlight">\(\sum_g (y_g - \eta_0)_+ \ge b T_b\)</span>.</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(\eta_0 \ge 0\)</span>: <span class="math notranslate nohighlight">\(\sum (y_g)_+ \ge b T_b + m \eta_0\)</span>. The last two
+sums take off at least <span class="math notranslate nohighlight">\(b T_b / \theta + \log(1 + e^{-\eta_0}) + m \eta_0
+/ \theta\)</span>. For <span class="math notranslate nohighlight">\(\theta \ge 2 m\)</span> the last two terms are least at
+<span class="math notranslate nohighlight">\(\eta_0 = \log(\theta / m - 1)\)</span>, where they are
+<span class="math notranslate nohighlight">\(H(m / \theta)\)</span>, with <span class="math notranslate nohighlight">\(H(p) = -p \log p - (1 - p) \log(1 - p)\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(\eta_0 &lt; 0\)</span>: <span class="math notranslate nohighlight">\(\sum (y_g)_+ \ge b T_b - G |\eta_0|\)</span>, and
+<span class="math notranslate nohighlight">\(\log(1 + e^r) - G r / \theta\)</span>, whose slope in <span class="math notranslate nohighlight">\(r \ge 0\)</span> is at least
+<span class="math notranslate nohighlight">\(\frac12 - G / \theta\)</span>, is at least <span class="math notranslate nohighlight">\(\log 2 \ge H(m / \theta)\)</span>
+for <span class="math notranslate nohighlight">\(\theta \ge 2 G\)</span>.</p></li>
+</ul>
+<p>So for <span class="math notranslate nohighlight">\(\theta \ge 2 G\)</span> and <span class="math notranslate nohighlight">\(b &gt; 0\)</span></p>
+<div class="math notranslate nohighlight">
+\[L \le -m \log \frac{\theta \delta}{b} - \frac{b T_b}{\theta}
+- \sum_E \log I_e - H(m / \theta) .
+\qquad (*)\]</div>
+<p>As <span class="math notranslate nohighlight">\(-m \log t - b T_b / \theta\)</span> with <span class="math notranslate nohighlight">\(t = \theta / b\)</span> is at most
+<span class="math notranslate nohighlight">\(-m \log(T_b / m) - m\)</span>, this is at most
+<span class="math notranslate nohighlight">\(B + m \log(T / T_b) - m \log \delta - H(m / \theta)\)</span>. With
+<span class="math notranslate nohighlight">\(\delta = 1\)</span> and <span class="math notranslate nohighlight">\(I_g = 1\)</span>, <span class="math notranslate nohighlight">\(T_b = T\)</span>: the last statement.</p>
+<p><em>Nothing is above B but at bounded points.</em> Let <span class="math notranslate nohighlight">\((\phi_k, \theta_k)\)</span> be a
+sequence with no bounded part. Where <span class="math notranslate nohighlight">\(\theta_k\)</span> is bounded,
+<span class="math notranslate nohighlight">\(L \to -\infty\)</span> by Lemma 4. Where <span class="math notranslate nohighlight">\(\theta_k \to \infty\)</span> and
+<span class="math notranslate nohighlight">\(b_k\)</span> is bounded above, the bracket of Lemma 5 is bounded (its proof), and
+<span class="math notranslate nohighlight">\(L \to -\infty\)</span> as in Theorem 2; and so it does where <span class="math notranslate nohighlight">\(b \to 0\)</span> for a
+power law and all else is bounded. Where both tend to infinity,
+<span class="math notranslate nohighlight">\(\delta \to 1\)</span>, and <span class="math notranslate nohighlight">\(T_b \to T\)</span>: the value of the programme is a
+convex and finite function of the ends (raise the first coordinate of
+<span class="math notranslate nohighlight">\(\eta\)</span> to meet any), so continuous. By <span class="math notranslate nohighlight">\((*)\)</span>,
+<span class="math notranslate nohighlight">\(\limsup L \le B\)</span>.</p>
+<p><em>B is approached.</em> Take an <span class="math notranslate nohighlight">\(\eta\)</span> with <span class="math notranslate nohighlight">\(v_e + x_e \cdot \eta &gt; 0\)</span> on
+<span class="math notranslate nohighlight">\(E\)</span> and a sum as near to <span class="math notranslate nohighlight">\(T\)</span> as we like, <span class="math notranslate nohighlight">\(\phi = b (\eta, 1)\)</span>
+(the slope last) and <span class="math notranslate nohighlight">\(\theta = b T / m\)</span>. With <span class="math notranslate nohighlight">\(s_g = v_g + x_g \cdot
+\eta\)</span>, as <span class="math notranslate nohighlight">\(b \to \infty\)</span> <span class="math notranslate nohighlight">\(A_g = (I_g + o(1)) e^{b s_g} / b\)</span>. So an
+event adds <span class="math notranslate nohighlight">\(-\log(T / m) - \log I_g - m s_g / T + o(1)\)</span> and a cluster
+without one <span class="math notranslate nohighlight">\(-m (s_g)_+ / T + o(1)\)</span>.</p>
+<p>So the supremum of <span class="math notranslate nohighlight">\(L\)</span> is at least <span class="math notranslate nohighlight">\(B\)</span>. If some point reaches
+<span class="math notranslate nohighlight">\(B\)</span>, then either the supremum is above <span class="math notranslate nohighlight">\(B\)</span>, and points near it are
+bounded and <span class="math notranslate nohighlight">\(L\)</span> reaches it, or it is <span class="math notranslate nohighlight">\(B\)</span>, and is reached. If none
+does, the supremum is <span class="math notranslate nohighlight">\(B\)</span> and is not reached. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Without covariates <span class="math notranslate nohighlight">\(T\)</span> is the sum of <span class="math notranslate nohighlight">\((v_g - v_0)_+\)</span> over all the
+clusters, with <span class="math notranslate nohighlight">\(v_0\)</span> the lowest end of a cluster with an event.</p>
+<p><em>In the fit.</em> <span class="math notranslate nohighlight">\(T\)</span> is computed, and known to lie between two numbers. Each of
+the two answers takes the one that is on its safe side; between them nothing is
+said. The best answer exists if the log-likelihood in hand is above
+<span class="math notranslate nohighlight">\(B\)</span>. It does not if the ceilings of Theorem 9 are below <span class="math notranslate nohighlight">\(B\)</span> up to some
+<span class="math notranslate nohighlight">\(\Theta \ge 2 G\)</span>, and <span class="math notranslate nohighlight">\((*)\)</span> is from there on. For the second let
+<span class="math notranslate nohighlight">\(I\)</span> be the largest <span class="math notranslate nohighlight">\(I_g\)</span>. A shift by <span class="math notranslate nohighlight">\(\log I / b\)</span> gives
+<span class="math notranslate nohighlight">\(b T_b \ge b T - G \log I\)</span>. Let <span class="math notranslate nohighlight">\(R(\theta)\)</span> be the supremum over
+<span class="math notranslate nohighlight">\(b &gt; 0\)</span> of <span class="math notranslate nohighlight">\(-m \log(\theta \delta / b) - b T / \theta\)</span>, which is
+concave in <span class="math notranslate nohighlight">\(b\)</span>, less <span class="math notranslate nohighlight">\(-m \log(T / m) - m\)</span>; let it be reached at
+<span class="math notranslate nohighlight">\(\hat b\)</span>. If at <span class="math notranslate nohighlight">\(\Theta\)</span> both <span class="math notranslate nohighlight">\(\hat b \ell \ge \log 2\)</span> and</p>
+<div class="math notranslate nohighlight">
+\[R(\Theta) + G \log I / \Theta &lt; H(m / \Theta) ,\]</div>
+<p>then the same holds at every <span class="math notranslate nohighlight">\(\theta &gt; \Theta\)</span>: <span class="math notranslate nohighlight">\(\theta H(m /
+\theta)\)</span> rises, as <span class="math notranslate nohighlight">\(H\)</span> is concave with <span class="math notranslate nohighlight">\(H(0) = 0\)</span>; and
+<span class="math notranslate nohighlight">\(\theta R(\theta)\)</span> falls. To see that, write
+<span class="math notranslate nohighlight">\(t = \theta / b\)</span>: <span class="math notranslate nohighlight">\(R\)</span> is the supremum over <span class="math notranslate nohighlight">\(t\)</span> of a number that
+is at most 0 and does not depend on <span class="math notranslate nohighlight">\(\theta\)</span>, less
+<span class="math notranslate nohighlight">\(m \log(1 - e^{-\ell \theta / t})\)</span>. At <span class="math notranslate nohighlight">\(\hat t = \theta / \hat b\)</span>,
+<span class="math notranslate nohighlight">\(\hat t - \ell \theta / (e^{\ell \theta / \hat t} - 1) = T / m\)</span>; the left
+side rises with <span class="math notranslate nohighlight">\(\hat t\)</span> and with <span class="math notranslate nohighlight">\(\theta\)</span>, so <span class="math notranslate nohighlight">\(\hat t\)</span> falls,
+and <span class="math notranslate nohighlight">\(\hat b \ell \ge \log 2\)</span> stays. And <span class="math notranslate nohighlight">\(-x \log(1 - e^{-x})\)</span> falls
+for <span class="math notranslate nohighlight">\(x \ge \log 2\)</span>. At <span class="math notranslate nohighlight">\(b \le 0\)</span> (<code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code>) the first bound holds
+with <span class="math notranslate nohighlight">\(\delta / b\)</span> replaced by <span class="math notranslate nohighlight">\(\ell\)</span> and without its last sums, so
+that <span class="math notranslate nohighlight">\(L \le -m \log(\theta \ell) - \sum_E \log I_e\)</span>; that this is below
+<span class="math notranslate nohighlight">\(B\)</span> at <span class="math notranslate nohighlight">\(\Theta\)</span> is checked too.</p>
+<p>These conditions are hardest at the higher of the two numbers for <span class="math notranslate nohighlight">\(T\)</span>, so
+where they hold for it they hold for <span class="math notranslate nohighlight">\(T\)</span> itself. By the envelope
+<span class="math notranslate nohighlight">\(\partial R / \partial T = m / T - \hat b / \theta\)</span>, and
+<span class="math notranslate nohighlight">\(\hat b T / \theta \le m\)</span>, as <span class="math notranslate nohighlight">\(\hat b\)</span> is where
+<span class="math notranslate nohighlight">\(m - \hat b T / \theta = m \hat b \ell / (e^{\hat b \ell} - 1) \ge 0\)</span>: so
+<span class="math notranslate nohighlight">\(R\)</span> rises with <span class="math notranslate nohighlight">\(T\)</span>. <span class="math notranslate nohighlight">\(\hat b\)</span> falls with it, and so does
+<span class="math notranslate nohighlight">\(B\)</span>.</p>
+<p><strong>Theorem 21.</strong> (log-normal, exact). <em>Let the data be as in Theorem 20. Let</em>
+<span class="math notranslate nohighlight">\(B\)</span> <em>be the supremum, over</em> <span class="math notranslate nohighlight">\(\eta\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\rho &gt; 0\)</span>, <em>of the
+log-likelihood of a Normal regression of the ends,</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{g \in E} \Big[ \log \frac{\varphi(s_g / \rho)}{\rho} - \log I_g \Big] +
+\sum_{g \notin E} \log \Phi(-s_g / \rho) , \qquad
+s_g = v_g + x_g \cdot \eta .\]</div>
+<p><em>There is a best answer if and only if</em> <span class="math notranslate nohighlight">\(L \ge B\)</span> <em>at some point.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(q = 1 / b\)</span>, <span class="math notranslate nohighlight">\(\rho = \sqrt \theta / b\)</span>, and
+<span class="math notranslate nohighlight">\(\eta\)</span> be the rest of <span class="math notranslate nohighlight">\(\phi\)</span> times <span class="math notranslate nohighlight">\(q\)</span>, with <span class="math notranslate nohighlight">\(q \log q\)</span>
+added to its first coordinate. If one window of a cluster is from
+<span class="math notranslate nohighlight">\(-\infty\)</span>, <span class="math notranslate nohighlight">\(A_g = e^{s_g / q}\)</span>, and the cluster adds the log density
+(with an event) or the log of the chance to be above 0 (without) of
+<span class="math notranslate nohighlight">\(-s_g - \rho z + q \epsilon\)</span>, taken at 0, with <span class="math notranslate nohighlight">\(z\)</span> Normal and
+<span class="math notranslate nohighlight">\(e^\epsilon\)</span> exponential. In general <span class="math notranslate nohighlight">\(A_g = e^{(s_g + r_g) / q}\)</span> with
+<span class="math notranslate nohighlight">\(r_g / q \to \log I_g\)</span> as <span class="math notranslate nohighlight">\(q \to 0\)</span>: the same with <span class="math notranslate nohighlight">\(s_g + r_g\)</span>,
+and an event’s term less <span class="math notranslate nohighlight">\(\log I_g + o(1)\)</span>.</p>
+<p>As in Theorem 20, only sequences with <span class="math notranslate nohighlight">\(q \to 0\)</span> are left. Let
+<span class="math notranslate nohighlight">\(\varepsilon = \max(q, \rho)\)</span>. The density is at most
+<span class="math notranslate nohighlight">\(C / \varepsilon\)</span>. The two parts in units of <span class="math notranslate nohighlight">\(\varepsilon\)</span> have
+exponential moments up to an order of a half at least, and one of them is of size
+1. So the density at 0 is at most
+<span class="math notranslate nohighlight">\((C / \varepsilon) e^{-|s_g| / C \varepsilon}\)</span>, and the chance at most
+<span class="math notranslate nohighlight">\(C e^{-(s_g)_+ / C \varepsilon}\)</span>.</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(\varepsilon \to \infty\)</span>: <span class="math notranslate nohighlight">\(L \to -\infty\)</span>, as there is an event.</p></li>
+<li><p><span class="math notranslate nohighlight">\(\varepsilon \to 0\)</span>: the largest of the <span class="math notranslate nohighlight">\(|s_e|\)</span> on <span class="math notranslate nohighlight">\(E\)</span> and the
+<span class="math notranslate nohighlight">\((s_g)_+\)</span> has a least value over <span class="math notranslate nohighlight">\(\eta\)</span>, above 0, or there would be
+a direction with <span class="math notranslate nohighlight">\(b = 1\)</span>. So <span class="math notranslate nohighlight">\(L \to -\infty\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(\varepsilon\)</span> between two bounds, <span class="math notranslate nohighlight">\(|\eta| \to \infty\)</span>, and
+<span class="math notranslate nohighlight">\(\eta / |\eta| \to d\)</span>. If <span class="math notranslate nohighlight">\(x_e \cdot d \ne 0\)</span> for an event or
+<span class="math notranslate nohighlight">\(x_g \cdot d &gt; 0\)</span> for a cluster without one, <span class="math notranslate nohighlight">\(L \to -\infty\)</span>.
+Otherwise <span class="math notranslate nohighlight">\(d\)</span> with <span class="math notranslate nohighlight">\(b = 0\)</span> is a direction.</p></li>
+<li><p>All bounded: along a part <span class="math notranslate nohighlight">\(\rho\)</span> has a limit above 0, and <span class="math notranslate nohighlight">\(L\)</span> tends
+to the regression’s value there, at most <span class="math notranslate nohighlight">\(B\)</span>.</p></li>
+</ul>
+<p>Each value of the regression is a limit of <span class="math notranslate nohighlight">\(L\)</span> in the same way. The end of
+the proof is that of Theorem 20. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 22.</strong> (enough, log-normal). <em>In Theorem 21 let there be no covariates,
+let every cluster have an event, one window, and be watched from age 0 on a power
+law, and let the ends</em> <span class="math notranslate nohighlight">\(v_g\)</span> <em>not be all the same. If</em>
+<span class="math notranslate nohighlight">\(\sum_g (v_g - \bar v)^3 &lt; 0\)</span>, <em>there is a best answer.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(B\)</span> is reached at the mean <span class="math notranslate nohighlight">\(\bar v\)</span> and the variance
+<span class="math notranslate nohighlight">\(s^2\)</span> of the ends. For a small <span class="math notranslate nohighlight">\(q\)</span> take the point at which
+<span class="math notranslate nohighlight">\(-\rho z + q \epsilon\)</span> plus its centre has the same mean and variance. Its
+third central moment is <span class="math notranslate nohighlight">\(q^3 \mu_3\)</span>, with <span class="math notranslate nohighlight">\(\mu_3 = -2 \zeta(3) &lt; 0\)</span>
+that of <span class="math notranslate nohighlight">\(\epsilon\)</span>. So its density at <span class="math notranslate nohighlight">\(v\)</span> is the Normal one times
+<span class="math notranslate nohighlight">\(1 + q^3 \mu_3 (\zeta^3 - 3 \zeta) / 6 s^3 + O(q^4)\)</span>, with
+<span class="math notranslate nohighlight">\(\zeta = (v - \bar v) / s\)</span>. As <span class="math notranslate nohighlight">\(\sum \zeta_g = 0\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[L - B = \frac{q^3 \mu_3}{6 s^6} \sum_g (v_g - \bar v)^3 + O(q^4) ,\]</div>
+<p>which is above 0 for a small <span class="math notranslate nohighlight">\(q\)</span>. Theorem 21 does the rest.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="jointfrailty">
+<h2><code class="docutils literal notranslate"><span class="pre">JointFrailty</span></code><a class="headerlink" href="#jointfrailty" title="Link to this heading"></a></h2>
+<p>A unit’s recurrent events have the intensity of a power law times <span class="math notranslate nohighlight">\(e^w\)</span>,
+and its terminal event at the age <span class="math notranslate nohighlight">\(t\)</span> the hazard of a Weibull law of the
+shape <span class="math notranslate nohighlight">\(k\)</span> times <span class="math notranslate nohighlight">\(e^{\alpha w}\)</span>. <span class="math notranslate nohighlight">\(w\)</span> is Normal with mean 0 and
+variance <span class="math notranslate nohighlight">\(\theta\)</span>. There are no covariates, every unit is watched from age
+0, and <em>every unit’s terminal event is seen</em>. Let <span class="math notranslate nohighlight">\(y_g\)</span> be the log of its
+age. Write <span class="math notranslate nohighlight">\(w = \sigma z\)</span>, <span class="math notranslate nohighlight">\(q = 1 / k\)</span> and
+<span class="math notranslate nohighlight">\(\rho = \alpha \sigma / k\)</span>, with <span class="math notranslate nohighlight">\(\sigma\)</span> of either sign.</p>
+<p>Let <span class="math notranslate nohighlight">\(P_0\)</span> be the best log-likelihood of the recurrent events alone as a
+power law without a frailty, and <span class="math notranslate nohighlight">\(P_1\)</span> that with the covariate
+<span class="math notranslate nohighlight">\(y_g\)</span>. Let <span class="math notranslate nohighlight">\(N\)</span> be the best log-likelihood of the terminal ages as
+log-normal ones, and <span class="math notranslate nohighlight">\(\Lambda\)</span> the supremum of that with a log-normal
+frailty of their own, over <span class="math notranslate nohighlight">\(\rho\)</span>, <span class="math notranslate nohighlight">\(q &gt; 0\)</span> and the scale.</p>
+<p><strong>Theorem 23.</strong> (exact). <em>Let some recurrent event be before the end of its unit,
+let the recurrent events with the covariate</em> <span class="math notranslate nohighlight">\(y_g\)</span> <em>have no direction, and
+let the</em> <span class="math notranslate nohighlight">\(y_g\)</span> <em>not be all the same. There is a best answer if and only if
+some point reaches the larger of</em> <span class="math notranslate nohighlight">\(B = P_1 + N\)</span> <em>and</em> <span class="math notranslate nohighlight">\(B' = P_0 +
+\Lambda\)</span>.</p>
+<p><em>Proof.</em> Per unit of log age, with the terminal scale’s log <span class="math notranslate nohighlight">\(c\)</span>, a unit adds</p>
+<div class="math notranslate nohighlight">
+\[\log \int \varphi(z) R_g(\sigma z) \frac 1q
+f\Big( \frac{y_g - c + \rho z}{q} \Big) dz , \qquad
+R_g(w) = e^{S_g \cdot \phi + n_g w - A_g(\phi) e^w} , \quad
+f(e) = e^{e - e^e} .\]</div>
+<p><span class="math notranslate nohighlight">\(f \le 1/e\)</span> is the density of <span class="math notranslate nohighlight">\(\epsilon\)</span> above. Where
+<span class="math notranslate nohighlight">\(n_g \ge 1\)</span>, both <span class="math notranslate nohighlight">\(\sup_w R_g\)</span> and <span class="math notranslate nohighlight">\(\int R_g \, dw\)</span> are a
+constant times <span class="math notranslate nohighlight">\(e^{S_g \cdot \phi} A_g^{-n_g}\)</span>, and <span class="math notranslate nohighlight">\(R_g \le 1\)</span> where
+<span class="math notranslate nohighlight">\(n_g = 0\)</span>. By Lemma 5 the products of these over the units are bounded in
+<span class="math notranslate nohighlight">\(\phi\)</span>. Take a sequence along which <span class="math notranslate nohighlight">\(L\)</span> is bounded below.</p>
+<p><em>The terminal part.</em> So <span class="math notranslate nohighlight">\(L \le C + \sum_g \log\)</span> of the density of
+<span class="math notranslate nohighlight">\(c - \rho z + q \epsilon\)</span> at <span class="math notranslate nohighlight">\(y_g\)</span>. With
+<span class="math notranslate nohighlight">\(\varepsilon = \max(q, |\rho|)\)</span> it is bounded as in Theorem 21. As the
+<span class="math notranslate nohighlight">\(y_g\)</span> differ, <span class="math notranslate nohighlight">\(\varepsilon\)</span> lies between two bounds above 0 and
+<span class="math notranslate nohighlight">\(c\)</span> is bounded.</p>
+<p><em>The recurrent part,</em> <span class="math notranslate nohighlight">\(|\sigma| q \to \infty\)</span>. In a unit with an event use
+<span class="math notranslate nohighlight">\(f / q \le 1 / e q\)</span> and <span class="math notranslate nohighlight">\(\int R_g(\sigma z) dz = \int R_g / |\sigma|\)</span>.
+It adds <span class="math notranslate nohighlight">\(-\log |\sigma| q\)</span> to a bounded sum: <span class="math notranslate nohighlight">\(L \to -\infty\)</span>.</p>
+<p><em>The same with</em> <span class="math notranslate nohighlight">\(\sigma q\)</span> <em>bounded and</em> <span class="math notranslate nohighlight">\((\phi, \sigma)\)</span> <em>not.</em> As
+<span class="math notranslate nohighlight">\(x^m e^{-x} \le C\)</span>, <span class="math notranslate nohighlight">\(R_g(\sigma z) \le C e^{S_g \cdot \phi - m \log
+A_g + (n_g - m) \sigma z}\)</span> for <span class="math notranslate nohighlight">\(m \ge 0\)</span>. Only <span class="math notranslate nohighlight">\(m\)</span> next to
+<span class="math notranslate nohighlight">\(n_g\)</span> are used: <span class="math notranslate nohighlight">\(|n_g - m| \le c'\)</span> for a small <span class="math notranslate nohighlight">\(c' &lt; 1\)</span>.</p>
+<ul class="simple">
+<li><p>If <span class="math notranslate nohighlight">\(\sigma\)</span> is bounded, the integral of <span class="math notranslate nohighlight">\(e^{(n_g - m) \sigma z}\)</span> is
+too: against <span class="math notranslate nohighlight">\(f / q \le 1 / e q\)</span> if <span class="math notranslate nohighlight">\(q\)</span> is bounded below, and
+otherwise in the variable <span class="math notranslate nohighlight">\(\epsilon\)</span>, with <span class="math notranslate nohighlight">\(dz = q \, d\epsilon /
+|\rho|\)</span>, as <span class="math notranslate nohighlight">\(\varphi(z) e^{\kappa z}\)</span> is bounded for a bounded
+<span class="math notranslate nohighlight">\(\kappa\)</span>.</p></li>
+<li><p>If <span class="math notranslate nohighlight">\(\sigma\)</span> is not, <span class="math notranslate nohighlight">\(q \to 0\)</span>, and <span class="math notranslate nohighlight">\(|\rho|\)</span> is bounded below.
+With <span class="math notranslate nohighlight">\(z = z_g + q \epsilon / \rho\)</span>, <span class="math notranslate nohighlight">\(z_g = (c - y_g) / \rho\)</span>, the
+integral is at most <span class="math notranslate nohighlight">\(C e^{(n_g - m) \sigma z_g} E[e^{t \epsilon}]\)</span>, with
+<span class="math notranslate nohighlight">\(t = (n_g - m) \sigma q / \rho\)</span>. The mean is <span class="math notranslate nohighlight">\(\Gamma(1 + t)\)</span>, and
+finite only for <span class="math notranslate nohighlight">\(t &gt; -1\)</span>. As <span class="math notranslate nohighlight">\(\sigma q / \rho\)</span> is bounded, a small
+<span class="math notranslate nohighlight">\(c'\)</span> keeps <span class="math notranslate nohighlight">\(|t| \le \frac12\)</span>, whatever the signs of
+<span class="math notranslate nohighlight">\(\sigma\)</span> and <span class="math notranslate nohighlight">\(\rho\)</span>.</p></li>
+</ul>
+<p>What is left is a bound as in the proof of Lemma 4, for the recurrent events with
+the covariate <span class="math notranslate nohighlight">\(z_g\)</span> and its coefficient <span class="math notranslate nohighlight">\(\sigma\)</span>:
+<span class="math notranslate nohighlight">\(\sum_g [S_g \cdot \phi + n_g \sigma z_g - m_g (\log A_g + \sigma z_g)]\)</span>,
+with <span class="math notranslate nohighlight">\(|n_g - m_g| \le c'\)</span>. The proof goes through with these. Let
+<span class="math notranslate nohighlight">\(d\)</span> be the limit of the direction of <span class="math notranslate nohighlight">\((\phi, \sigma)\)</span>, and
+<span class="math notranslate nohighlight">\(s_g\)</span> the supremum of <span class="math notranslate nohighlight">\(w \cdot d\)</span> over what was watched of <span class="math notranslate nohighlight">\(g\)</span>,
+the covariate in it. Take <span class="math notranslate nohighlight">\(m_g = n_g + c'\)</span> where <span class="math notranslate nohighlight">\(s_g &gt; 0\)</span>. Where
+<span class="math notranslate nohighlight">\(s_g \le 0\)</span> take <span class="math notranslate nohighlight">\(m_g = n_g - c'\)</span>, or 0 if <span class="math notranslate nohighlight">\(n_g = 0\)</span>. The bracket
+of <span class="math notranslate nohighlight">\(g\)</span> there, <span class="math notranslate nohighlight">\(\sum_{e \in g} w_e \cdot d - m_g s_g\)</span>, is at most
+<span class="math notranslate nohighlight">\((n_g - m_g) s_g\)</span>: that is <span class="math notranslate nohighlight">\(-c' s_g &lt; 0\)</span> where <span class="math notranslate nohighlight">\(s_g &gt; 0\)</span>, and
+where <span class="math notranslate nohighlight">\(s_g &lt; 0\)</span> it is <span class="math notranslate nohighlight">\(c' s_g &lt; 0\)</span>, or 0 without an event. If every
+bracket is 0, then no <span class="math notranslate nohighlight">\(s_g\)</span> is above 0, each <span class="math notranslate nohighlight">\(g\)</span> with an event has
+<span class="math notranslate nohighlight">\(s_g = 0\)</span>, and its events have <span class="math notranslate nohighlight">\(w_e \cdot d = 0\)</span>: a direction. (If
+<span class="math notranslate nohighlight">\(\sigma\)</span> is bounded it has no part in <span class="math notranslate nohighlight">\(\sigma\)</span>.) A direction with
+<span class="math notranslate nohighlight">\(z_g\)</span> is one with <span class="math notranslate nohighlight">\(y_g\)</span>, as <span class="math notranslate nohighlight">\(c\)</span> and <span class="math notranslate nohighlight">\(1 / \rho\)</span> are bounded.
+There is none, so <span class="math notranslate nohighlight">\(L \to -\infty\)</span>.</p>
+<p><em>What is left</em> is bounded. Take a part that converges. The recurrent shape does
+not tend to 0, as in Theorem 2. If <span class="math notranslate nohighlight">\(q \to 0\)</span>, then <span class="math notranslate nohighlight">\(\rho\)</span> tends to a
+number other than 0, <span class="math notranslate nohighlight">\(z\)</span> to <span class="math notranslate nohighlight">\(z_g\)</span>, and <span class="math notranslate nohighlight">\(L\)</span> to</p>
+<div class="math notranslate nohighlight">
+\[\sum_g \log \frac{\varphi(z_g)}{|\rho|} + \sum_g \log R_g(\sigma z_g) ,\]</div>
+<p>the log-likelihood of a Normal law of the <span class="math notranslate nohighlight">\(y_g\)</span> plus that of the recurrent
+events with a covariate linear in <span class="math notranslate nohighlight">\(y_g\)</span>: at most <span class="math notranslate nohighlight">\(B\)</span>, and
+<span class="math notranslate nohighlight">\(B\)</span> is its highest value, as the two share no parameter that is not free in
+each. If <span class="math notranslate nohighlight">\(q\)</span> and <span class="math notranslate nohighlight">\(\rho\)</span> stay off 0 and <span class="math notranslate nohighlight">\(\sigma \to 0\)</span>,
+<span class="math notranslate nohighlight">\(L\)</span> tends to the log-likelihood of the recurrent events without a frailty
+plus that of the terminal ages with one: at most <span class="math notranslate nohighlight">\(B'\)</span>. Otherwise the limit
+is a point of the model, where <span class="math notranslate nohighlight">\(L\)</span> is continuous. Both suprema are limits of
+<span class="math notranslate nohighlight">\(L\)</span> at points of the model. The end is that of Theorem 20.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 24.</strong> (enough). <em>Let the data be as in Theorem 23, and let</em> <span class="math notranslate nohighlight">\(\mu_g\)</span> <em>be the expected counts of the best
+fit of the recurrent events with the covariate</em> <span class="math notranslate nohighlight">\(y_g\)</span>, <em>whose coefficient is
+not 0. If</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_g (n_g - \mu_g)^2 &gt; \sum_g \mu_g ,\]</div>
+<p><em>some point is above</em> <span class="math notranslate nohighlight">\(B\)</span>. <em>There is then a best answer, but for the case
+that</em> <span class="math notranslate nohighlight">\(\Lambda\)</span> <em>is reached at a</em> <span class="math notranslate nohighlight">\(\rho \ne 0\)</span> <em>with</em>
+<span class="math notranslate nohighlight">\(\sum_g (n_g - A_g) E[z \mid y_g] = 0\)</span>, <span class="math notranslate nohighlight">\(A_g\)</span> <em>being the expected
+counts of the best fit without the covariate.</em></p>
+<p><em>Proof.</em> <em>Next to B.</em> Let <span class="math notranslate nohighlight">\(h_g(z) = \varphi(z) R_g(\sigma z)\)</span> at the best
+point of <span class="math notranslate nohighlight">\(B\)</span>. For a small <span class="math notranslate nohighlight">\(q\)</span> keep that point but for the scale, which
+moves to take off the mean of <span class="math notranslate nohighlight">\(q \epsilon\)</span>. The variance of
+<span class="math notranslate nohighlight">\(\epsilon\)</span> is <span class="math notranslate nohighlight">\(\pi^2 / 6\)</span>, so</p>
+<div class="math notranslate nohighlight">
+\[L - B = \frac{\pi^2 q^2}{12 \rho^2} \sum_g \frac{h_g''(z_g)}{h_g(z_g)}
++ O(q^3) .\]</div>
+<p><span class="math notranslate nohighlight">\(h'' / h = (\log h)'^2 + (\log h)''\)</span>, with <span class="math notranslate nohighlight">\((\log h_g)' = -z_g +
+\sigma (n_g - \mu_g)\)</span> and <span class="math notranslate nohighlight">\((\log h_g)'' = -1 - \sigma^2 \mu_g\)</span>. At the best
+point <span class="math notranslate nohighlight">\(\sum z_g^2 = G\)</span>, and <span class="math notranslate nohighlight">\(\sum z_g (n_g - \mu_g) = 0\)</span>, the score of
+the covariate. So the sum is <span class="math notranslate nohighlight">\(\sigma^2 \sum_g [(n_g - \mu_g)^2 - \mu_g] &gt;
+0\)</span>.</p>
+<p><em>Next to B’.</em> If <span class="math notranslate nohighlight">\(\Lambda\)</span> is not reached, it is a limit with
+<span class="math notranslate nohighlight">\(q \to 0\)</span> (the terminal part above), so <span class="math notranslate nohighlight">\(\Lambda = N\)</span> and
+<span class="math notranslate nohighlight">\(B' = P_0 + N \le B\)</span>. If it is reached at <span class="math notranslate nohighlight">\(\rho = 0\)</span>, <span class="math notranslate nohighlight">\(B'\)</span> is
+reached at a variance of 0. If at a <span class="math notranslate nohighlight">\(\rho \ne 0\)</span>, the slope of <span class="math notranslate nohighlight">\(L\)</span> in
+<span class="math notranslate nohighlight">\(\sigma\)</span> there is <span class="math notranslate nohighlight">\(\sum_g (n_g - A_g) E[z \mid y_g]\)</span>. Where it is not
+0 a small <span class="math notranslate nohighlight">\(\sigma\)</span> of its sign is a point of the model above <span class="math notranslate nohighlight">\(B'\)</span>. In
+each case Theorem 23 gives a best answer. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>In words: with every unit followed to its terminal event, there is a best answer
+where the counts differ more than Poisson counts would from what the units’
+terminal ages lead one to expect. The converse is not proven: where they differ
+less, <span class="math notranslate nohighlight">\(L\)</span> is below <span class="math notranslate nohighlight">\(B\)</span> next to it, and may be above it elsewhere.</p>
+<p><span class="math notranslate nohighlight">\(E[z \mid y]\)</span> is monotone in <span class="math notranslate nohighlight">\(y\)</span>, as <span class="math notranslate nohighlight">\(f\)</span> has a log-concave
+density. So by summation by parts the slope is not 0 where the partial sums of
+<span class="math notranslate nohighlight">\(n_g - A_g\)</span>, in the order of the <span class="math notranslate nohighlight">\(y_g\)</span>, are never of both signs and
+not all 0; they end at 0. The package asks for that.</p>
+</section>
+<section id="the-nested-fit-in-hand">
+<h2>The nested fit in hand<a class="headerlink" href="#the-nested-fit-in-hand" title="Link to this heading"></a></h2>
+<p>Let there be <span class="math notranslate nohighlight">\(C\)</span> clusters and <span class="math notranslate nohighlight">\(N\)</span> items, and let
+<span class="math notranslate nohighlight">\(P(\theta_c, \theta_i)\)</span> be the highest log-likelihood at held variances.
+There the log-likelihood is concave in <span class="math notranslate nohighlight">\(\phi\)</span>, so tangent planes give a
+number just above <span class="math notranslate nohighlight">\(P\)</span>, as in Theorem 9. With <span class="math notranslate nohighlight">\(a = 1 / \theta\)</span> let
+<span class="math notranslate nohighlight">\(c(a) = a \log a - \log \Gamma(a)\)</span>, and let <span class="math notranslate nohighlight">\(F\)</span> be the digamma
+function.</p>
+<p><strong>Lemma 9.</strong> (between). <span class="math notranslate nohighlight">\(P - C \, c(1 / \theta_c) - N c(1 / \theta_i)\)</span> <em>is
+convex in</em> <span class="math notranslate nohighlight">\((1 / \theta_c, 1 / \theta_i)\)</span>. <em>So for</em> <span class="math notranslate nohighlight">\(a_1 \le 1 /
+\theta_c \le a_2\)</span> <em>and</em> <span class="math notranslate nohighlight">\(b_1 \le 1 / \theta_i \le b_2\)</span>, <span class="math notranslate nohighlight">\(P\)</span> <em>is at
+most its highest value at the four corners plus</em></p>
+<div class="math notranslate nohighlight">
+\[\frac{(a_2 - a_1)^2}{8} C \Big( F'(a_1) - \frac 1{a_1} \Big) +
+\frac{(b_2 - b_1)^2}{8} N \Big( F'(b_1) - \frac 1{b_1} \Big) .\]</div>
+<p><em>Proof.</em> The log <span class="math notranslate nohighlight">\(y\)</span> of a gamma factor has the log density
+<span class="math notranslate nohighlight">\(c(a) + a (y - e^y)\)</span>. So the likelihood is
+<span class="math notranslate nohighlight">\(e^{C c(a) + N c(b)}\)</span> times the integral, over all the factors’ logs, of a
+number that is not negative and does not depend on <span class="math notranslate nohighlight">\((a, b)\)</span>, times
+<span class="math notranslate nohighlight">\(e^{a s + b t}\)</span>, with <span class="math notranslate nohighlight">\(s\)</span> and <span class="math notranslate nohighlight">\(t\)</span> sums of <span class="math notranslate nohighlight">\(y - e^y\)</span>. By
+Hölder’s inequality the log of that integral is convex in <span class="math notranslate nohighlight">\((a, b)\)</span>, at each
+<span class="math notranslate nohighlight">\(\phi\)</span>. The supremum over <span class="math notranslate nohighlight">\(\phi\)</span> of convex functions is convex. A
+convex function on a rectangle is at most the bilinear mean of its values at the
+corners. In that mean the <span class="math notranslate nohighlight">\(c\)</span> make up their chords.
+<span class="math notranslate nohighlight">\(c'' = 1 / a - F'(a)\)</span> is below 0, so <span class="math notranslate nohighlight">\(c\)</span> is above its chord, by at most
+the square of the length over 8 times the largest <span class="math notranslate nohighlight">\(|c''|\)</span>. By
+<span class="math notranslate nohighlight">\(F'(a) - 1 / a = \int_0^\infty e^{-a t} \big( \frac t{1 - e^{-t}} - 1 \big)
+dt\)</span> that is at the lower end. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 10.</strong> (next to 0). <em>Let</em> <span class="math notranslate nohighlight">\(\kappa(\theta) = \log(1 / \theta) - F(1 /
+\theta)\)</span>, <em>which is above 0 and tends to 0 with</em> <span class="math notranslate nohighlight">\(\theta\)</span>. <em>For</em>
+<span class="math notranslate nohighlight">\(\theta_c \le \delta\)</span> <em>and any</em> <span class="math notranslate nohighlight">\(\theta_i\)</span>, <span class="math notranslate nohighlight">\(P(\theta_c,
+\theta_i) \le P(\delta, \theta_i) + n \kappa(\delta)\)</span>. <em>The same holds for</em>
+<span class="math notranslate nohighlight">\(\theta_i\)</span>, <em>and for both with both terms.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(0 &lt; \theta &lt; \delta\)</span>. A gamma variable of shape
+<span class="math notranslate nohighlight">\(1 / \delta\)</span> is one of shape <span class="math notranslate nohighlight">\(1 / \theta\)</span> times an independent beta
+variable. So the factor of variance <span class="math notranslate nohighlight">\(\delta\)</span> is that of variance
+<span class="math notranslate nohighlight">\(\theta\)</span> times an independent <span class="math notranslate nohighlight">\(\beta\)</span> of mean 1, and
+<span class="math notranslate nohighlight">\(E \log \beta = \kappa(\theta) - \kappa(\delta)\)</span>.</p>
+<p>Take one factor, that of a cluster or of an item, with <span class="math notranslate nohighlight">\(k\)</span> events under it.
+Let <span class="math notranslate nohighlight">\(h(\epsilon)\)</span> be the log of the integral with the factor multiplied by
+<span class="math notranslate nohighlight">\(e^\epsilon\)</span> in the exponents <span class="math notranslate nohighlight">\(e^{-u A}\)</span> alone. With <span class="math notranslate nohighlight">\(x\)</span> the sum
+of the <span class="math notranslate nohighlight">\(u A\)</span> under the factor, <span class="math notranslate nohighlight">\(h' = -E x\)</span> and
+<span class="math notranslate nohighlight">\(h'' = \operatorname{Var} x - E x \ge -E x = h'\)</span>, given the data. So
+<span class="math notranslate nohighlight">\(-h'(\epsilon)\)</span> is at most <span class="math notranslate nohighlight">\(-h'(0) e^\epsilon\)</span> for
+<span class="math notranslate nohighlight">\(\epsilon \ge 0\)</span> and at least that for <span class="math notranslate nohighlight">\(\epsilon \le 0\)</span>, and in both
+cases</p>
+<div class="math notranslate nohighlight">
+\[h(\epsilon) \ge h(0) + h'(0) (e^\epsilon - 1) .\]</div>
+<p>The likelihood at <span class="math notranslate nohighlight">\(\delta\)</span> is the mean over <span class="math notranslate nohighlight">\(\beta\)</span> of
+<span class="math notranslate nohighlight">\(\beta^k e^{h(\log \beta)}\)</span>. By Jensen’s inequality its log is at least
+<span class="math notranslate nohighlight">\(k E \log \beta + h(0) + h'(0) E(\beta - 1) = h(0) + k E \log \beta \ge h(0)
+- k \kappa(\delta)\)</span>. Do this for one factor of the level after the other: the
+<span class="math notranslate nohighlight">\(k\)</span> add up to <span class="math notranslate nohighlight">\(n\)</span>. It holds at each <span class="math notranslate nohighlight">\(\phi\)</span>, so for the suprema,
+and as <span class="math notranslate nohighlight">\(\theta \to 0\)</span> for a variance of 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 25.</strong> (the fit in hand). <em>Let there be a best answer by Theorem 18. If
+the best variances are both above 0, then for every</em> <span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span>
+<em>finitely many ceilings show that nothing is more than</em> <span class="math notranslate nohighlight">\(\epsilon\)</span> <em>above a
+fit that is best.</em></p>
+<p><em>Proof.</em> <em>Large variances.</em> By the proof of Theorem 18 there are
+<span class="math notranslate nohighlight">\(\Theta_c\)</span> and <span class="math notranslate nohighlight">\(\Theta_i\)</span> past which <span class="math notranslate nohighlight">\(L\)</span> is below the fit. The
+bounds there are numbers that fall as the variance grows: in <span class="math notranslate nohighlight">\(a = 1 /
+\theta\)</span>, with <span class="math notranslate nohighlight">\(k(a) = \log a - F(a)\)</span>, which falls, the slope of
+<span class="math notranslate nohighlight">\(J(n, n, \theta)\)</span> is <span class="math notranslate nohighlight">\(k(a) - k(a + n) \ge 0\)</span>, and that of
+<span class="math notranslate nohighlight">\(\log \rho\)</span> is <span class="math notranslate nohighlight">\(k(a) &gt; 0\)</span>.</p>
+<p><em>The rest.</em> Cut <span class="math notranslate nohighlight">\([0, \Theta_c] \times [0, \Theta_i]\)</span> into cells. A cell off
+0 has the bound of Lemma 9; one that has a side at 0 has the term <span class="math notranslate nohighlight">\(n
+\kappa\)</span> of Lemma 10 in the place of that of Lemma 9, and the corners on the other
+side alone. Split a cell whose bound is above the fit by more than
+<span class="math notranslate nohighlight">\(\epsilon\)</span>. Every corner is at most as high as the fit but for the height of
+its planes, which is as small as we like. Off 0 the term of Lemma 9 tends to 0
+with the size of the cell. At a side at 0, <span class="math notranslate nohighlight">\(P\)</span> is below the fit by a fixed
+number, as it is continuous and no best variance is 0, and <span class="math notranslate nohighlight">\(\kappa(\delta)
+\to 0\)</span>. So the splitting ends. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It takes a few hundred ceilings as a rule, and some thousands at times, on request;
+where 6,000 are not enough nothing is said. The integral over a cluster’s factor
+is by the trapezoidal rule with steps of 0.15 at most in its log. For each cluster
+<span class="math notranslate nohighlight">\(10^{-11}\)</span> is left free for that, which is an estimate and not a bound. Where a best variance is 0 it does
+not end: <span class="math notranslate nohighlight">\(P\)</span> falls from there more slowly than <span class="math notranslate nohighlight">\(n \kappa\)</span> rises, or
+may. That a nested fit at a variance of 0 is the best is not proven.</p>
+</section>
+<section id="how-many-peaks-over-all-data-and-for-given-data">
+<h2>How many peaks, over all data and for given data<a class="headerlink" href="#how-many-peaks-over-all-data-and-for-given-data" title="Link to this heading"></a></h2>
+<p><strong>Theorem 26.</strong> (no limit over all data). <em>For every</em> <span class="math notranslate nohighlight">\(K\)</span> <em>there are data
+without covariates for which the log-likelihood has</em> <span class="math notranslate nohighlight">\(K\)</span> <em>peaks or more at
+variances above 0: for</em> <code class="docutils literal notranslate"><span class="pre">CrowAMSAA</span></code>, <code class="docutils literal notranslate"><span class="pre">Duane</span></code> <em>and</em> <code class="docutils literal notranslate"><span class="pre">CoxLewis</span></code> <em>with a gamma, a
+log-normal or an inverse Gaussian frailty, for</em> <code class="docutils literal notranslate"><span class="pre">RecurrentCoxFrailty</span></code> <em>with a
+gamma or a log-normal one, and for both kinds of</em> <code class="docutils literal notranslate"><span class="pre">pooled_rate</span></code>.</p>
+<p><em>Proof.</em> As in Theorem 7 let every item be watched over the same ages, with a
+cluster of <span class="math notranslate nohighlight">\(T_g\)</span> items. The likelihood is a product of one of the ages
+(which has one peak, reached if the ages are not all at the end, and does not hold
+<span class="math notranslate nohighlight">\(\theta\)</span>) and one of the counts <span class="math notranslate nohighlight">\(D_g\)</span>, with the exposures
+<span class="math notranslate nohighlight">\(T_g\)</span> and one level <span class="math notranslate nohighlight">\(l\)</span>. So it is enough to find peaks of the second in
+<span class="math notranslate nohighlight">\((l, \theta)\)</span>.</p>
+<p><em>The data.</em> Let <span class="math notranslate nohighlight">\(B &gt; 4 K\)</span>, <span class="math notranslate nohighlight">\(R\)</span> a whole number, <span class="math notranslate nohighlight">\(a_j = R^j\)</span> and
+<span class="math notranslate nohighlight">\(t_j^2 = B a_j\)</span>, <span class="math notranslate nohighlight">\(j = 1, \dots, K\)</span>. For a whole number <span class="math notranslate nohighlight">\(M\)</span> let
+<span class="math notranslate nohighlight">\(e = 1 / M R^K\)</span>. For each <span class="math notranslate nohighlight">\(j\)</span> take two clusters of
+<span class="math notranslate nohighlight">\(T = 1 / e a_j = M R^{K - j}\)</span> items, with <span class="math notranslate nohighlight">\(D\)</span> the whole numbers nearest
+to <span class="math notranslate nohighlight">\(T e^{t_j \sqrt e}\)</span> and <span class="math notranslate nohighlight">\(T e^{-t_j \sqrt e}\)</span>.</p>
+<p><em>The limit.</em> Write <span class="math notranslate nohighlight">\(l = m \sqrt e\)</span> for the log of the rate,
+<span class="math notranslate nohighlight">\(\theta = e s\)</span> and <span class="math notranslate nohighlight">\(w = x \sqrt e\)</span> for the log of the factor. A
+cluster adds a constant and the log of the mean over <span class="math notranslate nohighlight">\(x\)</span> of
+<span class="math notranslate nohighlight">\(\exp[-D h(w + l - \log(D / T))]\)</span>, <span class="math notranslate nohighlight">\(h(y) = e^y - 1 - y\)</span>. As
+<span class="math notranslate nohighlight">\(e \to 0\)</span>, <span class="math notranslate nohighlight">\(D e \to 1 / a_j\)</span>, and rounding moves
+<span class="math notranslate nohighlight">\(\log(D / T)\)</span> by the order <span class="math notranslate nohighlight">\(e\)</span>. So the exponent tends to
+<span class="math notranslate nohighlight">\(-(x + m \mp t_j)^2 / 2 a_j\)</span>. The law of <span class="math notranslate nohighlight">\(x\)</span> tends to the Normal with
+the variance <span class="math notranslate nohighlight">\(s\)</span>: for the log-normal it is that; and
+<span class="math notranslate nohighlight">\((w - e^w + 1) / \theta\)</span> and <span class="math notranslate nohighlight">\(-w / 2 - (\cosh w - 1) / \theta\)</span> tend to
+<span class="math notranslate nohighlight">\(-x^2 / 2 s\)</span>. All of these are concave in <span class="math notranslate nohighlight">\(x\)</span>, and densities whose logs
+are concave and converge at each point, to one with a finite integral above 0, have
+integrals that converge; also along any sequence of <span class="math notranslate nohighlight">\((m, s)\)</span> with a limit,
+<span class="math notranslate nohighlight">\(s &gt; 0\)</span>. So the cluster adds, but for a constant,</p>
+<div class="math notranslate nohighlight">
+\[-\tfrac12 \log(a_j + s) - \frac{(m \mp t_j)^2}{2 (a_j + s)} ,\]</div>
+<p>uniformly for <span class="math notranslate nohighlight">\((m, s)\)</span> in a closed and bounded set with <span class="math notranslate nohighlight">\(s &gt; 0\)</span>. The
+sum over the clusters is highest at <span class="math notranslate nohighlight">\(m = 0\)</span>. As each side is concave in
+<span class="math notranslate nohighlight">\(m\)</span>, the highest values over <span class="math notranslate nohighlight">\(m\)</span> converge too, uniformly for
+<span class="math notranslate nohighlight">\(s\)</span> in a closed range above 0, to</p>
+<div class="math notranslate nohighlight">
+\[F(s) = -\sum_j \Big[ \log(a_j + s) + \frac{t_j^2}{a_j + s} \Big] .\]</div>
+<p><em>The peaks of F.</em> <span class="math notranslate nohighlight">\(-s F'(s)\)</span> is the sum of <span class="math notranslate nohighlight">\(s / (a_j + s)\)</span> less that of
+<span class="math notranslate nohighlight">\(s t_j^2 / (a_j + s)^2\)</span>. At <span class="math notranslate nohighlight">\(s = a_i\)</span> the first is below <span class="math notranslate nohighlight">\(K\)</span> and
+the second at least <span class="math notranslate nohighlight">\(B / 4 &gt; K\)</span>, so <span class="math notranslate nohighlight">\(F' &gt; 0\)</span>. At
+<span class="math notranslate nohighlight">\(s = a_i \sqrt R\)</span> the first is at least <span class="math notranslate nohighlight">\(\frac12\)</span>, and the second at
+most <span class="math notranslate nohighlight">\(B \sum_j \min(a_j / s, s / a_j) \le 2 B R^{-1/2} / (1 - 1 / R)\)</span>, below
+<span class="math notranslate nohighlight">\(\frac12\)</span> for a large <span class="math notranslate nohighlight">\(R\)</span>: <span class="math notranslate nohighlight">\(F' &lt; 0\)</span>. So <span class="math notranslate nohighlight">\(F\)</span> is higher
+somewhere between <span class="math notranslate nohighlight">\(a_i\)</span> and <span class="math notranslate nohighlight">\(a_i \sqrt R\)</span> than at both, for each
+<span class="math notranslate nohighlight">\(i\)</span>. For a small <span class="math notranslate nohighlight">\(e\)</span> so is <span class="math notranslate nohighlight">\(P(\theta)\)</span>, which has a peak between.
+It is one of <span class="math notranslate nohighlight">\(L\)</span>: the best <span class="math notranslate nohighlight">\(l\)</span> is continuous in <span class="math notranslate nohighlight">\(\theta\)</span>, and no
+other <span class="math notranslate nohighlight">\(l\)</span> is higher.</p>
+<p><em>The other models.</em> For <code class="docutils literal notranslate"><span class="pre">RecurrentCoxFrailty</span></code> take the events at different times
+(Efron’s weights for ties would change the <span class="math notranslate nohighlight">\(A_g\)</span>), and a covariate that is
+constant, which is left out. Every item is at risk at every jump, so that <span class="math notranslate nohighlight">\(A_g\)</span> is <span class="math notranslate nohighlight">\(T_g\)</span> times the sum of the jumps, and the shares
+of the jumps split off as the ages do. For <code class="docutils literal notranslate"><span class="pre">pooled_rate</span></code> for rates <span class="math notranslate nohighlight">\(T_g\)</span> is
+the exposure. For probabilities let <span class="math notranslate nohighlight">\(R'\)</span> be the factor on the trials in the
+proof of Theorem 12: as it grows the likelihood tends to that of the counts,
+uniformly on bounded sets with the level off 0, and a finite number of peaks,
+each higher than a closed curve about it, stay. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 27.</strong> (a ceiling for given data). <em>Let the likelihood of the counts be as
+in Theorem 26, with a gamma frailty:</em> <span class="math notranslate nohighlight">\(G'\)</span> <em>different exposures, and</em>
+<span class="math notranslate nohighlight">\(n\)</span> <em>the most events of a cluster. It has at most</em></p>
+<div class="math notranslate nohighlight">
+\[1 + 3 (n + 3) (n + 13)^{2 G' + 2} \, 2^{(G' + 1)(2 G' + 1)}\]</div>
+<p><em>peaks.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(x\)</span> be the log of the level, <span class="math notranslate nohighlight">\(\theta = e^y\)</span>, and
+<span class="math notranslate nohighlight">\(T_1, \dots, T_{G'}\)</span> the exposures. Take the chain <span class="math notranslate nohighlight">\(X = e^x\)</span>,
+<span class="math notranslate nohighlight">\(Y = e^y\)</span>, <span class="math notranslate nohighlight">\(r_g = 1 / (1 + T_g X Y)\)</span>, <span class="math notranslate nohighlight">\(f_g = \log(1 + T_g X Y)\)</span>.
+The derivatives of each in <span class="math notranslate nohighlight">\(x\)</span> and in <span class="math notranslate nohighlight">\(y\)</span> are polynomials in those up to
+it, of degree 4 at most: <span class="math notranslate nohighlight">\(\partial r_g = -T_g X Y r_g^2\)</span> and
+<span class="math notranslate nohighlight">\(\partial f_g = T_g X Y r_g\)</span>. So it is a Pfaffian chain of the length
+<span class="math notranslate nohighlight">\(2 G' + 2\)</span> on the whole plane. With <span class="math notranslate nohighlight">\(\Delta = \prod_{k &lt; n} (1 + k Y)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\frac{\partial L}{\partial x} = \sum_g \big[ n_g - (1 + n_g Y) T_g X r_g
+\big] , \qquad
+Y \Delta \frac{\partial L}{\partial y} = \Delta \sum_g \Big[ \sum_{k &lt; n_g}
+\frac{k Y^2}{1 + k Y} + f_g - (1 + n_g Y) T_g X Y r_g \Big]\]</div>
+<p>are polynomials in the chain, of the degrees 3 and <span class="math notranslate nohighlight">\(n + 3\)</span> at most
+(<span class="math notranslate nohighlight">\(\Delta\)</span> has the degree <span class="math notranslate nohighlight">\(n - 1\)</span>, and the <span class="math notranslate nohighlight">\(k = 0\)</span> term is 0). By
+Khovanskii’s theorem (1991) two such equations of the degrees <span class="math notranslate nohighlight">\(\beta_1\)</span> and
+<span class="math notranslate nohighlight">\(\beta_2\)</span>, with a chain of the length <span class="math notranslate nohighlight">\(r\)</span> and the degree
+<span class="math notranslate nohighlight">\(\alpha\)</span>, have at most <span class="math notranslate nohighlight">\(2^{r (r - 1) / 2} \beta_1 \beta_2 (2 \alpha +
+\beta_1 + \beta_2 - 1)^r\)</span> solutions at which their Jacobian is not 0. That is the
+number in the statement, less 1.</p>
+<p>Peaks need not be such solutions. By the proof of Theorem 6 there is one best
+<span class="math notranslate nohighlight">\(x\)</span> at each <span class="math notranslate nohighlight">\(y\)</span>, at which the second derivative in <span class="math notranslate nohighlight">\(x\)</span> is below 0;
+so it is analytic in <span class="math notranslate nohighlight">\(y\)</span>, and so is <span class="math notranslate nohighlight">\(P\)</span>. A peak at <span class="math notranslate nohighlight">\(\theta &gt; 0\)</span> is
+a point where <span class="math notranslate nohighlight">\(P'(y) = 0\)</span>. <span class="math notranslate nohighlight">\(P\)</span> is not constant, as it tends to
+<span class="math notranslate nohighlight">\(-\infty\)</span> with <span class="math notranslate nohighlight">\(\theta\)</span> (Lemma 6, and some <span class="math notranslate nohighlight">\(n_g \ge 1\)</span>). So these
+points are apart from each other, and each peak is strict. Take any finite number
+<span class="math notranslate nohighlight">\(N\)</span> of them, with neighbourhoods apart from each other on whose edges
+<span class="math notranslate nohighlight">\(L\)</span> is lower. Add <span class="math notranslate nohighlight">\(\epsilon_1 x + \epsilon_2 y\)</span> to <span class="math notranslate nohighlight">\(L\)</span>.
+For small <span class="math notranslate nohighlight">\(\epsilon\)</span> each neighbourhood still holds a highest point, off its
+edge. By Sard’s theorem, for almost every <span class="math notranslate nohighlight">\(\epsilon\)</span> every point with slope 0
+has a second derivative that is not singular. The two equations gain
+<span class="math notranslate nohighlight">\(\epsilon_1\)</span> and <span class="math notranslate nohighlight">\(\epsilon_2 Y \Delta\)</span>, and no degree. So
+<span class="math notranslate nohighlight">\(N\)</span> is at most Khovanskii’s number. One more peak can be at
+<span class="math notranslate nohighlight">\(\theta = 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The number is finite and far from sharp: it is no help in a search. With windows
+that differ, or covariates, the exposures are not fixed multiples of one level, and
+no ceiling is worked out here.</p>
+</section>
+<section id="what-is-not-proven">
+<h2>What is not proven<a class="headerlink" href="#what-is-not-proven" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><em>Gamma and log-normal</em>: data where every event is at the end of its window and
+the covariates change within a cluster; for the gamma and the log-normal, a
+condition for Theorems 20 and 21 in the ages alone (it is decided for each
+sample, by the ceilings, for the gamma, and not for the log-normal but where
+Theorem 22 does). <code class="docutils literal notranslate"><span class="pre">CauseSpecificFrailty</span></code> and nested frailty: the converses of
+Theorems 14 and 18.</p></li>
+<li><p><em>A power law with everything watched late</em>: a condition in the ages alone for
+Theorem 5. It is decided for each sample, by the ceilings.</p></li>
+<li><p><em>Peaks</em>: a ceiling on their number for given data beyond those of Theorem 27; how
+many can be equally good.</p></li>
+<li><p><em>Nested frailty</em>: that a fit with a variance of 0 is the best.</p></li>
+<li><p><em>Positive stable frailty</em>: everything. The law of <span class="math notranslate nohighlight">\(\log u\)</span> has a
+log-concave density only for an index of a half or less (Simon 2012), so
+Lemma 2 does not hold as it stands.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">JointFrailty</span></code>: at given <span class="math notranslate nohighlight">\(\theta\)</span> and <span class="math notranslate nohighlight">\(\alpha\)</span> the log-likelihood
+is concave in the rest, by the proof of Lemma 2, as
+<span class="math notranslate nohighlight">\(e^{\alpha w + l}\)</span> is convex in <span class="math notranslate nohighlight">\((w, l)\)</span>. Not proven: any condition
+where some terminal events are not seen, with covariates, with late entry or
+with a gamma frailty; that data have no best answer, for any sample; and a
+ceiling over <span class="math notranslate nohighlight">\(\theta\)</span> and <span class="math notranslate nohighlight">\(\alpha\)</span>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">SplineNHPP</span></code> <em>with late entry, or covariates that change</em>: the start of a
+window gives back <span class="math notranslate nohighlight">\(e^{s}\)</span>, which is convex.</p></li>
+<li><p><em>Rounding</em>: the allowances above are estimates.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="quick_shapes.html" class="btn btn-neutral float-left" title="Proofs: Likelihood-ratio Bounds of Two Shape Families" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="regressions.html" class="btn btn-neutral float-right" title="Proofs for the Parametric Regressions" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

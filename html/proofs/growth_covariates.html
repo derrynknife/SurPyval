@@ -1,0 +1,445 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Growth Models With Covariates &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proofs: the Larger Families" href="larger_families.html" />
+    <link rel="prev" title="Proofs for the Growth Models" href="growth.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Growth Models With Covariates</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-model">The model</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#failures-at-known-times">Failures at known times</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#items-watched-alike">Items watched alike</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-the-code-does">What the code does</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-proven">What is not proven</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">Growth Models With Covariates</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/growth_covariates.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="growth-models-with-covariates">
+<h1>Growth Models With Covariates<a class="headerlink" href="#growth-models-with-covariates" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>This page is about <code class="docutils literal notranslate"><span class="pre">ProportionalIntensityNHPP</span></code> with a growth model as its
+baseline: when there is a best fit, and when the likelihood only rises towards a
+limit of the model. Without covariates that is the subject of the page <em>Proofs for
+the Growth Models</em>, whose Lemma 3 is used once here.</p>
+<p>In short: for <code class="docutils literal notranslate"><span class="pre">GoelOkumoto</span></code>, <code class="docutils literal notranslate"><span class="pre">YamadaDelayedS</span></code> and <code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code> with
+failures at known times the data decide it exactly (Theorem 1). Where every item was
+watched over the same stretch, covariates change nothing in the answer, for any
+baseline and for counts too (Theorem 2). For <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> there is then a condition
+that is enough for there to be none (Theorem 3).</p>
+<section id="the-model">
+<h2>The model<a class="headerlink" href="#the-model" title="Link to this heading"></a></h2>
+<p>An item with the covariates <span class="math notranslate nohighlight">\(z\)</span> has events at the rate
+<span class="math notranslate nohighlight">\(h(t) \, e^{\alpha + s \, u(t) + \beta' z}\)</span>, with any <span class="math notranslate nohighlight">\(\alpha\)</span>, and a shape
+<span class="math notranslate nohighlight">\(s &gt; 0\)</span>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(u(t)\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(h(t)\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(s\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>GoelOkumoto</p></td>
+<td><p><span class="math notranslate nohighlight">\(-t\)</span></p></td>
+<td><p>1</p></td>
+<td><p><span class="math notranslate nohighlight">\(b\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>YamadaDelayedS</p></td>
+<td><p><span class="math notranslate nohighlight">\(-t\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(t\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(b\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>RayleighDefects</p></td>
+<td><p><span class="math notranslate nohighlight">\(-t^2 / 2\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(t\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(1 / c^2\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p><span class="math notranslate nohighlight">\(\alpha\)</span> and the model’s scale are one-to-one for each <span class="math notranslate nohighlight">\(s\)</span>. As <span class="math notranslate nohighlight">\(s\)</span>
+falls to 0 the rate tends to <span class="math notranslate nohighlight">\(h(t) \, e^{\alpha + \beta' z}\)</span>. That is the <em>limiting
+process</em>, which no curve of the model is. On an <code class="docutils literal notranslate"><span class="pre">EffortClock</span></code>
+<span class="math notranslate nohighlight">\(t\)</span> is the effort spent.</p>
+<p>What was watched is made of <em>stretches</em> of time, each of one item, along which its
+covariates do not change. They can start late, and change from stretch to stretch.</p>
+</section>
+<section id="failures-at-known-times">
+<h2>Failures at known times<a class="headerlink" href="#failures-at-known-times" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>Let every event have a known time, at the end of a stretch of positive
+length, and let the limiting process have a best fit to the data. There is a best fit of
+the model if and only if the slope in</em> <span class="math notranslate nohighlight">\(s\)</span> <em>of the log-likelihood, at the best fit
+of the limiting process, is above 0. It is the only one, but for combinations of the
+covariates that are the same in every stretch watched.</em></p>
+<p><em>Proof.</em> For every real <span class="math notranslate nohighlight">\(s\)</span> the log-likelihood is</p>
+<div class="math notranslate nohighlight">
+\[\ell(\alpha, s, \beta) = \sum_{\text{events}} \left[ \log h(x) + \alpha + s \, u(x) +
+\beta' z \right] - \sum_{\text{stretches}} \int h(t) \, e^{\alpha + s \, u(t) + \beta' z}
+\, dt ,\]</div>
+<p>a linear function less integrals of exponentials of linear ones, so concave. Along a
+direction <span class="math notranslate nohighlight">\((d_\alpha, d_s, d_\beta)\)</span> with <span class="math notranslate nohighlight">\(d_s \ne 0\)</span> the exponent changes at all
+times of a stretch but one at most, as <span class="math notranslate nohighlight">\(u\)</span> is nowhere level. So there <span class="math notranslate nohighlight">\(\ell\)</span> is
+strictly concave. Let <span class="math notranslate nohighlight">\(g(0)\)</span> be the value of the best limiting process and <span class="math notranslate nohighlight">\(D\)</span> the
+slope in <span class="math notranslate nohighlight">\(s\)</span> there. The tangent plane at that point is level in <span class="math notranslate nohighlight">\(\alpha\)</span> and
+<span class="math notranslate nohighlight">\(\beta\)</span>, so <span class="math notranslate nohighlight">\(\ell \le g(0) + s D\)</span> everywhere.</p>
+<p><em>If</em> <span class="math notranslate nohighlight">\(D \le 0\)</span>, then <span class="math notranslate nohighlight">\(\ell \le g(0)\)</span> for every <span class="math notranslate nohighlight">\(s &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(\ell\)</span> comes as
+near to <span class="math notranslate nohighlight">\(g(0)\)</span> as one likes, as <span class="math notranslate nohighlight">\(s\)</span> falls to 0 with the best <span class="math notranslate nohighlight">\(\alpha\)</span> and
+<span class="math notranslate nohighlight">\(\beta\)</span> of the limit. If a point with <span class="math notranslate nohighlight">\(s &gt; 0\)</span> had <span class="math notranslate nohighlight">\(\ell = g(0)\)</span>, then between
+it and the best limiting process, a line with <span class="math notranslate nohighlight">\(d_s \ne 0\)</span>, the strictly concave
+<span class="math notranslate nohighlight">\(\ell\)</span> would be above <span class="math notranslate nohighlight">\(g(0)\)</span>, which it is not. So the least upper bound is not
+reached.</p>
+<p><em>If</em> <span class="math notranslate nohighlight">\(D &gt; 0\)</span>, some points with <span class="math notranslate nohighlight">\(s &gt; 0\)</span> have <span class="math notranslate nohighlight">\(\ell &gt; g(0)\)</span>. Take a direction along
+which <span class="math notranslate nohighlight">\(\ell\)</span> does not go to <span class="math notranslate nohighlight">\(-\infty\)</span>. Then <span class="math notranslate nohighlight">\(d_\alpha + d_s u(t) + d_\beta' z\)</span> is not
+above 0 anywhere watched, as an integral would grow as an exponential. So it is not above 0 at
+an event, and then not below 0 at one either, as the sum over the events would fall without
+bound. An event ends a stretch of its own item. Earlier in that stretch <span class="math notranslate nohighlight">\(u\)</span> is higher,
+so for <span class="math notranslate nohighlight">\(d_s &gt; 0\)</span> the sum would be above 0 there. So <span class="math notranslate nohighlight">\(d_s \le 0\)</span>. If <span class="math notranslate nohighlight">\(d_s = 0\)</span>
+the direction is one of the limiting process. As that has a best fit, the exponent is 0 all over
+what was watched, and nothing changes. So from a point with <span class="math notranslate nohighlight">\(s &gt; 0\)</span> and
+<span class="math notranslate nohighlight">\(\ell &gt; g(0)\)</span>, every direction with <span class="math notranslate nohighlight">\(d_s \ge 0\)</span> that changes anything leads to
+<span class="math notranslate nohighlight">\(-\infty\)</span>. The points with <span class="math notranslate nohighlight">\(s \ge 0\)</span> that are at least as good are then closed and
+bounded, but for the directions that change nothing, and <span class="math notranslate nohighlight">\(\ell\)</span> has a highest value on them.
+It is above <span class="math notranslate nohighlight">\(g(0)\)</span>, so its <span class="math notranslate nohighlight">\(s\)</span> is above 0. By strict concavity there is one such
+<span class="math notranslate nohighlight">\(s\)</span>, and at it one rate for each stretch. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Where the limiting process has no best fit, a covariate separates the events from time watched
+without one, and that is refused for itself. An event at the first instant that its item was
+watched is refused with the data. Without covariates <span class="math notranslate nohighlight">\(D &gt; 0\)</span> says that the failures’ mean
+time (of its square, for <code class="docutils literal notranslate"><span class="pre">RayleighDefects</span></code>) is before the one that the limiting process gives.</p>
+</section>
+<section id="items-watched-alike">
+<h2>Items watched alike<a class="headerlink" href="#items-watched-alike" title="Link to this heading"></a></h2>
+<p><strong>Theorem 2.</strong> <em>Let every item be watched over one stretch</em> <span class="math notranslate nohighlight">\(W\)</span>, <em>the same for all, with
+covariates that do not change, and let the events have known times or be counted over intervals.
+Take any baseline</em> <span class="math notranslate nohighlight">\(e^\alpha g_s(t)\)</span>. <em>Where the model without covariates has no best fit to
+the events of all items together, the model with covariates has none.</em></p>
+<p><em>Proof.</em> With <span class="math notranslate nohighlight">\(N\)</span> events, and <span class="math notranslate nohighlight">\(\alpha\)</span> at its best, the log-likelihood is a constant plus
+<span class="math notranslate nohighlight">\(B(\beta) + P(s)\)</span>, with</p>
+<div class="math notranslate nohighlight">
+\[B(\beta) = \sum_{\text{events}} \beta' z - N \log \sum_{\text{items}} e^{\beta' z} , \qquad
+P(s) = \sum_i \log g_s(x_i) + \sum_k n_k \log \int_{I_k} g_s - N \log \int_W g_s ,\]</div>
+<p>and <span class="math notranslate nohighlight">\(P\)</span> is the same function without covariates. If it has no highest value, every
+<span class="math notranslate nohighlight">\((s, \beta)\)</span> is beaten by one with the same <span class="math notranslate nohighlight">\(\beta\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It has to be asked of each item by itself. One item watched from 0 to 5 and another from 5 to 10
+are not watched alike, though together they were watched from 0 to 10.</p>
+<p>For the three models of Theorem 1 <span class="math notranslate nohighlight">\(P\)</span> is strictly concave, for counts too (Lemma 3 of the
+page on the growth models). So its slope at the limiting process decides that end: there is none
+where the events’ mean of <span class="math notranslate nohighlight">\(u\)</span>, a counted event at the mean that the limiting process gives it
+in its interval, is not above the mean of <span class="math notranslate nohighlight">\(u\)</span> that the limiting process gives over
+<span class="math notranslate nohighlight">\(W\)</span>. At the other end <span class="math notranslate nohighlight">\(P\)</span> rises for ever if
+every event was counted in the first interval watched.</p>
+<p><strong>Theorem 3.</strong> <em>Let the hypotheses of Theorem 2 hold for</em> <code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code>,
+<span class="math notranslate nohighlight">\(g_s(t) = 1 / (1 + s t)\)</span>, <span class="math notranslate nohighlight">\(s &gt; 0\)</span>, <em>with events at known times</em> <span class="math notranslate nohighlight">\(x_i\)</span>, <em>and</em>
+<span class="math notranslate nohighlight">\(W\)</span> <em>from</em> <span class="math notranslate nohighlight">\(a\)</span> <em>to</em> <span class="math notranslate nohighlight">\(b\)</span>. <em>If for every</em> <span class="math notranslate nohighlight">\(y\)</span> <em>in</em> <span class="math notranslate nohighlight">\((a, b]\)</span></p>
+<div class="math notranslate nohighlight">
+\[\frac{1}{N} \sum_i \max(y - x_i, 0) \le \frac{(y - a)^2}{2 (b - a)} ,\]</div>
+<p><em>there is no best fit.</em></p>
+<p><em>Proof.</em> The right side is the mean of <span class="math notranslate nohighlight">\(\max(y - t, 0)\)</span> over a time <span class="math notranslate nohighlight">\(t\)</span> drawn evenly from
+<span class="math notranslate nohighlight">\(W\)</span>. Write <span class="math notranslate nohighlight">\(E\)</span> for such a mean. <span class="math notranslate nohighlight">\(\log(1 + s t)\)</span> rises and is concave, so on
+<span class="math notranslate nohighlight">\(W\)</span> it is a constant plus a mix, with weights not below 0, of the functions
+<span class="math notranslate nohighlight">\(\min(t, y) = y - \max(y - t, 0)\)</span> with <span class="math notranslate nohighlight">\(y\)</span> in <span class="math notranslate nohighlight">\((a, b]\)</span>. So its mean over the events is
+at least <span class="math notranslate nohighlight">\(E \log(1 + s t)\)</span>. By Jensen’s inequality, strictly, as <span class="math notranslate nohighlight">\(t\)</span> is not constant,
+<span class="math notranslate nohighlight">\(E \log(1 + s t) &gt; - \log E [1 / (1 + s t)]\)</span>. Together</p>
+<div class="math notranslate nohighlight">
+\[P(s) = - \sum_i \log(1 + s x_i) - N \log E \left[ \frac{1}{1 + s t} \right] - N \log(b - a)
+&lt; - N \log(b - a) = P(0)\]</div>
+<p>for every <span class="math notranslate nohighlight">\(s &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(P(s) \to P(0)\)</span> as <span class="math notranslate nohighlight">\(s \to 0\)</span>. So the model without covariates
+has no best fit, and Theorem 2 gives the rest. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>At <span class="math notranslate nohighlight">\(y = b\)</span> the condition says that the failures’ mean time is not before the middle. It is
+enough, and not exact. Between two failures the left side less the right is a line less a parabola,
+highest where the slopes agree, so one value for each failure is all that has to be looked at.</p>
+</section>
+<section id="what-the-code-does">
+<h2>What the code does<a class="headerlink" href="#what-the-code-does" title="Link to this heading"></a></h2>
+<p>The best limiting process is a Poisson regression, solved by Newton’s method. The sign of
+<span class="math notranslate nohighlight">\(D\)</span>, and the comparisons of Theorems 2 and 3, are taken as known where they are beyond an
+allowance for rounding, <span class="math notranslate nohighlight">\(10^{-13}\)</span> an event on the scale of the time that was watched, for the
+last digit of the times themselves, and for what is left of the score. Times are measured from the
+first that was watched, so that windows that are late and narrow keep their digits. The theorems are
+asked of the package’s own models alone: a subclass of a user’s can have another rate. <strong>That this bounds the error is not proven.</strong> Within it nothing is decided.</p>
+<p>Where nothing is decided the fit is made, and compared with the limit after. Where it is no likelier,
+to within <span class="math notranslate nohighlight">\(10^{-6}\)</span> in log-likelihood, the model says so with a warning. That is what the search
+found, and no proof.</p>
+</section>
+<section id="what-is-not-proven">
+<h2>What is not proven<a class="headerlink" href="#what-is-not-proven" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>A tie, to the allowance above.</p></li>
+<li><p>Counts over intervals where the items were watched over different stretches, but for a separating
+covariate.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MusaOkumoto</span></code> where Theorem 3 does not tell, and <code class="docutils literal notranslate"><span class="pre">InflectionS</span></code>.</p></li>
+<li><p>Any of this with a frailty, or with right truncation.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="growth.html" class="btn btn-neutral float-left" title="Proofs for the Growth Models" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="larger_families.html" class="btn btn-neutral float-right" title="Proofs: the Larger Families" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

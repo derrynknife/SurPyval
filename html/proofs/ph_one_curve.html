@@ -1,0 +1,634 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>One Curve for a Weibull Regression &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proofs: Likelihood-ratio Bounds of Two Shape Families" href="quick_shapes.html" />
+    <link rel="prev" title="Proofs for the Measures Other Than the Likelihood" href="other_measures.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">One Curve for a Weibull Regression</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-model">The model</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#one-curve-with-several-numbers-free">One curve, with several numbers free</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#rows-without-the-end-of-a-window">Rows without the end of a window</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#rows-in-windows-that-end">Rows in windows that end</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#groups">Groups</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-lognormal-and-the-normal">The LogNormal and the Normal</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-search-along-the-curve">A search along the curve</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#other-baselines">Other baselines</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-open">What is open</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">One Curve for a Weibull Regression</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/ph_one_curve.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="one-curve-for-a-weibull-regression">
+<h1>One Curve for a Weibull Regression<a class="headerlink" href="#one-curve-for-a-weibull-regression" title="Link to this heading"></a></h1>
+<p><strong>Checked by Lean in part.</strong> In Lean: Theorems 3, 5a and 7. In Lean with limits: Theorem
+1 (left out: (c)); Corollary 1 (for <code class="docutils literal notranslate"><span class="pre">WeibullPH</span></code>). Everything else is worked out here,
+and Lean has not checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the difference is.</p>
+<p><em>In plain words.</em> A Weibull regression has a shape, a rate and one coefficient for each covariate. Hold the shape. If the likelihood then has one best set
+of all the others, every peak of the whole likelihood lies on one curve, with the shape running along it, however many covariates there are. The hills can then be
+looked for along a line, and counted. This page says for which data that is so.</p>
+<ul class="simple">
+<li><p><strong>No right truncation</strong> (late entry is allowed, and failures, running units, units found failed and intervals): one curve for any covariates, or no best answer at any shape (Theorem 2).</p></li>
+<li><p><strong>Right truncation:</strong> a row whose range is, on the scale <span class="math notranslate nohighlight">\(t^\beta\)</span>, not in the earlier half of its window does no harm. That is exact for the
+row (Theorem 3). If every row is so at some shape, there is a shape, worked out from the ages alone, up to which there is one curve for any covariates (Corollaries 1 and 1a). Rows with the same covariates can
+make up for each other (Theorem 4). Without that, two best answers at one shape are possible with three failures (Theorem 5), also with
+the shape free: then no one curve in the shape has all the best answers (Theorem 5a).</p></li>
+<li><p><strong>Covariates that name groups</strong>, each with a rate of its own: always one curve, any rows, any windows; it is the sum of the groups’ curves (Theorem 6).</p></li>
+<li><p><strong>A LogNormal or a Normal</strong> regression has none of these exceptions: one curve in the spread for any rows, any windows and any covariates, or no best answer at any spread (Theorem 7). What the
+curve tends to at its two ends is known in most cases (Theorems 7a and 7b).</p></li>
+<li><p><strong>More groups than coefficients:</strong> with right truncation, and without the inequality of Theorem 4, one curve is no longer certain, already with one group more. The sum of the groups’ curves is then a ceiling (Theorem 6a).</p></li>
+<li><p><strong>Other baselines in proportional hazards</strong> (LogLogistic, LogNormal): Theorems 2, 3, 4 and 6 carry over with <em>both</em> numbers of the baseline held, so the peaks lie on a surface over those two. With the
+shape alone held it is false, with failures alone and no windows (Theorems 9 and 10).</p></li>
+</ul>
+<p><em>The rule for right truncation, by eye.</em> A unit failed at 10, was watched from the start, and is in the data only because it failed before some age. It does no harm up to this shape:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>in the data because it failed before</p></th>
+<th class="head"><p>11</p></th>
+<th class="head"><p>15</p></th>
+<th class="head"><p>20</p></th>
+<th class="head"><p>40</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>no harm up to the shape</p></td>
+<td><p>7.27</p></td>
+<td><p>1.71</p></td>
+<td><p>1</p></td>
+<td><p>0.50</p></td>
+</tr>
+</tbody>
+</table>
+<p>The number is <span class="math notranslate nohighlight">\(\log 2 / \log(r / a)\)</span>. At the shape 1 it says: the unit failed in the later half of its window. So an end of the window just after the failure is harmless, and one far beyond it is what can do harm.
+Beyond the shape in the table two best answers are possible, not certain.</p>
+<p><em>Already known,</em> from <code class="docutils literal notranslate"><span class="pre">truncated_regressions</span></code>: with failures and running units and late entry alone, and without windows, there is one peak at most over everything (its Theorem
+10 (a) and (c)). The curve has one hump then. What is new is about the other rows.</p>
+<p>Pages are named by their files in <code class="docutils literal notranslate"><span class="pre">docs/proofs</span></code>; <em>the counting page</em> is <code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>.</p>
+<section id="the-model">
+<h2>The model<a class="headerlink" href="#the-model" title="Link to this heading"></a></h2>
+<p>The cumulative hazard of unit <span class="math notranslate nohighlight">\(i\)</span> at age <span class="math notranslate nohighlight">\(t\)</span> is <span class="math notranslate nohighlight">\(e^{s_i} t^\beta\)</span>, <span class="math notranslate nohighlight">\(s_i = x_i' k\)</span>, where <span class="math notranslate nohighlight">\(x_i\)</span> is its covariates with a 1 in front and <span class="math notranslate nohighlight">\(k = (\log
+\lambda, \gamma)\)</span> has <span class="math notranslate nohighlight">\(m = p + 1\)</span> numbers. Proportional hazards has these parameters as they are. An accelerated failure time model and an accelerated life model whose log life is a sum of terms
+have others, but at each <span class="math notranslate nohighlight">\(\beta\)</span> theirs are one to one with <span class="math notranslate nohighlight">\(k\)</span>, by a map that is continuous both ways and in <span class="math notranslate nohighlight">\(\beta\)</span> as well. So the peaks are the same. A Gumbel is the same
+on <span class="math notranslate nohighlight">\(e^{y}\)</span> for an age <span class="math notranslate nohighlight">\(y\)</span>.</p>
+<p>A row has the range <span class="math notranslate nohighlight">\([a, b]\)</span> in the window <span class="math notranslate nohighlight">\([l, r]\)</span>, <span class="math notranslate nohighlight">\(0 \le l \le a \le b \le r \le \infty\)</span>, or it is an exact failure, <span class="math notranslate nohighlight">\(a = b &gt; l\)</span>. A row whose range is its window says
+nothing and is left out. The window <em>ends</em> if <span class="math notranslate nohighlight">\(r &lt; \infty\)</span>. A row <em>starts inside</em> if <span class="math notranslate nohighlight">\(a &gt; l\)</span>, and <em>ends inside</em> if <span class="math notranslate nohighlight">\(b &lt; r\)</span>. The covariates have full rank: no <span class="math notranslate nohighlight">\(\kappa \ne 0\)</span> has
+<span class="math notranslate nohighlight">\(x_i' \kappa = 0\)</span> for every row. Row <span class="math notranslate nohighlight">\(i\)</span> has the weight <span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>. The likelihood is the rows’ own: no penalty, no parameter held, no limit or link of the user’s own.</p>
+<p>Write <span class="math notranslate nohighlight">\(\theta = e^s\)</span>, and at a held <span class="math notranslate nohighlight">\(\beta\)</span></p>
+<div class="math notranslate nohighlight">
+\[A = a^\beta - l^\beta , \qquad B = b^\beta - a^\beta , \qquad C = r^\beta - l^\beta .\]</div>
+<p>But for numbers that do not depend on <span class="math notranslate nohighlight">\(s\)</span>, a row adds</p>
+<div class="math notranslate nohighlight">
+\[\rho(s) = [\, s \,] - \theta A + [\, g(\theta B) \,] - [\, g(\theta C) \,] , \qquad g(w) = \log(1 - e^{-w}) ,\]</div>
+<p>the first for an exact failure, the second for a range with <span class="math notranslate nohighlight">\(a &lt; b &lt; \infty\)</span>, the third if the window ends.</p>
+</section>
+<section id="one-curve-with-several-numbers-free">
+<h2>One curve, with several numbers free<a class="headerlink" href="#one-curve-with-several-numbers-free" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(I\)</span> <em>be an interval,</em> <span class="math notranslate nohighlight">\(J \subseteq \mathbb R^m\)</span> <em>open and convex, and</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>continuous on</em> <span class="math notranslate nohighlight">\(I \times J\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(\ell(\beta, \cdot)\)</span> <em>strictly concave for
+each</em> <span class="math notranslate nohighlight">\(\beta\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(R\)</span> <em>be the set of the</em> <span class="math notranslate nohighlight">\(\beta\)</span> <em>at which it has a highest point,</em> <span class="math notranslate nohighlight">\(k(\beta)\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\ell^*(\beta) = \ell(\beta, k(\beta))\)</span>.</p>
+<p><em>(a)</em> <span class="math notranslate nohighlight">\(R\)</span> <em>is open in</em> <span class="math notranslate nohighlight">\(I\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(k(\beta)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\ell^*\)</span> <em>are continuous on it. (b)</em> <span class="math notranslate nohighlight">\((\beta, k)\)</span> <em>is a peak of</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>if and only if</em> <span class="math notranslate nohighlight">\(\beta \in R\)</span>,
+<span class="math notranslate nohighlight">\(k = k(\beta)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\beta\)</span> <em>is a peak of</em> <span class="math notranslate nohighlight">\(\ell^*\)</span>. <em>The same for tops. (c) If</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has two continuous derivatives and</em> <span class="math notranslate nohighlight">\(\ell_{kk}\)</span> <em>is negative definite, then on</em> <span class="math notranslate nohighlight">\(R\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell^{*\prime} = \ell_\beta , \qquad \ell^{*\prime\prime} = \ell_{\beta\beta} - \ell_{\beta k} \, \ell_{kk}^{-1} \, \ell_{k \beta} ,\]</div>
+<p><em>and the points at which the slope of</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is zero are one to one with the zeros of</em> <span class="math notranslate nohighlight">\(\ell^{*\prime}\)</span>. <em>(d) If</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is also analytic, so are</em> <span class="math notranslate nohighlight">\(k(\beta)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\ell^*\)</span> <em>on</em> <span class="math notranslate nohighlight">\(R\)</span>.
+<em>On a stretch of</em> <span class="math notranslate nohighlight">\(R\)</span> <em>on which</em> <span class="math notranslate nohighlight">\(\ell^*\)</span> <em>is not level, every top is then a peak.</em></p>
+<p><em>Proof.</em> (a) Let <span class="math notranslate nohighlight">\(\beta_0 \in R\)</span>, and let the closed ball of radius <span class="math notranslate nohighlight">\(\epsilon\)</span> around <span class="math notranslate nohighlight">\(k_0 = k(\beta_0)\)</span> lie in <span class="math notranslate nohighlight">\(J\)</span>. On its surface, which is closed and bounded, <span class="math notranslate nohighlight">\(\ell(\beta_0, \cdot)\)</span> is at most
+<span class="math notranslate nohighlight">\(\ell(\beta_0, k_0) - 2 \delta\)</span> for some <span class="math notranslate nohighlight">\(\delta &gt; 0\)</span>. By continuity, on this closed and bounded set, <span class="math notranslate nohighlight">\(\ell(\beta, \cdot) &lt; \ell(\beta, k_0) - \delta\)</span> on the surface for all <span class="math notranslate nohighlight">\(\beta\)</span> near
+<span class="math notranslate nohighlight">\(\beta_0\)</span>. A concave function that is lower on the whole surface than at the middle is lower at every point outside too: on the segment from the middle to such a point it is no lower at the surface than the lesser of
+the ends. So its highest value is that on the ball. It is reached, and by strictness at one point, inside. So <span class="math notranslate nohighlight">\(\beta \in R\)</span> and <span class="math notranslate nohighlight">\(|k(\beta) - k_0| &lt; \epsilon\)</span>. Then <span class="math notranslate nohighlight">\(\ell^*\)</span> is continuous as well.</p>
+<ol class="loweralpha simple" start="2">
+<li><p>Let <span class="math notranslate nohighlight">\((\beta, k)\)</span> be a top. Then <span class="math notranslate nohighlight">\(k\)</span> is a top of the strictly concave <span class="math notranslate nohighlight">\(\ell(\beta, \cdot)\)</span>, so its one highest point. The rest is the proof of Theorem 1 (b) of the counting page word for word, with (a) for its (a).</p></li>
+</ol>
+<p>(c) <span class="math notranslate nohighlight">\(\ell_k(\beta, k(\beta)) = 0\)</span>, and <span class="math notranslate nohighlight">\(\ell_{kk}\)</span> can be inverted, so <span class="math notranslate nohighlight">\(k(\beta)\)</span> has the continuous derivative <span class="math notranslate nohighlight">\(-\ell_{kk}^{-1} \ell_{k\beta}\)</span>. Then <span class="math notranslate nohighlight">\(\ell^{*\prime} = \ell_\beta + \ell_k' k' =
+\ell_\beta\)</span>, and once more for the second. Where <span class="math notranslate nohighlight">\(\ell_k = 0\)</span> the point is the highest at its <span class="math notranslate nohighlight">\(\beta\)</span>, by concavity.</p>
+<ol class="loweralpha simple" start="4">
+<li><p>The theorem on implicit functions, for analytic functions. The zeros of the slope of an analytic function that is not level are isolated, so next to a top it rises strictly before and falls strictly after. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p></li>
+</ol>
+<p>In all that follows, but for the baseline of Theorem 9, (c) and (d) can be used at each <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span> (or <span class="math notranslate nohighlight">\(\sigma &gt; 0\)</span>): the likelihoods are analytic in all their numbers, and each proof of strict concavity shows that <span class="math notranslate nohighlight">\(\ell_{kk}\)</span> is negative definite. (a) and (b) use nothing about <span class="math notranslate nohighlight">\(I\)</span> but that it is a set in
+some <span class="math notranslate nohighlight">\(\mathbb R^q\)</span>. So they hold as well with several numbers held.</p>
+<p>(As on the counting page, a count of peaks does not say that the highest is the best answer: the curve can be higher at an end.)</p>
+</section>
+<section id="rows-without-the-end-of-a-window">
+<h2>Rows without the end of a window<a class="headerlink" href="#rows-without-the-end-of-a-window" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(f(w) = w / (e^w - 1)\)</span>, <span class="math notranslate nohighlight">\(f(0) = 1\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[G(w) = f(w) \left( w + f(w) - 1 \right) = \frac{w \, (w - 1 + e^{-w})}{2 (\cosh w - 1)} , \qquad G(0) = 0 .\]</div>
+<p>In <span class="math notranslate nohighlight">\(s = \log \theta\)</span> the slope of <span class="math notranslate nohighlight">\(g(\theta B)\)</span> is <span class="math notranslate nohighlight">\(f(\theta B)\)</span>, and the second derivative is <span class="math notranslate nohighlight">\(w f'(w) = -G(w)\)</span> at <span class="math notranslate nohighlight">\(w = \theta B\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[\rho''(s) = - \theta A - G(\theta B) + G(\theta C) , \qquad (1)\]</div>
+<p>with the second term for a range with <span class="math notranslate nohighlight">\(b &lt; \infty\)</span> (it is 0 for an exact failure) and the third for a window that ends.</p>
+<p><strong>Lemma 1.</strong> <em>For</em> <span class="math notranslate nohighlight">\(w &gt; 0\)</span>: <span class="math notranslate nohighlight">\(0 &lt; G(w) &lt; w / 2\)</span> <em>and</em> <span class="math notranslate nohighlight">\(G'(w) &lt; 1/2\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(w - 1 + e^{-w} &gt; 0\)</span>. The second inequality is <span class="math notranslate nohighlight">\(w - 1 + e^{-w} &lt; \cosh w - 1\)</span>, that is <span class="math notranslate nohighlight">\(w &lt; \sinh w\)</span>. For the third, <span class="math notranslate nohighlight">\(e^w f = f + w\)</span>, so with
+<span class="math notranslate nohighlight">\(q(w) = \frac{w / 2}{\sinh(w / 2)}\)</span>, <span class="math notranslate nohighlight">\(q^2 = \frac{w^2 e^w}{(e^w - 1)^2} = f \cdot e^w f = f (f + w)\)</span>, and <span class="math notranslate nohighlight">\(G = f w + f^2 - f = q^2 - f\)</span>. As <span class="math notranslate nohighlight">\(w f' = -G\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[G'(w) = (q^2)'(w) + \frac{G(w)}{w} &lt; 0 + \frac12 ,\]</div>
+<p>since <span class="math notranslate nohighlight">\(\sinh(u) / u\)</span> rises, so <span class="math notranslate nohighlight">\(q\)</span> falls. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 2.</strong> <em>Let no window end. (a) At each</em> <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span> <em>the log-likelihood is strictly concave in</em> <span class="math notranslate nohighlight">\(k\)</span>. <em>(b) It has a highest point there if and only if no</em>
+<span class="math notranslate nohighlight">\(\kappa \ne 0\)</span> <em>has</em> <span class="math notranslate nohighlight">\(x_i' \kappa \le 0\)</span> <em>for each row that starts inside and</em> <span class="math notranslate nohighlight">\(x_i' \kappa \ge 0\)</span> <em>for each that ends inside. This does not depend on</em> <span class="math notranslate nohighlight">\(\beta\)</span>. <em>So either there is a best</em>
+<span class="math notranslate nohighlight">\(k(\beta)\)</span> <em>at every shape, and every peak lies on the one curve</em> <span class="math notranslate nohighlight">\((\beta, k(\beta))\)</span>, <span class="math notranslate nohighlight">\(0 &lt; \beta &lt; \infty\)</span>; <em>or there is one at none, and the likelihood has no top at all.</em></p>
+<p><em>Proof.</em> (a) By (1) and Lemma 1 <span class="math notranslate nohighlight">\(\rho'' &lt; 0\)</span> for every row: it starts inside, <span class="math notranslate nohighlight">\(A &gt; 0\)</span>, or it ends inside and <span class="math notranslate nohighlight">\(B &gt; 0\)</span>. The second derivative of the sum along <span class="math notranslate nohighlight">\(\kappa\)</span> is <span class="math notranslate nohighlight">\(\sum n_i (x_i' \kappa)^2 \rho_i''(s_i)\)</span>,
+which is 0 only if <span class="math notranslate nohighlight">\(x_i' \kappa = 0\)</span> for each row.</p>
+<p>(b) A strictly concave function on <span class="math notranslate nohighlight">\(\mathbb R^m\)</span> has a highest point if and only if its slope at infinity is below 0 along every direction. (If it is, the points as good as a given one are a closed and bounded set. If not, it does not fall along some
+line, and by strictness rises along all of it, from every point.) As <span class="math notranslate nohighlight">\(s \to \infty\)</span> the slope of <span class="math notranslate nohighlight">\(\rho\)</span> tends to <span class="math notranslate nohighlight">\(-\infty\)</span> if <span class="math notranslate nohighlight">\(A &gt; 0\)</span>, and to 0 if <span class="math notranslate nohighlight">\(A = 0\)</span>, as <span class="math notranslate nohighlight">\(f \to 0\)</span>. As <span class="math notranslate nohighlight">\(s \to -\infty\)</span> it tends to 1 if the
+row is an exact failure or a range with <span class="math notranslate nohighlight">\(b &lt; \infty\)</span>, as <span class="math notranslate nohighlight">\(f(0) = 1\)</span>, and to 0 if not. So along <span class="math notranslate nohighlight">\(\kappa\)</span> a row that starts inside has the slope <span class="math notranslate nohighlight">\(-\infty\)</span> at infinity if <span class="math notranslate nohighlight">\(x_i' \kappa &gt; 0\)</span>, and one that ends inside
+has <span class="math notranslate nohighlight">\(x_i' \kappa\)</span> if that is below 0. In all other cases it is 0. The sum is 0 if and only if neither happens for any row. Then the likelihood rises strictly along <span class="math notranslate nohighlight">\(\kappa\)</span> from every point, at every <span class="math notranslate nohighlight">\(\beta\)</span>, and no point is a top.
+The rest is Theorem 1. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The condition is that of Theorem 6 (b) of <code class="docutils literal notranslate"><span class="pre">truncated_regressions</span></code>: there is no separation by the covariates.</p>
+<p><em>How many humps</em> the curve has is not said. With units found failed or intervals and late entry it can have two already without a covariate (<code class="docutils literal notranslate"><span class="pre">truncated</span></code>, Theorem 9a).</p>
+<p><strong>The ends of the curve.</strong> Let <span class="math notranslate nohighlight">\(v\)</span> be the log of an age, <span class="math notranslate nohighlight">\(d_i = v_{a_i} - v_{l_i}\)</span> for the rows that start inside (<span class="math notranslate nohighlight">\(\infty\)</span> for one watched from the start), and <span class="math notranslate nohighlight">\(d\)</span> the least of them. A <em>rule</em> gives unit <span class="math notranslate nohighlight">\(i\)</span> the log age
+<span class="math notranslate nohighlight">\(x_i' c\)</span>. It <em>misses</em> a row by <span class="math notranslate nohighlight">\(\delta\)</span> if the row starts inside at <span class="math notranslate nohighlight">\(v_a \ge x_i' c + \delta\)</span> or ends inside at <span class="math notranslate nohighlight">\(v_b \le x_i' c - \delta\)</span>. If it misses none by any <span class="math notranslate nohighlight">\(\delta &gt; 0\)</span>, it <em>explains</em> every row.</p>
+<p><strong>Lemma 2.</strong> <em>With the density taken in the log of the age, an exact failure adds at most</em> <span class="math notranslate nohighlight">\(n_i [ \log \beta - 1 - \log(1 - e^{-\beta d_i}) ]\)</span> <em>whatever</em> <span class="math notranslate nohighlight">\(k\)</span> <em>is, and any other row at most 0. If the rule</em> <span class="math notranslate nohighlight">\(-k / \beta\)</span> <em>misses a row by</em>
+<span class="math notranslate nohighlight">\(\delta &gt; 0\)</span>, <em>it adds at most</em> <span class="math notranslate nohighlight">\(n_i\)</span> <em>times the largest of</em></p>
+<div class="math notranslate nohighlight">
+\[\log^+ \beta - \beta \delta , \qquad \log^+ \beta + \beta \delta - e^{\beta \delta} (1 - e^{-\beta d_i}) ,\]</div>
+<p><em>the second only once</em> <span class="math notranslate nohighlight">\(e^{\beta \delta} (1 - e^{-\beta d_i}) \ge 1\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(z_v = s_i + \beta v\)</span>, so that the cumulative hazard is <span class="math notranslate nohighlight">\(e^{z_v}\)</span> and the rule’s time is where <span class="math notranslate nohighlight">\(z = 0\)</span>. An exact failure adds <span class="math notranslate nohighlight">\(\log \beta + z - e^z (1 - e^{-\beta d_i})\)</span> at <span class="math notranslate nohighlight">\(v_a\)</span>; the highest value over <span class="math notranslate nohighlight">\(z\)</span> is the
+first bound. A row that starts inside and is missed has <span class="math notranslate nohighlight">\(z \ge \beta \delta\)</span> at <span class="math notranslate nohighlight">\(v_a\)</span>. The hazard that it ran through is <span class="math notranslate nohighlight">\(e^z (1 - e^{-\beta d_i})\)</span>; for an exact failure the expression falls in <span class="math notranslate nohighlight">\(z\)</span> from where <span class="math notranslate nohighlight">\(e^z(1 - e^{-\beta d_i}) = 1\)</span> on, and any
+other row adds at most minus that hazard. A row that ends inside and is missed has <span class="math notranslate nohighlight">\(z \le -\beta \delta\)</span> at <span class="math notranslate nohighlight">\(v_b\)</span>. An exact failure adds at most <span class="math notranslate nohighlight">\(\log \beta + z\)</span>, another a log of a chance of at most <span class="math notranslate nohighlight">\(e^z\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 2a.</strong> <em>Let no window end, and let there be a curve. (a) If no rule explains every row, there is a</em> <span class="math notranslate nohighlight">\(\delta &gt; 0\)</span> <em>by which each rule misses some row, and</em> <span class="math notranslate nohighlight">\(\ell^*(\beta) \to -\infty\)</span> <em>as</em> <span class="math notranslate nohighlight">\(\beta \to \infty\)</span>, <em>by Lemma 2 with numbers known. (b) If some unit
+watched from the start failed at a known age or between two,</em> <span class="math notranslate nohighlight">\(\ell^*(\beta) \to -\infty\)</span> <em>as</em> <span class="math notranslate nohighlight">\(\beta \to 0\)</span>. <em>(c) So with (a) and (b) there is a best answer. (d) If all units entered late, the curve goes on to</em> <span class="math notranslate nohighlight">\(\beta = 0\)</span>: <em>there</em> <span class="math notranslate nohighlight">\(\ell^*\)</span> <em>tends to the
+likelihood of the best law whose hazard is constant in the log of the age. With (a) there is then a best answer if and only if</em> <span class="math notranslate nohighlight">\(\ell^*(\beta)\)</span> <em>is at least that for some</em> <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>.</p>
+<p><em>Proof.</em> (a) The most by which a rule misses a row, taken as below 0 where it misses none, is the largest of finitely many linear functions of <span class="math notranslate nohighlight">\(c\)</span>. As it is bounded from below by 0 it has a least value (linear programming), and that is above 0. Each
+<span class="math notranslate nohighlight">\(k\)</span> has a rule <span class="math notranslate nohighlight">\(-k / \beta\)</span>, so for each some row is under the second part of Lemma 2, which falls like <span class="math notranslate nohighlight">\(-\beta \delta\)</span>, while the others add at most <span class="math notranslate nohighlight">\(\sum n_i \log^+ [\beta / (1 - e^{-\beta d})]\)</span>. (b) That unit adds at most <span class="math notranslate nohighlight">\(n (\log \beta - 1)\)</span> if it failed at a known
+age. If between <span class="math notranslate nohighlight">\(a\)</span> and <span class="math notranslate nohighlight">\(b\)</span>, its chance is <span class="math notranslate nohighlight">\(e^{-\theta a^\beta} - e^{-\theta b^\beta} \le (b^\beta - a^\beta) \, \theta e^{-\theta a^\beta} \le ((b / a)^\beta - 1) / e \to 0\)</span>. The first bound of Lemma 2 tends to <span class="math notranslate nohighlight">\(-1 - \log d_i\)</span> for a failure that entered late,
+so no row grows. (c) <span class="math notranslate nohighlight">\(\ell^*\)</span> is continuous. (d) Put <span class="math notranslate nohighlight">\(\mu_i = s_i + \log \beta\)</span>, again a one-to-one change of <span class="math notranslate nohighlight">\(k\)</span> at each <span class="math notranslate nohighlight">\(\beta\)</span>. The hazard between two log ages is <span class="math notranslate nohighlight">\(\int e^{\mu + \beta v} dv\)</span>, which is continuous down to <span class="math notranslate nohighlight">\(\beta = 0\)</span>, and there
+the likelihood is concave by the same proof, with <span class="math notranslate nohighlight">\(v_a - v_l\)</span>, <span class="math notranslate nohighlight">\(v_b - v_a\)</span> for <span class="math notranslate nohighlight">\(A, B\)</span>, and has a highest point under the same condition. So Theorem 1 holds on <span class="math notranslate nohighlight">\(I = [0, \infty)\)</span>. If <span class="math notranslate nohighlight">\(\ell^*(\beta) \ge \ell^*(0)\)</span> for some
+<span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>, the highest value over <span class="math notranslate nohighlight">\([0, \infty)\)</span> is reached at one above 0. If not, every member is below a value that the likelihood comes near to. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Not worked out:</em> the end at <span class="math notranslate nohighlight">\(\beta = 0\)</span> where some units were watched from the start, but none of them as in (b).</p>
+</section>
+<section id="rows-in-windows-that-end">
+<h2>Rows in windows that end<a class="headerlink" href="#rows-in-windows-that-end" title="Link to this heading"></a></h2>
+<p><strong>Theorem 3.</strong> (<em>the middle rule</em>) <em>At a held</em> <span class="math notranslate nohighlight">\(\beta\)</span> <em>a row in a window that ends is concave in</em> <span class="math notranslate nohighlight">\(s\)</span> <em>if and only if</em></p>
+<div class="math notranslate nohighlight">
+\[a^\beta + b^\beta \ge l^\beta + r^\beta , \qquad (2)\]</div>
+<p><em>that is, if the middle of its range is not before the middle of its window, on the scale</em> <span class="math notranslate nohighlight">\(t^\beta\)</span>. <em>(An exact failure is its own middle.) It is then strictly concave.</em></p>
+<p><em>Proof.</em> (2) is <span class="math notranslate nohighlight">\(C \le 2 A + B\)</span>. By (1) and as <span class="math notranslate nohighlight">\(G(w) = w / 2 + O(w^2)\)</span>, <span class="math notranslate nohighlight">\(\rho'' = \theta (C / 2 - A - B / 2) + O(\theta^2)\)</span>: without (2) it is above 0 for a small <span class="math notranslate nohighlight">\(\theta\)</span>. With (2), <span class="math notranslate nohighlight">\(C &gt; B\)</span>, since the row is not its window. By Lemma 1
+<span class="math notranslate nohighlight">\(G(\theta C) - G(\theta B) &lt; \theta (C - B) / 2 \le \theta A\)</span>, so <span class="math notranslate nohighlight">\(\rho'' &lt; 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A unit still running, whose range goes on to the end of its window, always has (2). A unit found failed, whose range starts with its window, never has.</p>
+<p><strong>Corollary 1.</strong> <em>(a) For each row the shapes with (2) are all, none, or those up to some</em> <span class="math notranslate nohighlight">\(\bar\beta_i\)</span>. <em>For an exact failure at</em> <span class="math notranslate nohighlight">\(a\)</span> <em>watched from the start,</em> <span class="math notranslate nohighlight">\(\bar\beta_i = \log 2 / \log(r / a)\)</span>. <em>(b) Let</em> <span class="math notranslate nohighlight">\(\bar\beta\)</span> <em>be the least of them over the rows whose windows end, taken as 0 if one of these rows has (2) at no shape. For</em> <span class="math notranslate nohighlight">\(0 &lt;\)</span>
+<span class="math notranslate nohighlight">\(\beta \le \bar\beta\)</span> <em>the log-likelihood is strictly concave in</em> <span class="math notranslate nohighlight">\(k\)</span>, <em>for any covariates. It has a highest point there if and only if no</em> <span class="math notranslate nohighlight">\(\kappa \ne 0\)</span> <em>has</em> <span class="math notranslate nohighlight">\(x_i' \kappa \le 0\)</span> <em>for each row that starts inside and</em> <span class="math notranslate nohighlight">\(x_i' \kappa \ge 0\)</span> <em>for each that ends inside a window that does not
+end; that does not depend on</em> <span class="math notranslate nohighlight">\(\beta\)</span>. <em>So all peaks with a shape below</em> <span class="math notranslate nohighlight">\(\bar\beta\)</span> <em>lie on one curve.</em></p>
+<p><em>Proof.</em> (a) Over <span class="math notranslate nohighlight">\(\beta\)</span>, <span class="math notranslate nohighlight">\(A - (C - A - B)\)</span> is <span class="math notranslate nohighlight">\(\int_l^a t^{\beta - 1} dt - \int_b^r t^{\beta - 1} dt\)</span>. Over <span class="math notranslate nohighlight">\(a^{\beta}\)</span>, the first integral does not rise with <span class="math notranslate nohighlight">\(\beta\)</span>, as <span class="math notranslate nohighlight">\(t \le a\)</span> in it, and the second does not fall, as <span class="math notranslate nohighlight">\(t \ge b \ge a\)</span>. So the difference changes its sign once at
+most, from <span class="math notranslate nohighlight">\(+\)</span> to <span class="math notranslate nohighlight">\(-\)</span>. For <span class="math notranslate nohighlight">\(l = 0\)</span> and <span class="math notranslate nohighlight">\(a = b\)</span> it is 0 where <span class="math notranslate nohighlight">\(2 a^\beta = r^\beta\)</span>. (b) Theorem 3 and the proof of Theorem 2. In a window that ends the slope as <span class="math notranslate nohighlight">\(s \to -\infty\)</span> is 0, as <span class="math notranslate nohighlight">\(-g(\theta C)\)</span> takes off the 1 that the row has; as <span class="math notranslate nohighlight">\(s \to \infty\)</span> it is <span class="math notranslate nohighlight">\(-\infty\)</span> if <span class="math notranslate nohighlight">\(A &gt; 0\)</span>, and 0 if not. Theorem 1 on
+<span class="math notranslate nohighlight">\(I = (0, \bar\beta]\)</span>, whose inner points are open in it. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Corollary 1a.</strong> (<em>which rows have a shape</em>) <em>A row in a window that ends has (2) at some shape if and only if</em> <span class="math notranslate nohighlight">\(l = 0 &lt; a\)</span>, <em>or</em> <span class="math notranslate nohighlight">\(l &gt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(a b &gt; l r\)</span>.</p>
+<p><em>Proof.</em> By Corollary 1 (a) the shapes with (2) are all those up to some shape, if there are any. So it is asked for <span class="math notranslate nohighlight">\(\beta \to 0\)</span>. Let <span class="math notranslate nohighlight">\(D(\beta) = a^\beta + b^\beta - l^\beta - r^\beta\)</span>. If <span class="math notranslate nohighlight">\(l = 0 &lt; a\)</span>, <span class="math notranslate nohighlight">\(D \to 1\)</span>. If <span class="math notranslate nohighlight">\(l = a = 0\)</span>, <span class="math notranslate nohighlight">\(D = b^\beta - r^\beta &lt; 0\)</span>, as the row is not its window. If <span class="math notranslate nohighlight">\(l &gt; 0\)</span>,
+<span class="math notranslate nohighlight">\(D = \beta \log \frac{a b}{l r} + O(\beta^2)\)</span>, which settles it unless <span class="math notranslate nohighlight">\(a b = l r\)</span>. Then with <span class="math notranslate nohighlight">\(\log a = m - u\)</span>, <span class="math notranslate nohighlight">\(\log b = m + u\)</span>, <span class="math notranslate nohighlight">\(\log l = m - v\)</span>, <span class="math notranslate nohighlight">\(\log r = m + v\)</span>, <span class="math notranslate nohighlight">\(0 \le u &lt; v\)</span>, and <span class="math notranslate nohighlight">\(D = 2 e^{\beta m} (\cosh \beta u - \cosh \beta v) &lt; 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So a range that starts with its window, as that of a unit found failed, has (2) at no shape; and an exact failure that entered late can have none: one at 5 that entered at 4, in a window to 10. With one such row in the data <span class="math notranslate nohighlight">\(\bar\beta = 0\)</span>, and Corollary 1 says nothing.</p>
+<p><strong>Theorem 4.</strong> (<em>rows with the same covariates</em>) <em>At a held</em> <span class="math notranslate nohighlight">\(\beta\)</span> <em>let, for each value of the covariates in the data, the rows with that value have</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{\text{windows that end}} n_i \left( l_i^\beta + r_i^\beta - a_i^\beta - b_i^\beta \right) \; \le \; 2 \sum_{\text{the others}} n_i \left( a_i^\beta - l_i^\beta \right) . \qquad (3)\]</div>
+<p><em>Then the log-likelihood is strictly concave in</em> <span class="math notranslate nohighlight">\(k\)</span>, <em>for any covariates, and has a highest point under the condition of Corollary 1 (b). If the other rows are failures at known ages and running units, (3) is also needed for the sum of the rows with one value to be concave in</em> <span class="math notranslate nohighlight">\(s\)</span>.</p>
+<p><em>Proof.</em> For a row whose window ends, <span class="math notranslate nohighlight">\(\rho'' &lt; \theta (C - B - 2 A) / 2\)</span> by Lemma 1, and <span class="math notranslate nohighlight">\(C - B - 2 A\)</span> is what is summed on the left. For another, <span class="math notranslate nohighlight">\(\rho'' \le -\theta A\)</span>. So the rows of one value add at most <span class="math notranslate nohighlight">\(\theta / 2\)</span> times the left side less the right side of (3), and less than that if one of their windows
+ends; and if none does, less than 0 by Theorem 2. The other way round (1) gives equality to the first order in <span class="math notranslate nohighlight">\(\theta\)</span>, as <span class="math notranslate nohighlight">\(G(\theta B)\)</span> does not come up in the others. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So right truncated failures early in their windows do no harm if enough other units with the same covariates were watched for long enough. (3) can be asked at any shape, but Corollary 1 (a) does not hold for it: whether the shapes with (3) are one stretch is not said.</p>
+<p><strong>Theorem 5.</strong> (<em>two best answers at one shape</em>) <em>Three failures and one numeric covariate are enough for a likelihood that at a held shape has two highest points.</em></p>
+<p><em>Proof.</em> Hold <span class="math notranslate nohighlight">\(\beta = 1\)</span> (an Exponential). Let <span class="math notranslate nohighlight">\(\epsilon = e^{-4}\)</span>. Units with the covariate <span class="math notranslate nohighlight">\(-1\)</span> and <span class="math notranslate nohighlight">\(1\)</span> failed at <span class="math notranslate nohighlight">\(\epsilon\)</span>, and are in the data because they failed by 1. One with the covariate 0 failed at 1, without a window. With <span class="math notranslate nohighlight">\(u = \log \lambda\)</span> and the coefficient <span class="math notranslate nohighlight">\(\gamma\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\ell = u - e^u + \varphi(u + \gamma) + \varphi(u - \gamma) , \qquad \varphi(s) = s - \epsilon e^s - \log(1 - e^{-e^s}) .\]</div>
+<p>It is the same for <span class="math notranslate nohighlight">\(\gamma\)</span> and <span class="math notranslate nohighlight">\(-\gamma\)</span>. It has a highest point. For <span class="math notranslate nohighlight">\(w = e^s\)</span>, <span class="math notranslate nohighlight">\(\varphi = \log[w / (1 - e^{-w})] - \epsilon w\)</span>, which is bounded from above, by some <span class="math notranslate nohighlight">\(M\)</span>, and tends to <span class="math notranslate nohighlight">\(-\infty\)</span> as <span class="math notranslate nohighlight">\(s \to \infty\)</span>. So the points as good as a given one have <span class="math notranslate nohighlight">\(u - e^u\)</span> bounded from below, so
+<span class="math notranslate nohighlight">\(|u|\)</span> bounded, and then <span class="math notranslate nohighlight">\(|\gamma|\)</span>, as the larger of <span class="math notranslate nohighlight">\(u \pm \gamma\)</span> is bounded.</p>
+<p>At <span class="math notranslate nohighlight">\(u = 0\)</span>, <span class="math notranslate nohighlight">\(\gamma = 4\)</span>: <span class="math notranslate nohighlight">\(\varphi(4) &gt; 4 - 1 = 3\)</span> and <span class="math notranslate nohighlight">\(\varphi(-4) &gt; 0\)</span>, since <span class="math notranslate nohighlight">\(w / (1 - e^{-w}) &gt; 1 + w / 2 &gt; e^{\epsilon w}\)</span> for <span class="math notranslate nohighlight">\(w = e^{-4}\)</span>. So <span class="math notranslate nohighlight">\(\ell &gt; 2\)</span>. At <span class="math notranslate nohighlight">\(\gamma = 0\)</span>, <span class="math notranslate nohighlight">\(\ell = u - e^u + 2 \varphi(u)\)</span>. For <span class="math notranslate nohighlight">\(u \le 0\)</span>,
+<span class="math notranslate nohighlight">\(\varphi(u) &lt; \log[1 / (1 - e^{-1})] &lt; 0.46\)</span>, as <span class="math notranslate nohighlight">\(w / (1 - e^{-w})\)</span> rises, so <span class="math notranslate nohighlight">\(\ell &lt; -1 + 0.92 + \max(u - e^u + 1) = -0.08\)</span>. For <span class="math notranslate nohighlight">\(u \ge 0\)</span>, <span class="math notranslate nohighlight">\(\varphi(u) &lt; u + 0.46\)</span>, so <span class="math notranslate nohighlight">\(\ell &lt; 3 u - e^u + 0.92 \le 3 \log 3 - 3 + 0.92 &lt; 1.3\)</span>. So no highest point has <span class="math notranslate nohighlight">\(\gamma = 0\)</span>, and with <span class="math notranslate nohighlight">\(\gamma\)</span>
+its mirror image <span class="math notranslate nohighlight">\(-\gamma\)</span> is one as well. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 5a.</strong> (<em>with the shape free as well</em>) <em>The likelihood of the three failures of Theorem 5, in the shape, the rate and the coefficient, has a highest point, and has two at one shape:</em> <span class="math notranslate nohighlight">\((\beta, u, \gamma)\)</span> <em>and</em> <span class="math notranslate nohighlight">\((\beta, u, -\gamma)\)</span>, <span class="math notranslate nohighlight">\(\gamma \ne 0\)</span>. <em>So with right truncation the best answers need not
+lie on one curve</em> <span class="math notranslate nohighlight">\((\beta, k(\beta))\)</span>.</p>
+<p><em>Proof.</em> With <span class="math notranslate nohighlight">\(q = \epsilon^\beta = e^{-4 \beta}\)</span> the log-likelihood is, for the ages <span class="math notranslate nohighlight">\(\epsilon, \epsilon, 1\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\ell = 3 \log \beta - 8 \beta + 8 + u - e^u + \varphi(u + \gamma) + \varphi(u - \gamma) , \qquad \varphi(s) = s - q e^s - \log(1 - e^{-e^s}) .\]</div>
+<p><em>It has a highest point.</em> As <span class="math notranslate nohighlight">\(w / (1 - e^{-w}) \le 1 + w\)</span>, <span class="math notranslate nohighlight">\(\varphi(s) \le \log(1 + e^s) - q e^s\)</span>. That is at most <span class="math notranslate nohighlight">\(\log 2 + \max(s, 0)\)</span>; and at most <span class="math notranslate nohighlight">\(- \log q - 1 + q \le 4 \beta\)</span>, the highest value of <span class="math notranslate nohighlight">\(\log(1 + w) - q w\)</span> over <span class="math notranslate nohighlight">\(w\)</span>. Let <span class="math notranslate nohighlight">\(\gamma \ge 0\)</span>. The second for <span class="math notranslate nohighlight">\(u + \gamma\)</span> and the first for <span class="math notranslate nohighlight">\(u - \gamma \le u\)</span> give</p>
+<div class="math notranslate nohighlight">
+\[\ell \le 3 \log \beta - 4 \beta + 8 + \log 2 + u + \max(u, 0) - e^u .\]</div>
+<p>This tends to <span class="math notranslate nohighlight">\(-\infty\)</span> as <span class="math notranslate nohighlight">\(\beta \to 0\)</span>, <span class="math notranslate nohighlight">\(\beta \to \infty\)</span>, <span class="math notranslate nohighlight">\(u \to -\infty\)</span> and <span class="math notranslate nohighlight">\(u \to \infty\)</span>. So the points as good as a given one have <span class="math notranslate nohighlight">\(\beta\)</span> and <span class="math notranslate nohighlight">\(u\)</span> in a closed and bounded set, <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>. There <span class="math notranslate nohighlight">\(q\)</span> is bounded from below, so <span class="math notranslate nohighlight">\(\varphi(u + \gamma) \to -\infty\)</span> as <span class="math notranslate nohighlight">\(\gamma \to \infty\)</span>, and <span class="math notranslate nohighlight">\(\gamma\)</span> is bounded as well.</p>
+<p><em>It does not have</em> <span class="math notranslate nohighlight">\(\gamma = 0\)</span>. At <span class="math notranslate nohighlight">\(\beta = 3/4\)</span>, <span class="math notranslate nohighlight">\(u = 0\)</span>, <span class="math notranslate nohighlight">\(\gamma = 3\)</span>, <span class="math notranslate nohighlight">\(q e^3 = 1\)</span>, so <span class="math notranslate nohighlight">\(\varphi(3) &gt; 3 - 1 = 2\)</span>. With <span class="math notranslate nohighlight">\(w = e^{-3} = q\)</span>, <span class="math notranslate nohighlight">\(\varphi(-3) = \log[w / (1 - e^{-w})] - w^2 &gt; \log(1 + w / 2) - w^2 &gt; 0\)</span>. So there <span class="math notranslate nohighlight">\(\ell &gt; 3 \log \frac34 - 6 + 8 - 1 + 2 = 3 + 3 \log \frac34 &gt; 2.13\)</span>.</p>
+<p>At <span class="math notranslate nohighlight">\(\gamma = 0\)</span>, with <span class="math notranslate nohighlight">\(w = e^u\)</span>, <span class="math notranslate nohighlight">\(\ell = A(\beta) + h_{1 + 2 q}(w)\)</span>, where</p>
+<div class="math notranslate nohighlight">
+\[A(\beta) = 3 \log \beta - 8 \beta + 8 , \qquad h_c(w) = 3 \log w - 2 \log(1 - e^{-w}) - c w .\]</div>
+<p><span class="math notranslate nohighlight">\(A\)</span> is concave and highest at <span class="math notranslate nohighlight">\(3/8\)</span>, with <span class="math notranslate nohighlight">\(5 + 3 \log \frac38 &lt; 2.06\)</span>. The height of <span class="math notranslate nohighlight">\(h_c\)</span> falls as <span class="math notranslate nohighlight">\(c\)</span> grows. In <span class="math notranslate nohighlight">\(\log w\)</span> its slope is
+<span class="math notranslate nohighlight">\(3 - 2 f(w) - c w\)</span>, which does not rise for <span class="math notranslate nohighlight">\(c \ge 1\)</span>, as <span class="math notranslate nohighlight">\(f' \ge -1 / 2\)</span>. So <span class="math notranslate nohighlight">\(h_c\)</span> is concave in <span class="math notranslate nohighlight">\(\log w\)</span> and lies below each of its tangents. For <span class="math notranslate nohighlight">\(c = 1\)</span> those at <span class="math notranslate nohighlight">\(w = 2.5\)</span> and <span class="math notranslate nohighlight">\(w = 2.6\)</span>, one rising and one falling, cross below 0.43. For <span class="math notranslate nohighlight">\(c = 1.18\)</span> those at 2.0 and 2.1 cross below 0.02. For <span class="math notranslate nohighlight">\(\beta \ge 0.6\)</span>, <span class="math notranslate nohighlight">\(A \le A(0.6) &lt; 1.67\)</span>, so <span class="math notranslate nohighlight">\(\ell &lt; 2.10\)</span>. For <span class="math notranslate nohighlight">\(\beta &lt; 0.6\)</span>, <span class="math notranslate nohighlight">\(q &gt; e^{-2.4} &gt; 0.09\)</span>, so <span class="math notranslate nohighlight">\(\ell &lt; 2.06 + 0.02 = 2.08\)</span>. So no highest point has <span class="math notranslate nohighlight">\(\gamma = 0\)</span>, and with <span class="math notranslate nohighlight">\(\gamma\)</span> its mirror image
+is one as well. No function <span class="math notranslate nohighlight">\(k(\beta)\)</span> has both. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(By computation again, the two are at <span class="math notranslate nohighlight">\(\beta = 0.733\)</span>, <span class="math notranslate nohighlight">\(u = 0.052\)</span>, <span class="math notranslate nohighlight">\(\gamma = \pm 2.851\)</span>, with <span class="math notranslate nohighlight">\(\ell = 2.161\)</span>; the highest with <span class="math notranslate nohighlight">\(\gamma = 0\)</span> is 1.758. The matrix of second derivatives has the eigenvalues -22.7, -1.29 and -0.16 there, so they stand alone: both are peaks.)</p>
+<p>Here <span class="math notranslate nohighlight">\(\bar\beta = \log 2 / 4\)</span>, or 0.17, far below these shapes. So for such data the highest over <span class="math notranslate nohighlight">\(k\)</span> at a held shape is itself a search with several hills, and the peaks need not lie on one curve. What is always left is this: at each <span class="math notranslate nohighlight">\((\beta, \gamma)\)</span>
+there is one best <span class="math notranslate nohighlight">\(\lambda\)</span> at most. (With <span class="math notranslate nohighlight">\(\gamma\)</span> held, <span class="math notranslate nohighlight">\(\theta_i = \lambda e^{x_i' \gamma}\)</span> is linear in <span class="math notranslate nohighlight">\(\lambda\)</span>, and each row is concave in it, by Theorem 2 of the counting page.) So the peaks lie on a surface in <span class="math notranslate nohighlight">\(1 + p\)</span> numbers.</p>
+</section>
+<section id="groups">
+<h2>Groups<a class="headerlink" href="#groups" title="Link to this heading"></a></h2>
+<p><strong>Theorem 6.</strong> <em>Let the rows of covariates have</em> <span class="math notranslate nohighlight">\(m = p + 1\)</span> <em>different values,</em> <span class="math notranslate nohighlight">\(J\)</span> <em>groups with</em> <span class="math notranslate nohighlight">\(J = m\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(\ell_j(\beta, \theta)\)</span> <em>be the log-likelihood of the rows of group</em> <span class="math notranslate nohighlight">\(j\)</span> <em>with the rate</em> <span class="math notranslate nohighlight">\(\theta\)</span>. <em>In any windows and for any rows, every peak lies on the curve on which each group has its own best rate</em>
+<span class="math notranslate nohighlight">\(\theta_j(\beta)\)</span>; <em>it is there for the</em> <span class="math notranslate nohighlight">\(\beta\)</span> <em>at which each group has one, an open set</em> <span class="math notranslate nohighlight">\(R = \bigcap R_j\)</span>, <em>and on it</em></p>
+<div class="math notranslate nohighlight">
+\[\ell^*(\beta) = \sum_j \ell_j^*(\beta) , \qquad \ell^{*\prime} = \sum_j \ell_j^{*\prime} .\]</div>
+<p><em>Proof.</em> With full rank the <span class="math notranslate nohighlight">\(J\)</span> different rows <span class="math notranslate nohighlight">\(x_j\)</span> are linearly independent, so <span class="math notranslate nohighlight">\(k\)</span> and <span class="math notranslate nohighlight">\((s_1, \ldots, s_J)\)</span> are one to one and linear, and <span class="math notranslate nohighlight">\(\theta_j = e^{s_j}\)</span> can be any numbers above 0. By Theorem 2 (b) of the counting page <span class="math notranslate nohighlight">\(\ell_j(\beta, \cdot)\)</span> is strictly concave in <span class="math notranslate nohighlight">\(\theta\)</span>, or, if all of
+the group’s rows are running units in windows without an end, it falls. In the second case, at any point, the likelihood rises as that <span class="math notranslate nohighlight">\(\theta_j\)</span> falls: there is no top, and <span class="math notranslate nohighlight">\(R_j\)</span> is empty. If no group is of that kind the sum is strictly concave in <span class="math notranslate nohighlight">\((\theta_1, \ldots, \theta_J)\)</span>, and has a highest point exactly
+if each term has. Theorem 1. The slopes add. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<ul class="simple">
+<li><p>Which <span class="math notranslate nohighlight">\(\beta\)</span> are in <span class="math notranslate nohighlight">\(R_j\)</span>: the counting page says it after its Theorem 3. With windows that end <span class="math notranslate nohighlight">\(R\)</span> need not be one stretch. At its ends some group’s rate goes to 0.</p></li>
+<li><p>For failures and running units in any windows, <span class="math notranslate nohighlight">\(\ell_j^{*\prime}\)</span> and its derivative are given by that page’s Theorem 4, and its Theorem 5 counts the peaks with the sums in the place of <span class="math notranslate nohighlight">\(g\)</span> and <span class="math notranslate nohighlight">\(g'\)</span>.</p></li>
+<li><p>A sum of curves with one hump each can have several.</p></li>
+</ul>
+<p><strong>Theorem 6a.</strong> (<em>more groups than coefficients</em>) <em>Let the rows of covariates have</em> <span class="math notranslate nohighlight">\(J &gt; m\)</span> <em>different values. (a) At each</em> <span class="math notranslate nohighlight">\(\beta\)</span></p>
+<div class="math notranslate nohighlight">
+\[\sup_k \ell(\beta, k) \; \le \; \sum_j \sup_\theta \ell_j(\beta, \theta) .\]</div>
+<p><em>If each group has a best rate and some</em> <span class="math notranslate nohighlight">\(k\)</span> <em>has</em> <span class="math notranslate nohighlight">\(x_j' k = \log \theta_j(\beta)\)</span> <em>for every</em> <span class="math notranslate nohighlight">\(j\)</span>, <em>the two are equal and that</em> <span class="math notranslate nohighlight">\(k\)</span> <em>is the one highest point. If each group has a best rate and no</em> <span class="math notranslate nohighlight">\(k\)</span> <em>has that, each</em> <span class="math notranslate nohighlight">\(k\)</span> <em>is below the right side. (b) If each group has (3), there is
+one curve all the same, or no best answer (Theorem 4). (c) Without (3) Theorem 6 is false from the first group too many on: for each</em> <span class="math notranslate nohighlight">\(p \ge 1\)</span> <em>there are data with</em> <span class="math notranslate nohighlight">\(p + 2\)</span> <em>groups and two highest points at one shape.</em></p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\ell(\beta, k) = \sum \ell_j(\beta, e^{x_j' k})\)</span>, and each term is at most its highest value, with equality only at <span class="math notranslate nohighlight">\(\theta_j(\beta)\)</span>. By the full rank only one <span class="math notranslate nohighlight">\(k\)</span> can have all the equalities. (c) For <span class="math notranslate nohighlight">\(p = 1\)</span> it is Theorem 5: three groups, two coefficients. For <span class="math notranslate nohighlight">\(p &gt; 1\)</span> give each of the
+three units 0 for <span class="math notranslate nohighlight">\(p - 1\)</span> further covariates, and for each of these add one failure at 1, without a window, that has 1 for it and 0 for all others. Its rate is <span class="math notranslate nohighlight">\(e^{u + \gamma_j}\)</span>, with a <span class="math notranslate nohighlight">\(\gamma_j\)</span> that is in no other row. It adds at most <span class="math notranslate nohighlight">\(-1\)</span>, reached at <span class="math notranslate nohighlight">\(\gamma_j = -u\)</span> alone, whatever the other
+numbers are. So the highest points are those of Theorem 5 with these <span class="math notranslate nohighlight">\(\gamma_j\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So with more groups than coefficients the sum of the groups’ curves is no longer the curve, but it is a ceiling over the whole likelihood that needs a search along one line only.</p>
+</section>
+<section id="the-lognormal-and-the-normal">
+<h2>The LogNormal and the Normal<a class="headerlink" href="#the-lognormal-and-the-normal" title="Link to this heading"></a></h2>
+<p><strong>Theorem 7.</strong> <em>Let the (log) age of unit</em> <span class="math notranslate nohighlight">\(i\)</span> <em>be normal with the mean</em> <span class="math notranslate nohighlight">\(x_i' c\)</span> <em>and the spread</em> <span class="math notranslate nohighlight">\(\sigma\)</span> <em>(a LogNormal in accelerated failure time, a Normal or LogNormal accelerated life model whose (log) life is a sum of terms). For any rows, any windows and any covariates of full rank, the
+log-likelihood at a held</em> <span class="math notranslate nohighlight">\(\sigma\)</span> <em>is strictly concave in</em> <span class="math notranslate nohighlight">\(c\)</span>. <em>It has a highest point there if and only if no</em> <span class="math notranslate nohighlight">\(\kappa \ne 0\)</span> <em>has</em> <span class="math notranslate nohighlight">\(x_i' \kappa \ge 0\)</span> <em>for each row that starts inside and</em> <span class="math notranslate nohighlight">\(x_i' \kappa \le 0\)</span> <em>for each that ends inside. This does not depend on</em> <span class="math notranslate nohighlight">\(\sigma\)</span>. <em>So every peak lies on one
+curve,</em> <span class="math notranslate nohighlight">\(0 &lt; \sigma &lt; \infty\)</span>, <em>or there is no top.</em></p>
+<p><em>Proof.</em> With <span class="math notranslate nohighlight">\(\eta_i = x_i' c / \sigma^2\)</span> the density of the (log) age <span class="math notranslate nohighlight">\(y\)</span> is in proportion to <span class="math notranslate nohighlight">\(e^{-y^2 / (2 \sigma^2)} e^{\eta_i y}\)</span>. The first factor is log-concave, and not exponential on any stretch. So by Theorem 2 (b) of the counting page each row is strictly concave in <span class="math notranslate nohighlight">\(\eta_i\)</span>, which is linear in
+<span class="math notranslate nohighlight">\(c\)</span>; the exception there needs an exponential law. By the full rank the sum is strictly concave.</p>
+<p>The slope of a row in <span class="math notranslate nohighlight">\(\eta\)</span> is the mean of <span class="math notranslate nohighlight">\(y\)</span> in its range less that in its window. As <span class="math notranslate nohighlight">\(\eta \to \infty\)</span> the law in a stretch gathers at its upper end, or, without one, its mean differs from <span class="math notranslate nohighlight">\(\sigma^2 \eta\)</span> by a number that tends to 0. So the slope tends to 0 if the row does not end inside, and to <span class="math notranslate nohighlight">\(b - r &lt; 0\)</span>, or to
+<span class="math notranslate nohighlight">\(-\infty\)</span>, if it does. The mirror image holds for <span class="math notranslate nohighlight">\(\eta \to -\infty\)</span>. So the slope at infinity along <span class="math notranslate nohighlight">\(\kappa\)</span> is below 0 if some row that ends inside has <span class="math notranslate nohighlight">\(x_i' \kappa &gt; 0\)</span>, or some that starts inside has <span class="math notranslate nohighlight">\(x_i' \kappa &lt; 0\)</span>, and 0 if none does. In that case the likelihood rises strictly along
+<span class="math notranslate nohighlight">\(\kappa\)</span> from every point. Theorem 1. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So the regressions of the normal law need no search in several numbers with truncation: at each <span class="math notranslate nohighlight">\(\sigma\)</span> one climb, safe from any start. For a logistic law it is false, already without a covariate (the counting page, Theorem 3).</p>
+<p><strong>The ends of the curve.</strong> Here an age is the (log) age, from <span class="math notranslate nohighlight">\(-\infty\)</span> to <span class="math notranslate nohighlight">\(\infty\)</span>, and each exact failure is inside its window, <span class="math notranslate nohighlight">\(l &lt; a &lt; r\)</span>. Let there be a curve: no <span class="math notranslate nohighlight">\(\kappa\)</span> is as in Theorem 7. A window is <em>open</em> if it has no end on either side. The numbers <span class="math notranslate nohighlight">\(d_i &gt; 0\)</span> are, for an
+exact failure, the lesser of <span class="math notranslate nohighlight">\(a - l\)</span> and <span class="math notranslate nohighlight">\(r - a\)</span>.</p>
+<p><strong>Lemma 3.</strong> <em>Whatever</em> <span class="math notranslate nohighlight">\(c\)</span> <em>is, an exact failure adds at most</em> <span class="math notranslate nohighlight">\(- n_i \log \int_0^{d_i} e^{-u^2 / (2 \sigma^2)} du\)</span>, <em>which falls in</em> <span class="math notranslate nohighlight">\(\sigma\)</span>, <em>and any other row less than 0.</em></p>
+<p><em>Proof.</em> Let the mean be <span class="math notranslate nohighlight">\(m \ge a\)</span>; the other case is the mirror image. With <span class="math notranslate nohighlight">\(f\)</span> the normal density, for <span class="math notranslate nohighlight">\(a \le y \le r\)</span>, <span class="math notranslate nohighlight">\((y - m)^2 - (a - m)^2 = (y - a)(y + a - 2 m) \le (y - a)^2\)</span>. So <span class="math notranslate nohighlight">\(f(y) / f(a) \ge e^{-(y - a)^2 / (2 \sigma^2)}\)</span>, and the chance of the window is at least <span class="math notranslate nohighlight">\(f(a)\)</span> times the integral over
+<span class="math notranslate nohighlight">\([0, r - a]\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 7a.</strong> (<span class="math notranslate nohighlight">\(\sigma \to \infty\)</span>) <em>(a) If a row with an open window is an exact failure, or a range with two finite ends,</em> <span class="math notranslate nohighlight">\(\ell^*(\sigma) \to -\infty\)</span>. <em>It is at most</em> <span class="math notranslate nohighlight">\(- n \log(\sigma \sqrt{2 \pi})\)</span>, <em>or</em> <span class="math notranslate nohighlight">\(n \log[(b - a) / (\sigma \sqrt{2 \pi})]\)</span>, <em>for that row, and Lemma 3 for the others. (b) If no window is
+open, then</em></p>
+<div class="math notranslate nohighlight">
+\[\ell^*(\sigma) \; \to \; \ell^*(\infty) = \sup_\kappa \sum_i n_i L_i(x_i' \kappa) ,\]</div>
+<p><em>where</em> <span class="math notranslate nohighlight">\(L_i(\eta)\)</span> <em>is what the row adds under the law with the density in proportion to</em> <span class="math notranslate nohighlight">\(e^{\eta y}\)</span> <em>in the window. Where the window has no end and</em> <span class="math notranslate nohighlight">\(\eta\)</span> <em>is such that this has no finite integral,</em> <span class="math notranslate nohighlight">\(L_i = 0\)</span> <em>for a range that goes on without an end on that side, and</em> <span class="math notranslate nohighlight">\(-\infty\)</span> <em>for all other rows.</em>
+<span class="math notranslate nohighlight">\(\ell^*(\infty)\)</span> <em>can be</em> <span class="math notranslate nohighlight">\(-\infty\)</span>. <em>(c) If some windows are open, and all rows with one are ranges without an end on one side,</em> <span class="math notranslate nohighlight">\(\ell^*(\sigma)\)</span> <em>has no limit point above</em> <span class="math notranslate nohighlight">\(\ell^*(\infty)\)</span>, <em>with, for these rows,</em> <span class="math notranslate nohighlight">\(L_i = 0\)</span> <em>on the closed half line towards the side without an end, and</em> <span class="math notranslate nohighlight">\(-\infty\)</span> <em>on the other.</em></p>
+<p><em>Proof.</em> (a) The normal density is at most <span class="math notranslate nohighlight">\(1 / (\sigma \sqrt{2 \pi})\)</span>. (b) Write <span class="math notranslate nohighlight">\(\kappa = c / \sigma^2\)</span>, one to one with <span class="math notranslate nohighlight">\(c\)</span>, so that the density is in proportion to <span class="math notranslate nohighlight">\(e^{\eta y - y^2 / (2 \sigma^2)}\)</span> with <span class="math notranslate nohighlight">\(\eta = x_i' \kappa\)</span>, and <span class="math notranslate nohighlight">\(L_{\sigma, i}(\eta)\)</span> for what the row adds.</p>
+<p><em>First: if</em> <span class="math notranslate nohighlight">\(\sigma \to \infty\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\eta_\sigma \to \eta\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(L_{\sigma, i}(\eta_\sigma) \to L_i(\eta)\)</span>. Where <span class="math notranslate nohighlight">\(e^{\eta y}\)</span> has a finite integral over the window, the integrals over range and window converge, being dominated by <span class="math notranslate nohighlight">\(e^{\eta' y}\)</span> for an <span class="math notranslate nohighlight">\(\eta'\)</span> near <span class="math notranslate nohighlight">\(\eta\)</span>. Where it has not, the integral over the window
+tends to infinity (Fatou), and that over each bounded part of it stays bounded. So an exact failure, or a range that is bounded, has <span class="math notranslate nohighlight">\(L_{\sigma, i} \to -\infty\)</span>. A range that goes on to the side without an end leaves out only a bounded part of the window: its chance tends to 1.</p>
+<p><em>Second: if a row ends inside and</em> <span class="math notranslate nohighlight">\(\eta_\sigma \to \infty\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(L_{\sigma, i}(\eta_\sigma) \to -\infty\)</span>. Take a finite <span class="math notranslate nohighlight">\(r'\)</span> with <span class="math notranslate nohighlight">\(b &lt; r' \le r\)</span>, and let <span class="math notranslate nohighlight">\(h = \eta_\sigma - \max(|b|, |r'|) / \sigma^2\)</span>, which tends to infinity. For <span class="math notranslate nohighlight">\(y \le r'\)</span> the log of the density has the slope <span class="math notranslate nohighlight">\(\eta_\sigma - y / \sigma^2 \ge h\)</span>. So with <span class="math notranslate nohighlight">\(f(b)\)</span> for the density at <span class="math notranslate nohighlight">\(b\)</span>, the range has at most <span class="math notranslate nohighlight">\(f(b) / h\)</span>, and <span class="math notranslate nohighlight">\([b, r']\)</span> at least <span class="math notranslate nohighlight">\(f(b) (e^{h (r' - b)} - 1) / h\)</span>. The chance is at most <span class="math notranslate nohighlight">\(1 / (e^{h (r' - b)} - 1)\)</span>, and the density at an exact failure <span class="math notranslate nohighlight">\(h / (e^{h (r' - b)} - 1)\)</span>. Both tend to 0. The mirror image: a row that
+starts inside, and <span class="math notranslate nohighlight">\(\eta_\sigma \to -\infty\)</span>.</p>
+<p><em>Now</em> take <span class="math notranslate nohighlight">\(\sigma_j \to \infty\)</span> and points <span class="math notranslate nohighlight">\(\kappa_j\)</span>. If they stay bounded, a part of them converges to some <span class="math notranslate nohighlight">\(\kappa\)</span>, and by the first step the likelihoods converge to <span class="math notranslate nohighlight">\(\sum n_i L_i(x_i' \kappa) \le \ell^*(\infty)\)</span> (no term tends to <span class="math notranslate nohighlight">\(+\infty\)</span>, so the sum is safe). If not, a part of them has <span class="math notranslate nohighlight">\(|\kappa_j| \to \infty\)</span> and
+<span class="math notranslate nohighlight">\(\kappa_j / |\kappa_j| \to \kappa \ne 0\)</span>. As <span class="math notranslate nohighlight">\(\kappa\)</span> is not as in Theorem 7, there is a row that ends inside with <span class="math notranslate nohighlight">\(x_i' \kappa &gt; 0\)</span>, or one that starts inside with <span class="math notranslate nohighlight">\(x_i' \kappa &lt; 0\)</span>. By the second step it tends to <span class="math notranslate nohighlight">\(-\infty\)</span>, and by Lemma 3 the others are bounded from above. So no limit point of <span class="math notranslate nohighlight">\(\ell^*(\sigma_j)\)</span>
+is above <span class="math notranslate nohighlight">\(\ell^*(\infty)\)</span>. And <span class="math notranslate nohighlight">\(\ell^*(\sigma) \ge \sum n_i L_{\sigma, i}(x_i' \kappa) \to \sum n_i L_i(x_i' \kappa)\)</span> for each <span class="math notranslate nohighlight">\(\kappa\)</span>. (c) The first half of the same proof. For a range <span class="math notranslate nohighlight">\([a, \infty)\)</span> in an open window the chance tends to 0 if <span class="math notranslate nohighlight">\(\eta &lt; 0\)</span>, as the mean <span class="math notranslate nohighlight">\(\sigma^2 \eta_\sigma \to -\infty\)</span> faster than
+<span class="math notranslate nohighlight">\(\sigma\)</span>, and it is at most 1 otherwise. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 7b.</strong> (<span class="math notranslate nohighlight">\(\sigma \to 0\)</span>) <em>A rule gives unit</em> <span class="math notranslate nohighlight">\(i\)</span> <em>the age</em> <span class="math notranslate nohighlight">\(x_i' c\)</span>; <em>misses and explains are as before Lemma 2. (a) If no rule explains every row, there is a</em> <span class="math notranslate nohighlight">\(\delta &gt; 0\)</span> <em>by which each misses some row, and</em> <span class="math notranslate nohighlight">\(\ell^*(\sigma) \to -\infty\)</span>. <em>A row that starts inside and is missed by</em> <span class="math notranslate nohighlight">\(\delta\)</span> <em>adds, with</em> <span class="math notranslate nohighlight">\(d =
+\min(\delta, a - l)\)</span>, <em>at most</em></p>
+<div class="math notranslate nohighlight">
+\[n \left[ \log^+ \frac{\sigma \sqrt{2 \pi}}{d} + \log^+ \frac{2}{d} - \frac{3 d^2}{8 \sigma^2} \right] ,\]</div>
+<p><em>and one that ends inside the same with</em> <span class="math notranslate nohighlight">\(r - b\)</span>. <em>(b) If a rule explains every row and some row is an exact failure,</em> <span class="math notranslate nohighlight">\(\ell^*(\sigma) \to \infty\)</span>: <em>there is no best answer. (c) If no row is an exact failure and a rule explains every row with room (each range that starts inside starts before</em> <span class="math notranslate nohighlight">\(x_i' c\)</span>, <em>and each that ends inside ends after it),</em>
+<span class="math notranslate nohighlight">\(\ell^*(\sigma) \to 0\)</span>, <em>which no member reaches: there is no best answer.</em></p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\delta\)</span> is there by the proof of Theorem 2a (a). Let the row start inside, with the mean <span class="math notranslate nohighlight">\(m \le a - \delta\)</span>, and <span class="math notranslate nohighlight">\(q = a - m \ge \delta \ge d\)</span>. The density at <span class="math notranslate nohighlight">\(a + u\)</span> is at most <span class="math notranslate nohighlight">\(f(a) e^{-u^2 / (2 \sigma^2)}\)</span>, so the range has at most <span class="math notranslate nohighlight">\(f(a) \sigma \sqrt{\pi / 2}\)</span>. In <span class="math notranslate nohighlight">\([a - d, a - d / 2]\)</span>, which is in the window and not before
+<span class="math notranslate nohighlight">\(m\)</span>, the density is at least <span class="math notranslate nohighlight">\(f(a - d / 2)\)</span>. So the chance is at most <span class="math notranslate nohighlight">\(\sigma \sqrt{\pi / 2} \cdot \frac2d \cdot \frac{f(a)}{f(a - d / 2)}\)</span>, and the density of a failure <span class="math notranslate nohighlight">\(\frac2d\)</span> times the last factor. That is <span class="math notranslate nohighlight">\(e^{-[q^2 - (q - d / 2)^2] / (2 \sigma^2)}\)</span>, and <span class="math notranslate nohighlight">\(q^2 - (q - d / 2)^2 = \frac d2 (2 q - \frac d2) \ge \frac{3 d^2}{4}\)</span>. The
+others add by Lemma 3 at most a multiple of <span class="math notranslate nohighlight">\(\log(1 / \sigma)\)</span> and a constant. (b) Take the rule for <span class="math notranslate nohighlight">\(c\)</span>. An exact failure adds <span class="math notranslate nohighlight">\(- n \log(\sigma \sqrt{2 \pi})\)</span> at least, as the chance of its window is at most 1. The law in a window gathers, as <span class="math notranslate nohighlight">\(\sigma \to 0\)</span>, at the point of the window nearest to <span class="math notranslate nohighlight">\(x_i' c\)</span>. For a range explained by the rule that
+point is in the range. If it is inside the range, or <span class="math notranslate nohighlight">\(x_i' c\)</span> is not in the window, or it is an end of both, the chance of the range tends to 1; if <span class="math notranslate nohighlight">\(x_i' c\)</span> is an end of the range that is inside the window, to <span class="math notranslate nohighlight">\(1/2\)</span>. So these rows stay bounded. (c) The same, with 1 for each. A range that is not its window has a chance below 1. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Corollary 2.</strong> <em>Let there be a curve for the normal law, and let no rule explain every row. If some row with an open window is an exact failure or a range with two finite ends, there is a best answer. If no window is open, there is one if and only if</em> <span class="math notranslate nohighlight">\(\ell^*(\sigma) \ge \ell^*(\infty)\)</span> <em>for some</em> <span class="math notranslate nohighlight">\(\sigma\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\ell^*\)</span> is continuous and tends to <span class="math notranslate nohighlight">\(-\infty\)</span> as <span class="math notranslate nohighlight">\(\sigma \to 0\)</span>. For the “only if”: a best member is at least as high as what the likelihood comes near to. For the “if”: if <span class="math notranslate nohighlight">\(\ell^*(\sigma) &gt; \ell^*(\infty)\)</span> for some <span class="math notranslate nohighlight">\(\sigma\)</span>, the highest value of the curve is reached. If for none,
+<span class="math notranslate nohighlight">\(\ell^* \le \ell^*(\infty)\)</span> everywhere, and the <span class="math notranslate nohighlight">\(\sigma\)</span> given has the highest value. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Not worked out:</em> an exact failure at an end of its window; <span class="math notranslate nohighlight">\(\sigma \to 0\)</span> with ranges alone, where each rule that explains them all has one of them at an end; the limit itself in Theorem 7a (c).</p>
+</section>
+<section id="a-search-along-the-curve">
+<h2>A search along the curve<a class="headerlink" href="#a-search-along-the-curve" title="Link to this heading"></a></h2>
+<p>What a program needs where there is one curve (Theorem 2, up to <span class="math notranslate nohighlight">\(\bar\beta\)</span>, where (3) holds, Theorems 6 and 7):</p>
+<p><strong>Theorem 8.</strong> (<em>one step</em>) <em>Let</em> <span class="math notranslate nohighlight">\(\beta_0 \le \beta \le \beta_1\)</span>, <em>let</em> <span class="math notranslate nohighlight">\(k_0\)</span> <em>be a point,</em> <span class="math notranslate nohighlight">\(S\)</span> <em>a matrix that can be inverted, and</em> <span class="math notranslate nohighlight">\(E\)</span> <em>the ball</em> <span class="math notranslate nohighlight">\(|S^{-1} (k - k_0)| \le \rho\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(c &gt; 0\)</span> <em>be such that</em> <span class="math notranslate nohighlight">\(S' \ell_{kk} S + c\)</span> <em>has no eigenvalue above 0 on</em> <span class="math notranslate nohighlight">\(E\)</span> <em>for these</em> <span class="math notranslate nohighlight">\(\beta\)</span>, <em>and</em>
+<span class="math notranslate nohighlight">\(\tau = \max_\beta |S' \ell_k(\beta, k_0)| &lt; c \rho\)</span>. <em>Then all these</em> <span class="math notranslate nohighlight">\(\beta\)</span> <em>are in</em> <span class="math notranslate nohighlight">\(R\)</span>, <span class="math notranslate nohighlight">\(k(\beta) \in E\)</span> <em>with</em> <span class="math notranslate nohighlight">\(|S^{-1}(k(\beta) - k_0)| \le \tau / c\)</span>, <em>and</em></p>
+<div class="math notranslate nohighlight">
+\[\ell(\beta, k_0) \; \le \; \ell^*(\beta) \; \le \; \ell(\beta, k_0) + \frac{\tau^2}{2 c} .\]</div>
+<p><em>Proof.</em> Put <span class="math notranslate nohighlight">\(h(u) = \ell(\beta, k_0 + S u)\)</span>, concave. Along a ray from 0 its slope at the distance <span class="math notranslate nohighlight">\(t \le \rho\)</span> is at most <span class="math notranslate nohighlight">\(\tau - c t\)</span>. At <span class="math notranslate nohighlight">\(t = \rho\)</span> that is below 0, so by concavity <span class="math notranslate nohighlight">\(h\)</span> falls from there on, along every ray. So
+its highest value is that on the ball. It is reached there, at one point <span class="math notranslate nohighlight">\(u^*\)</span>, inside. Along the ray to it the slope is 0 at <span class="math notranslate nohighlight">\(|u^*|\)</span>, so <span class="math notranslate nohighlight">\(\tau - c |u^*| \ge 0\)</span>, and <span class="math notranslate nohighlight">\(h(u^*) \le h(0) + \int_0^{|u^*|} (\tau - c t) \, dt \le h(0) + \tau^2 / (2 c)\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<ul class="simple">
+<li><p><em>The highest.</em> A step on which the right side is below the best value found holds no better answer. <span class="math notranslate nohighlight">\(\ell(\beta, k_0)\)</span> and <span class="math notranslate nohighlight">\(\ell_k(\beta, k_0)\)</span> depend on one number there, <span class="math notranslate nohighlight">\(\beta\)</span>, and their ranges over a step follow from the terms, each of which is monotone in the hazards, and these in <span class="math notranslate nohighlight">\(\beta\)</span>.</p></li>
+<li><p><em>The peaks.</em> With <span class="math notranslate nohighlight">\(k(\beta)\)</span> in <span class="math notranslate nohighlight">\(E\)</span>, the ranges of <span class="math notranslate nohighlight">\(\ell_\beta\)</span> and of <span class="math notranslate nohighlight">\(\ell_{\beta\beta} - \ell_{\beta k} \ell_{kk}^{-1} \ell_{k\beta}\)</span> over the step and <span class="math notranslate nohighlight">\(E\)</span> hold those of <span class="math notranslate nohighlight">\(\ell^{*\prime}\)</span> and <span class="math notranslate nohighlight">\(\ell^{*\prime\prime}\)</span> (Theorem 1 (c)). A step on which one of them is not 0 is of one of the kinds of
+Theorem 5 of the counting page, whose proof uses nothing else.</p></li>
+<li><p><em>The ends,</em> without windows that end: Theorem 2a, with the numbers of Lemma 2, as Theorem 8a has them. Where all entered late the steps begin at <span class="math notranslate nohighlight">\(\beta = 0\)</span>, in <span class="math notranslate nohighlight">\(\mu\)</span>.
+For the normal law Theorems 7a and 7b.</p></li>
+<li><p><em>What it costs.</em> The number of steps does not grow with the covariates as cells do: one climb in <span class="math notranslate nohighlight">\(p + 1\)</span> numbers a step, on a concave function.</p></li>
+</ul>
+<p>That the steps come to an end is not proven: as on the counting page they do not where <span class="math notranslate nohighlight">\(\ell^{*\prime}\)</span> and <span class="math notranslate nohighlight">\(\ell^{*\prime\prime}\)</span> are both 0.</p>
+<p><strong>Theorem 8a.</strong> (<em>the two ends, and that there is a best answer</em>) <em>Let no window end in (a) to (d), and let</em> <span class="math notranslate nohighlight">\(e_i(\beta)\)</span> <em>be the first bound of Lemma 2 for an exact failure, 0 for any other row.</em></p>
+<p><em>(a) (far out) Let</em> <span class="math notranslate nohighlight">\(m &gt; 0\)</span> <em>be such that each rule misses some row by</em> <span class="math notranslate nohighlight">\(m\)</span> <em>or more. Let</em> <span class="math notranslate nohighlight">\(N\)</span> <em>be the weight of the exact failures together,</em> <span class="math notranslate nohighlight">\(n\)</span> <em>the least weight of a row and</em> <span class="math notranslate nohighlight">\(d\)</span> <em>the least</em> <span class="math notranslate nohighlight">\(d_i\)</span> <em>of the rows that start inside. If</em> <span class="math notranslate nohighlight">\(B \ge 1\)</span>, <span class="math notranslate nohighlight">\(e^{B m} (1 - e^{-B d}) \ge 2\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(B m &gt; 1 + N / n\)</span>, <em>then for each</em> <span class="math notranslate nohighlight">\(\beta \ge B\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell^*(\beta) \; \le \; \sum_i e_i(B) + \max_i \, [ \, n_i M_i(B) - e_i(B) \, ] ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(M_i\)</span> <em>the larger of the two numbers of Lemma 2, with</em> <span class="math notranslate nohighlight">\(m\)</span> <em>for</em> <span class="math notranslate nohighlight">\(\delta\)</span>: <em>the first only for a row that ends inside, the second only for one that starts inside.</em></p>
+<p><em>(b) (small shapes) For</em> <span class="math notranslate nohighlight">\(0 &lt; \beta \le v\)</span>: <span class="math notranslate nohighlight">\(\ell^*(\beta) \le \sum_i e_i(v)\)</span>. <em>Theorem 8 holds for the</em> <span class="math notranslate nohighlight">\(\beta\)</span> <em>from 0 to</em> <span class="math notranslate nohighlight">\(v\)</span> <em>too, with</em> <span class="math notranslate nohighlight">\(k_0\)</span> <em>held or with</em> <span class="math notranslate nohighlight">\(k_0 + (\log \beta, 0, \dots, 0)\)</span> <em>held.</em></p>
+<p><em>(c) (the least miss) Let some rows that start inside have</em> <span class="math notranslate nohighlight">\(w_j = v_{a_j}\)</span>, <span class="math notranslate nohighlight">\(z_j = x_j\)</span>, <em>and some that end inside</em> <span class="math notranslate nohighlight">\(w_j = - v_{b_j}\)</span>, <span class="math notranslate nohighlight">\(z_j = - x_j\)</span>. <em>If numbers</em> <span class="math notranslate nohighlight">\(q_j &gt; 0\)</span> <em>have</em> <span class="math notranslate nohighlight">\(\sum q_j z_j = 0\)</span>, <em>each rule misses one of these rows by</em> <span class="math notranslate nohighlight">\(\sum q_j w_j / \sum q_j\)</span> <em>or more, if that is above 0.</em></p>
+<p><em>(d) (a best answer) Let the shapes above 0 be cut into those up to</em> <span class="math notranslate nohighlight">\(v\)</span>, <em>steps from</em> <span class="math notranslate nohighlight">\(v\)</span> <em>to</em> <span class="math notranslate nohighlight">\(B\)</span>, <em>and those from</em> <span class="math notranslate nohighlight">\(B\)</span> <em>on. If Theorem 8 holds on each step, and</em> <span class="math notranslate nohighlight">\(\ell^*\)</span> <em>is on both ends at most a number below the log-likelihood of some member, there is a best answer.</em></p>
+<p><em>(e) (groups) Let the covariates name as many groups as there are coefficients, and any windows end. The log-likelihood is at most the sum of ceilings of the groups’ curves at the same</em> <span class="math notranslate nohighlight">\(\beta\)</span>. <em>If in each group some row in a window that does not end is an exact failure or ends inside, and some row starts inside, then (d) holds
+with such a sum below that of some member in the place of “Theorem 8 holds on each step”.</em></p>
+<p><em>Proof.</em> (a) Take a <span class="math notranslate nohighlight">\(\beta \ge B\)</span> and any <span class="math notranslate nohighlight">\(k\)</span>. Its rule misses some row <span class="math notranslate nohighlight">\(i\)</span> by <span class="math notranslate nohighlight">\(m\)</span> or more. By Lemma 2 (whose bounds fall in <span class="math notranslate nohighlight">\(\delta\)</span> from where the second may be used) that row adds at most <span class="math notranslate nohighlight">\(n_i M_i(\beta)\)</span> and each other <span class="math notranslate nohighlight">\(e_j(\beta)\)</span>. So with <span class="math notranslate nohighlight">\(U_i(\beta) = \sum_{j \ne i} e_j(\beta) + n_i M_i(\beta)\)</span> the log-likelihood
+is at most <span class="math notranslate nohighlight">\(\max_i U_i(\beta)\)</span>. Each <span class="math notranslate nohighlight">\(U_i\)</span> falls from <span class="math notranslate nohighlight">\(B\)</span> on: the slope of <span class="math notranslate nohighlight">\(- \log(1 - e^{-\beta d_j})\)</span> is below 0, so that of <span class="math notranslate nohighlight">\(e_j\)</span> is at most <span class="math notranslate nohighlight">\(n_j / \beta\)</span>. The slope of the first number in <span class="math notranslate nohighlight">\(M_i\)</span> is <span class="math notranslate nohighlight">\(1 / \beta - m\)</span>. That of the second is
+<span class="math notranslate nohighlight">\(1 / \beta + m - e^{\beta m} [ m (1 - e^{-\beta d_i}) + d_i e^{-\beta d_i} ] \le 1 / \beta + m - 2 m\)</span>, as <span class="math notranslate nohighlight">\(e^{\beta m} (1 - e^{-\beta d_i})\)</span> rises in <span class="math notranslate nohighlight">\(\beta\)</span> and in <span class="math notranslate nohighlight">\(d_i\)</span>. Together: at most <span class="math notranslate nohighlight">\((N + n_i) / \beta - n_i m\)</span>, below 0 where
+<span class="math notranslate nohighlight">\(\beta m &gt; 1 + N / n_i\)</span>. <span class="math notranslate nohighlight">\(U_i(B)\)</span> is what the formula has.</p>
+<ol class="loweralpha simple" start="2">
+<li><p>The slope of <span class="math notranslate nohighlight">\(\log \beta - \log(1 - e^{-\beta d})\)</span> is <span class="math notranslate nohighlight">\(1 / \beta - d / (e^{\beta d} - 1) &gt; 0\)</span>, as <span class="math notranslate nohighlight">\(e^x - 1 &gt; x\)</span>. So <span class="math notranslate nohighlight">\(e_i\)</span> rises, and Lemma 2 gives the bound. For the second part: at each <span class="math notranslate nohighlight">\(\beta\)</span> a shift of <span class="math notranslate nohighlight">\(k\)</span> changes neither the concavity in <span class="math notranslate nohighlight">\(k\)</span>, nor what the best <span class="math notranslate nohighlight">\(k\)</span> gains, and Theorem 8 is proven at each <span class="math notranslate nohighlight">\(\beta\)</span> by itself.</p></li>
+<li><p>A rule <span class="math notranslate nohighlight">\(c\)</span> misses row <span class="math notranslate nohighlight">\(j\)</span> by <span class="math notranslate nohighlight">\(w_j - z_j' c\)</span>, where that is above 0. The mean of these under the weights <span class="math notranslate nohighlight">\(q_j\)</span> is <span class="math notranslate nohighlight">\(\sum q_j w_j / \sum q_j\)</span>, whatever <span class="math notranslate nohighlight">\(c\)</span> is, and one of them is no less than their mean.</p></li>
+<li><p>By Theorem 8 each <span class="math notranslate nohighlight">\(\beta\)</span> of a step has a best <span class="math notranslate nohighlight">\(k\)</span>. So <span class="math notranslate nohighlight">\(\ell^*\)</span> is continuous on <span class="math notranslate nohighlight">\([v, B]\)</span> (Theorem 1), and has a highest value there. The member named is higher than both ends, so its shape is in between, and that highest value is no less than its log-likelihood, and so above both ends.</p></li>
+</ol>
+<p>(e) The first sentence is Theorem 6. For the second, a best <span class="math notranslate nohighlight">\(s\)</span> at each <span class="math notranslate nohighlight">\(\beta\)</span> is needed. In one group, as <span class="math notranslate nohighlight">\(s \to - \infty\)</span>, the row in a window that does not end adds what tends to <span class="math notranslate nohighlight">\(- \infty\)</span>, and no row grows without a bound: one that is no exact failure adds at most 0, and an exact failure
+in a window that ends tends to <span class="math notranslate nohighlight">\(\log(\beta / C)\)</span> of its window. As <span class="math notranslate nohighlight">\(s \to \infty\)</span> the row that starts inside adds what tends to <span class="math notranslate nohighlight">\(- \infty\)</span>; so does an exact failure, which starts inside as well; and the others add at most 0. So the log-likelihood of the group, continuous in <span class="math notranslate nohighlight">\(s\)</span>, has a highest value. The rest is (d). <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>In a program</em> (a) and (b) are taken in plain numbers with a margin, and <span class="math notranslate nohighlight">\(q_j\)</span> in (c) from a linear program, solved again as fractions: a wrong answer of the program gives none, or a smaller <span class="math notranslate nohighlight">\(m\)</span>, not a wrong one.</p>
+</section>
+<section id="other-baselines">
+<h2>Other baselines<a class="headerlink" href="#other-baselines" title="Link to this heading"></a></h2>
+<p><strong>Theorem 9.</strong> (<em>proportional hazards, the baseline held</em>) <em>Let the cumulative hazard of unit</em> <span class="math notranslate nohighlight">\(i\)</span> <em>be</em> <span class="math notranslate nohighlight">\(e^{x_i' k} H_0(t; \psi)\)</span>, <em>with a baseline that for each</em> <span class="math notranslate nohighlight">\(\psi\)</span> <em>is 0 at the start of its range, continuous, strictly rising and without a bound, with a density. At a held</em> <span class="math notranslate nohighlight">\(\psi\)</span> <em>Theorem 2, Theorem 3, Theorem 4 and Theorem 6 hold with</em>
+<span class="math notranslate nohighlight">\(H_0(t; \psi)\)</span> <em>in the place of</em> <span class="math notranslate nohighlight">\(t^\beta\)</span>. <em>The middle rule is</em> <span class="math notranslate nohighlight">\(H_0(a) + H_0(b) \ge H_0(l) + H_0(r)\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is continuous in</em> <span class="math notranslate nohighlight">\((\psi, k)\)</span>, <em>all peaks lie, under these conditions, on one surface</em> <span class="math notranslate nohighlight">\((\psi, k(\psi))\)</span> <em>over the numbers of the baseline, and are the peaks of</em> <span class="math notranslate nohighlight">\(\ell^*(\psi)\)</span>.</p>
+<p><em>Proof.</em> The proofs use of <span class="math notranslate nohighlight">\(t^\beta\)</span> that it rises strictly from 0 without a bound, so that <span class="math notranslate nohighlight">\(A &gt; 0\)</span> if and only if the row starts inside, and so on; and that an exact failure adds <span class="math notranslate nohighlight">\(s\)</span> and a term that does not depend on <span class="math notranslate nohighlight">\(k\)</span>, here <span class="math notranslate nohighlight">\(\log h_0(a; \psi)\)</span>. Theorem 1 (a) and (b), with <span class="math notranslate nohighlight">\(\psi\)</span> for <span class="math notranslate nohighlight">\(\beta\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><span class="math notranslate nohighlight">\(x_i\)</span> has a 1 in front only if the model has a number of its own for the level. If the baseline has a factor, <span class="math notranslate nohighlight">\(H_0 = \lambda H_1\)</span>, that is this number, and it goes into <span class="math notranslate nohighlight">\(k\)</span>. If it has none, <span class="math notranslate nohighlight">\(k\)</span> is the coefficients alone, and the full rank and the directions <span class="math notranslate nohighlight">\(\kappa\)</span> are those of the covariates without the 1. So what is left to
+search, however many covariates there are, has</p>
+<ul class="simple">
+<li><p>no number for an Exponential baseline, and one for a Weibull, a Gumbel or a Gompertz whose hazard rises;</p></li>
+<li><p>two for a LogLogistic or a LogNormal baseline.</p></li>
+</ul>
+<p>For a LogLogistic baseline, <span class="math notranslate nohighlight">\(H_0 = \log(1 + (t / \alpha)^\beta)\)</span>, a failure at <span class="math notranslate nohighlight">\(a\)</span> watched from the start has the middle rule if and only if <span class="math notranslate nohighlight">\(r^\beta \le 2 a^\beta + a^{2 \beta} / \alpha^\beta\)</span>: wherever the Weibull with the same shape has it, and further.</p>
+<p><strong>Theorem 10.</strong> (<em>the shape alone is not enough</em>) <em>With a LogLogistic baseline at a held shape, and with a LogNormal baseline at a held spread, a proportional hazards regression can have two peaks in the scale and the coefficient, with failures at known ages alone and no windows.</em></p>
+<p><em>Proof.</em> There is one covariate, 0 for one unit and 1 for <span class="math notranslate nohighlight">\(n\)</span> others. By Theorem 9 there is one best coefficient <span class="math notranslate nohighlight">\(\gamma\)</span> at each scale. (It exists: the units with a 1 start and end inside.) <span class="math notranslate nohighlight">\(n\)</span> failures at the same age add <span class="math notranslate nohighlight">\(n [\log h_0 + \gamma - e^\gamma H_0]\)</span>, which is highest at
+<span class="math notranslate nohighlight">\(e^\gamma = 1 / H_0\)</span>, with <span class="math notranslate nohighlight">\(n [\log(h_0 / H_0) - 1]\)</span>. The peaks are those of what is left, a function of the scale, by Theorem 1.</p>
+<p><em>LogLogistic,</em> shape 1, <span class="math notranslate nohighlight">\(w = 1 / \alpha\)</span>: <span class="math notranslate nohighlight">\(H_0 = \log(1 + w t)\)</span>, <span class="math notranslate nohighlight">\(h_0 = w / (1 + w t)\)</span>. Let <span class="math notranslate nohighlight">\(n = 8\)</span> units fail at 1, and the one with a 0 at <span class="math notranslate nohighlight">\(\epsilon = e^{-20}\)</span>. The slope in <span class="math notranslate nohighlight">\(\log w\)</span> is</p>
+<div class="math notranslate nohighlight">
+\[1 - \frac{2 \epsilon w}{1 + \epsilon w} + 8 \left[ \frac{1}{1 + w} - \frac{w}{(1 + w) \log(1 + w)} \right] .\]</div>
+<p>As <span class="math notranslate nohighlight">\(w \to 0\)</span> it tends to 1. At <span class="math notranslate nohighlight">\(w = 4\)</span> it is below <span class="math notranslate nohighlight">\(1 + 8 (0.2 - 0.8 / 1.61) &lt; -1.3\)</span>. At <span class="math notranslate nohighlight">\(w = e^{10}\)</span> it is above <span class="math notranslate nohighlight">\(1 - 2 e^{-10} - 8 / 10 &gt; 0.19\)</span>. As <span class="math notranslate nohighlight">\(w \to \infty\)</span> it tends to <span class="math notranslate nohighlight">\(-1\)</span>. So the signs are <span class="math notranslate nohighlight">\(+, -, +, -\)</span>, and there is a highest point between the first two and one between the last two. Each is a peak, as the function is
+analytic and not level.</p>
+<p><em>LogNormal,</em> spread 1, <span class="math notranslate nohighlight">\(v = -\mu\)</span>. Let <span class="math notranslate nohighlight">\(n = 128\)</span> units fail at the log age 0, and the one with a 0 at <span class="math notranslate nohighlight">\(-40\)</span>. That one adds <span class="math notranslate nohighlight">\(-(v - 40)^2 / 2\)</span> and a constant. With <span class="math notranslate nohighlight">\(h\)</span> the hazard of the standard normal law and <span class="math notranslate nohighlight">\(H\)</span> its cumulative hazard, <span class="math notranslate nohighlight">\(h' / h = h - v\)</span>, so the slope in <span class="math notranslate nohighlight">\(v\)</span> is</p>
+<div class="math notranslate nohighlight">
+\[40 - v + 128 \left[ h(v) - v - h(v) / H(v) \right] .\]</div>
+<p>As <span class="math notranslate nohighlight">\(v \to -\infty\)</span>, <span class="math notranslate nohighlight">\(h / H &lt; |v| + 1 / |v| + 1\)</span> and <span class="math notranslate nohighlight">\(h - v &gt; |v|\)</span>, so it tends to <span class="math notranslate nohighlight">\(+\infty\)</span>. At <span class="math notranslate nohighlight">\(v = 0\)</span>, <span class="math notranslate nohighlight">\(h = \sqrt{2 / \pi} &lt; 0.798\)</span> and <span class="math notranslate nohighlight">\(H = \log 2\)</span>, so it is <span class="math notranslate nohighlight">\(40 + 128 \sqrt{2 / \pi} \, (1 - 1 / \log 2) &lt; 40 - 45\)</span>. At <span class="math notranslate nohighlight">\(v = 20\)</span>, <span class="math notranslate nohighlight">\(20 &lt; h &lt; 20.05\)</span> and <span class="math notranslate nohighlight">\(H &gt; 200\)</span>, so it is above <span class="math notranslate nohighlight">\(20 - 128 \times 0.101 &gt; 7\)</span>. As <span class="math notranslate nohighlight">\(v \to
+\infty\)</span>, <span class="math notranslate nohighlight">\(0 &lt; h - v &lt; 1 / v\)</span>, so it tends to <span class="math notranslate nohighlight">\(-\infty\)</span>. The signs are the same. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>This says nothing against a fit with the shape free. It says that a search over the shape alone, with one climb in the rest at each, is not safe for these two; one over both numbers of the baseline is.</p>
+<p><strong>Accelerated failure time.</strong> There the covariates move the (log) age, and it is another question.</p>
+<ul class="simple">
+<li><p><em>Weibull:</em> the same as proportional hazards at each shape; all of this page.</p></li>
+<li><p><em>LogNormal:</em> Theorem 7, always one curve.</p></li>
+<li><p><em>LogLogistic, no windows:</em> one curve in the spread. With the spread 1 and the place <span class="math notranslate nohighlight">\(m = x_i' c\)</span>, a range from <span class="math notranslate nohighlight">\(a\)</span> to <span class="math notranslate nohighlight">\(b\)</span> (or a failure, <span class="math notranslate nohighlight">\(a = b\)</span>) adds <span class="math notranslate nohighlight">\(m - \log(e^a + e^m) - \log(e^b + e^m)\)</span>, a running unit <span class="math notranslate nohighlight">\(- \log(1 + e^{a - m})\)</span> and one found failed <span class="math notranslate nohighlight">\(- \log(1 + e^{m - b})\)</span>, but for constants. Each is strictly concave in
+<span class="math notranslate nohighlight">\(m\)</span>, so the sum is in <span class="math notranslate nohighlight">\(c\)</span>. It has a highest point if and only if no <span class="math notranslate nohighlight">\(\kappa \ne 0\)</span> is as in Theorem 7:
+a row that starts inside tends to <span class="math notranslate nohighlight">\(-\infty\)</span> as its place goes to <span class="math notranslate nohighlight">\(-\infty\)</span>, so has a slope below 0 there, by concavity, and one that does not is bounded and has the slope 0 at infinity; the mirror image for the other side.</p></li>
+<li><p><em>LogLogistic, with late entry:</em> false already without a covariate (the counting page, Theorem 3).</p></li>
+</ul>
+</section>
+<section id="what-is-open">
+<h2>What is open<a class="headerlink" href="#what-is-open" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>The largest number of humps for rows other than failures and running units.</p></li>
+<li><p>For shapes above <span class="math notranslate nohighlight">\(\bar\beta\)</span> and without (3) the best answers can lie off every curve (Theorem 5a). Whether the data show beforehand when they do is not known. (3) is needed for the rows of one value by themselves; for the sum over several values it is only enough.</p></li>
+<li><p>The ends named as not worked out, and for the Weibull the ends with windows that end.</p></li>
+<li><p>For the baselines of Theorem 10: whether the whole likelihood, with the shape free as well, can have two peaks without windows.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="other_measures.html" class="btn btn-neutral float-left" title="Proofs for the Measures Other Than the Likelihood" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="quick_shapes.html" class="btn btn-neutral float-right" title="Proofs: Likelihood-ratio Bounds of Two Shape Families" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

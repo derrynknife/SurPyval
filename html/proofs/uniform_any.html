@@ -1,0 +1,433 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Uniform for Any Data &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The Weibull Shape for Any Rows in Any Windows" href="weibull_direct_any.html" />
+    <link rel="prev" title="Counting the Peaks by Going Round Them" href="turning_count.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Uniform for Any Data</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-likelihood">The likelihood</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#failures-alone">Failures alone</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-limited-share">A limited share</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#no-windows">No windows</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#failures-and-units-still-running">Failures, and units still running</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#any-data">Any data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-ceiling">A ceiling</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#no-best-answer">No best answer</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Uniform for Any Data</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/uniform_any.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-uniform-for-any-data">
+<h1>The Uniform for Any Data<a class="headerlink" href="#the-uniform-for-any-data" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em> A Uniform has two parameters, its ends <span class="math notranslate nohighlight">\(a &lt; b\)</span>. On failures at known ages they are the first and the last failure. This page says what they are for any mix of units: failed at a known age, found failed, still running, failed between two ages, each seen through a window of its own or without one. It says when there is a best answer, when there is one only, how to find it, and how to show that no other pair of ends is better.</p>
+<p><em>What is known already.</em> That the first and the last failure are the estimates for failures alone is in every textbook. Theorem 3 is the usual argument for a likelihood that is concave in the line <span class="math notranslate nohighlight">\(u x + v\)</span>, as for a Normal or a Logistic. Bounding a difference of concave functions from above over a triangle, and dropping the triangles that cannot hold the best, is standard in global optimisation (Horst and Tuy 1996). Nothing on this page is claimed as new.</p>
+<section id="the-likelihood">
+<h2>The likelihood<a class="headerlink" href="#the-likelihood" title="Link to this heading"></a></h2>
+<p>Unit <span class="math notranslate nohighlight">\(i\)</span> has the count or weight <span class="math notranslate nohighlight">\(w_i &gt; 0\)</span> and is seen through the window <span class="math notranslate nohighlight">\(W_i = (t_i, r_i]\)</span>: it entered at the age <span class="math notranslate nohighlight">\(t_i\)</span>, <span class="math notranslate nohighlight">\(-\infty\)</span> for a unit seen from the start, and is in the data only as it failed by <span class="math notranslate nohighlight">\(r_i\)</span>, <span class="math notranslate nohighlight">\(\infty\)</span> where nothing of the kind holds. Either it failed at the known age <span class="math notranslate nohighlight">\(x_i \in W_i\)</span>, or it is known to have failed in a range <span class="math notranslate nohighlight">\(S_i = (s_i, e_i] \subset W_i\)</span>, shorter than <span class="math notranslate nohighlight">\(W_i\)</span>: <span class="math notranslate nohighlight">\(e_i = r_i\)</span> for a unit still running at <span class="math notranslate nohighlight">\(s_i\)</span>, <span class="math notranslate nohighlight">\(s_i = t_i\)</span> for one found failed at <span class="math notranslate nohighlight">\(e_i\)</span>. (A range that is the whole window says nothing, and is left out.)</p>
+<p>For an interval <span class="math notranslate nohighlight">\(A\)</span> let <span class="math notranslate nohighlight">\(|A|_{ab}\)</span> be the length of what of it lies in <span class="math notranslate nohighlight">\([a, b]\)</span>. For <span class="math notranslate nohighlight">\(A = (s, e]\)</span> that is <span class="math notranslate nohighlight">\(\min(b, e) - \max(a, s)\)</span>, or 0 where this is below 0.</p>
+<p><strong>Lemma 1.</strong> <em>The log-likelihood is</em></p>
+<div class="math notranslate nohighlight">
+\[L(a, b) = \sum_{\text{ranges}} w_i \log |S_i|_{ab} - \sum_{\text{all}} w_i \log |W_i|_{ab} ,\]</div>
+<p><em>where every known age lies in</em> <span class="math notranslate nohighlight">\([a, b]\)</span> <em>and every</em> <span class="math notranslate nohighlight">\(|S_i|_{ab} &gt; 0\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(- \infty\)</span> <em>elsewhere.</em></p>
+<p><em>Proof.</em> The chance of an interval is its length in <span class="math notranslate nohighlight">\([a, b]\)</span> over <span class="math notranslate nohighlight">\(b - a\)</span>, and the density at a known age in <span class="math notranslate nohighlight">\([a, b]\)</span> is 1 over <span class="math notranslate nohighlight">\(b - a\)</span>. Each unit adds the log of its chance, or density, over the chance of its window. The <span class="math notranslate nohighlight">\(b - a\)</span> cancel. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So each range adds at most 0. Write <span class="math notranslate nohighlight">\(x_{(1)}\)</span> and <span class="math notranslate nohighlight">\(x_{(m)}\)</span> for the first and the last known age, if there is one, and</p>
+<div class="math notranslate nohighlight">
+\[\alpha = \min ( x_{(1)}, \min_{\text{ranges}} e_i ) , \qquad \beta = \max ( x_{(m)}, \max_{\text{ranges}} s_i ) .\]</div>
+<p><span class="math notranslate nohighlight">\(L\)</span> is above <span class="math notranslate nohighlight">\(- \infty\)</span> only for <span class="math notranslate nohighlight">\(a \le \alpha\)</span> and <span class="math notranslate nohighlight">\(b \ge \beta\)</span>.</p>
+</section>
+<section id="failures-alone">
+<h2>Failures alone<a class="headerlink" href="#failures-alone" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>Let every unit have failed at a known age, not all at one, and let</em> <span class="math notranslate nohighlight">\(x_{(1)} &lt; r_i\)</span> <em>for every unit that failed at</em> <span class="math notranslate nohighlight">\(x_{(1)}\)</span>. <em>Then no answer is better than</em> <span class="math notranslate nohighlight">\(a = x_{(1)}\)</span>, <span class="math notranslate nohighlight">\(b = x_{(m)}\)</span>, <em>whatever the windows, counts and weights. The best</em> <span class="math notranslate nohighlight">\(a\)</span> <em>is this one only. So is the best</em> <span class="math notranslate nohighlight">\(b\)</span> <em>if some</em> <span class="math notranslate nohighlight">\(r_i &gt; x_{(m)}\)</span>; <em>if none is, every</em> <span class="math notranslate nohighlight">\(b \ge x_{(m)}\)</span> <em>is as good. If a unit that failed at</em> <span class="math notranslate nohighlight">\(x_{(1)}\)</span> <em>has</em> <span class="math notranslate nohighlight">\(r_i = x_{(1)}\)</span>, <em>the likelihood has no upper limit.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(L = - \sum w_i \log |W_i|_{ab}\)</span>, and no <span class="math notranslate nohighlight">\(|W_i|_{ab}\)</span> is larger for a narrower <span class="math notranslate nohighlight">\([a, b]\)</span> that holds all the ages. So no answer is better. Let <span class="math notranslate nohighlight">\(a &lt; x_{(1)}\)</span>. For the unit that failed at <span class="math notranslate nohighlight">\(x_{(1)}\)</span>, <span class="math notranslate nohighlight">\(t_i &lt; x_{(1)} &lt; r_i\)</span>. So its <span class="math notranslate nohighlight">\(|W_i|_{ab}\)</span> falls strictly as <span class="math notranslate nohighlight">\(a\)</span> goes up to <span class="math notranslate nohighlight">\(x_{(1)}\)</span>. Let <span class="math notranslate nohighlight">\(b &gt; x_{(m)}\)</span>. For a unit with <span class="math notranslate nohighlight">\(r_i &gt; x_{(m)}\)</span> the <span class="math notranslate nohighlight">\(|W_i|_{ab}\)</span> falls strictly as <span class="math notranslate nohighlight">\(b\)</span> comes down to <span class="math notranslate nohighlight">\(x_{(m)}\)</span>, as <span class="math notranslate nohighlight">\(t_i &lt; x_i \le x_{(m)}\)</span>. If there is none, <span class="math notranslate nohighlight">\(\min(b, r_i) = r_i\)</span> for all, and <span class="math notranslate nohighlight">\(b\)</span> does not enter.</p>
+<p>With <span class="math notranslate nohighlight">\(r_i = x_{(1)}\)</span> that unit’s <span class="math notranslate nohighlight">\(|W_i|_{ab}\)</span> is <span class="math notranslate nohighlight">\(x_{(1)} - \max(a, t_i)\)</span>, which goes to 0 as <span class="math notranslate nohighlight">\(a\)</span> goes up to <span class="math notranslate nohighlight">\(x_{(1)}\)</span>, and the others stay below <span class="math notranslate nohighlight">\(|W_i|\)</span>, or below <span class="math notranslate nohighlight">\(b - a\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="a-limited-share">
+<h2>A limited share<a class="headerlink" href="#a-limited-share" title="Link to this heading"></a></h2>
+<p>Here a share <span class="math notranslate nohighlight">\(p\)</span> of the units fails, by a Uniform, and the rest never does. Units failed at a known age or are still running, and <span class="math notranslate nohighlight">\(r_i = \infty\)</span> for those that run.</p>
+<p><strong>Theorem 2.</strong> <em>Let two failures at least differ in age, and none at</em> <span class="math notranslate nohighlight">\(x_{(1)}\)</span> <em>have</em> <span class="math notranslate nohighlight">\(r_i = x_{(1)}\)</span>. <em>For every</em> <span class="math notranslate nohighlight">\((a, b, p)\)</span> <em>there is a</em> <span class="math notranslate nohighlight">\(p'\)</span> <em>so that</em> <span class="math notranslate nohighlight">\((x_{(1)}, x_{(m)}, p')\)</span> <em>is as good or better, whenever the units entered. If no unit entered after</em> <span class="math notranslate nohighlight">\(x_{(1)}\)</span> <em>and no window ends, there is one best</em> <span class="math notranslate nohighlight">\(p\)</span> <em>only.</em></p>
+<p><em>Proof.</em> The hazard is 0 outside <span class="math notranslate nohighlight">\([a, b]\)</span>, and inside it is</p>
+<div class="math notranslate nohighlight">
+\[h(t) = \frac{p / (b - a)}{1 - p (t - a) / (b - a)} = \frac{1}{K - t} , \qquad K = a + \frac{b - a}{p} \ge b .\]</div>
+<p>A failure adds <span class="math notranslate nohighlight">\(\log h(x_i) - H(t_i, x_i) - \log ( 1 - e^{- H(t_i, r_i)} )\)</span>, a running unit <span class="math notranslate nohighlight">\(- H(t_i, s_i)\)</span>, with <span class="math notranslate nohighlight">\(H(s, t)\)</span> the hazard added up from <span class="math notranslate nohighlight">\(s\)</span> to <span class="math notranslate nohighlight">\(t\)</span>. The third term is 0 without an end of the window.</p>
+<p>Hold <span class="math notranslate nohighlight">\(K\)</span> and <span class="math notranslate nohighlight">\(b\)</span> and move <span class="math notranslate nohighlight">\(a\)</span> up to <span class="math notranslate nohighlight">\(x_{(1)}\)</span>. The <span class="math notranslate nohighlight">\(h(x_i)\)</span> stay. For a running unit <span class="math notranslate nohighlight">\(H\)</span> falls or stays. For a failure both <span class="math notranslate nohighlight">\(H(t_i, x_i)\)</span> and <span class="math notranslate nohighlight">\(H(t_i, r_i)\)</span> fall by the same <span class="math notranslate nohighlight">\(\delta \ge 0\)</span>, as <span class="math notranslate nohighlight">\(x_i \ge x_{(1)}\)</span>: so <span class="math notranslate nohighlight">\(e^{- H(t_i, x_i)}\)</span> rises and <span class="math notranslate nohighlight">\(1 - e^{- H(t_i, r_i)}\)</span> falls. So nothing is lost. Now hold <span class="math notranslate nohighlight">\(K\)</span> and <span class="math notranslate nohighlight">\(a\)</span> and move <span class="math notranslate nohighlight">\(b\)</span> down to <span class="math notranslate nohighlight">\(x_{(m)}\)</span>. <span class="math notranslate nohighlight">\(K \ge b\)</span> still holds, the <span class="math notranslate nohighlight">\(h(x_i)\)</span> and <span class="math notranslate nohighlight">\(H(t_i, x_i)\)</span> stay, and the other two <span class="math notranslate nohighlight">\(H\)</span> fall or stay. Again nothing is lost. The share is then <span class="math notranslate nohighlight">\(p' = (x_{(m)} - x_{(1)}) / (K - x_{(1)})\)</span>.</p>
+<p>With both ends there, no late entry and no end of a window, let <span class="math notranslate nohighlight">\(e_i = \min(s_i, x_{(m)})\)</span> for the units still running at some <span class="math notranslate nohighlight">\(s_i &gt; x_{(1)}\)</span>. A failure adds <span class="math notranslate nohighlight">\(- w_i \log(K - x_{(1)})\)</span> and a running unit <span class="math notranslate nohighlight">\(w_i \log ((K - e_i) / (K - x_{(1)}))\)</span>. With <span class="math notranslate nohighlight">\(N\)</span> the weight of the failures</p>
+<div class="math notranslate nohighlight">
+\[(K - x_{(1)}) \frac{dL}{dK} = - N + \sum_{\text{running}} w_i \left[ \frac{K - x_{(1)}}{K - e_i} - 1 \right] .\]</div>
+<p>Each bracket falls strictly to 0 as <span class="math notranslate nohighlight">\(K\)</span> grows. So the slope is below 0 from some <span class="math notranslate nohighlight">\(K\)</span> on, and above 0 before that or nowhere. The best <span class="math notranslate nohighlight">\(K\)</span> is where it changes its sign, or <span class="math notranslate nohighlight">\(x_{(m)}\)</span>, a share of 1. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="no-windows">
+<h2>No windows<a class="headerlink" href="#no-windows" title="Link to this heading"></a></h2>
+<p><strong>Theorem 3.</strong> <em>Let no unit have a window</em> (<span class="math notranslate nohighlight">\(W_i\)</span> <em>is the whole line for all</em>). <em>With</em> <span class="math notranslate nohighlight">\(u = 1 / (b - a)\)</span>, <span class="math notranslate nohighlight">\(v = - a / (b - a)\)</span> <em>the log-likelihood is concave. And:</em></p>
+<p><em>(a) If</em> <span class="math notranslate nohighlight">\(\beta &lt; \alpha\)</span>, <em>every</em> <span class="math notranslate nohighlight">\([a, b]\)</span> <em>between the two has</em> <span class="math notranslate nohighlight">\(L = 0\)</span>, <em>the highest there is: many answers are equally good.</em></p>
+<p><em>(b) If</em> <span class="math notranslate nohighlight">\(\alpha = \beta\)</span>, <em>there is no single best answer: with a failure at that age</em> <span class="math notranslate nohighlight">\(L\)</span> <em>has no upper limit, and without one every narrow enough law about it with the best share before it is equally good.</em></p>
+<p><em>(c) If</em> <span class="math notranslate nohighlight">\(\alpha &lt; \beta\)</span> <em>and a unit failed at a known age or between two finite ages, there is exactly one best answer.</em></p>
+<p><em>(d) If</em> <span class="math notranslate nohighlight">\(\alpha &lt; \beta\)</span> <em>and all units are found failed or still running, there is exactly one best answer where the mean age of those found failed is above that of those still running, and none otherwise.</em></p>
+<p><em>Proof.</em> The chance of a law’s failing by <span class="math notranslate nohighlight">\(x\)</span> is <span class="math notranslate nohighlight">\(F(x) = \min(1, \max(0, u x + v))\)</span>. So the chance of a range is</p>
+<div class="math notranslate nohighlight">
+\[N_i(u, v) = \min(1, u e_i + v) - \max(0, u s_i + v) , \qquad (1)\]</div>
+<p>with 1 for the first term where <span class="math notranslate nohighlight">\(e_i = \infty\)</span> and 0 for the second where <span class="math notranslate nohighlight">\(s_i = - \infty\)</span>. It is concave, as the smaller of two lines less the larger of two. The log of a concave function is concave where that is above 0. A known age adds <span class="math notranslate nohighlight">\(\log u\)</span>. The set where <span class="math notranslate nohighlight">\(L &gt; - \infty\)</span> is <span class="math notranslate nohighlight">\(u &gt; 0\)</span>, <span class="math notranslate nohighlight">\(- \alpha u \le v \le 1 - \beta u\)</span>, but for edges where some <span class="math notranslate nohighlight">\(N_i = 0\)</span>. So <span class="math notranslate nohighlight">\(L\)</span> is concave.</p>
+<p><em>(a)</em> No known age is there, or <span class="math notranslate nohighlight">\(\alpha \le \beta\)</span>. All <span class="math notranslate nohighlight">\([a, b]\)</span> between <span class="math notranslate nohighlight">\(\beta\)</span> and <span class="math notranslate nohighlight">\(\alpha\)</span> lie in every range.</p>
+<p><em>(b)</em> If there is a known age, it is <span class="math notranslate nohighlight">\(\alpha = \beta = c\)</span>. Take <span class="math notranslate nohighlight">\([c - \epsilon, c + \epsilon]\)</span>. Each range that does not hold <span class="math notranslate nohighlight">\(c\)</span> inside it ends or begins there, and has the chance <span class="math notranslate nohighlight">\(\frac12\)</span> once <span class="math notranslate nohighlight">\(\epsilon\)</span> is small. The others have the chance 1, and the known ages add <span class="math notranslate nohighlight">\(- \log 2 \epsilon\)</span>. Without one, let <span class="math notranslate nohighlight">\(F(c) = q\)</span> be held and <span class="math notranslate nohighlight">\(u\)</span> grow. In (1) a range that ends at <span class="math notranslate nohighlight">\(c\)</span> has the chance <span class="math notranslate nohighlight">\(\min(q, (c - s_i) u)\)</span>, one that begins there <span class="math notranslate nohighlight">\(\min(1 - q, (e_i - c) u)\)</span>, one that holds it inside the sum of the two: none falls. From some <span class="math notranslate nohighlight">\(u\)</span> on all are at their limit. So for every law there are narrower ones, a whole ray, that are as good or better.</p>
+<p><em>(c), (d) The set.</em> As <span class="math notranslate nohighlight">\(\alpha &lt; \beta\)</span> the two lines <span class="math notranslate nohighlight">\(v = - \alpha u\)</span> and <span class="math notranslate nohighlight">\(v = 1 - \beta u\)</span> meet at <span class="math notranslate nohighlight">\(u = 1 / (\beta - \alpha)\)</span>, and the closed set <span class="math notranslate nohighlight">\(T\)</span> between them and <span class="math notranslate nohighlight">\(u = 0\)</span> is a triangle. On it <span class="math notranslate nohighlight">\(L\)</span>, with <span class="math notranslate nohighlight">\(- \infty\)</span> where an <span class="math notranslate nohighlight">\(N_i\)</span> is 0, is upper semicontinuous, so it has a highest value on <span class="math notranslate nohighlight">\(T\)</span>. That is above <span class="math notranslate nohighlight">\(- \infty\)</span>, as every <span class="math notranslate nohighlight">\(N_i &gt; 0\)</span> inside. It is a best answer if it is taken at a <span class="math notranslate nohighlight">\(u &gt; 0\)</span>.</p>
+<p><em>(c) One exists.</em> At <span class="math notranslate nohighlight">\(u = 0\)</span> a known age has the density 0 and a range between finite ages the chance 0. So <span class="math notranslate nohighlight">\(L = - \infty\)</span> there.</p>
+<p><em>One only.</em> Let <span class="math notranslate nohighlight">\(L\)</span> be highest at two points of <span class="math notranslate nohighlight">\(T\)</span> with <span class="math notranslate nohighlight">\(u &gt; 0\)</span>. By concavity it is level between them. A sum of concave functions that is level has only terms that are straight, so each <span class="math notranslate nohighlight">\(\log N_i\)</span> is straight on that stretch. A concave function whose log is straight is constant: <span class="math notranslate nohighlight">\(e^{c + d t}\)</span> is convex, strictly for <span class="math notranslate nohighlight">\(d \ne 0\)</span>. So each <span class="math notranslate nohighlight">\(N_i\)</span> is constant there, and so is <span class="math notranslate nohighlight">\(u\)</span> if there is a known age.</p>
+<p>Suppose first that <span class="math notranslate nohighlight">\(u\)</span> is constant and <span class="math notranslate nohighlight">\(v\)</span> is not. In an open part of the stretch each <span class="math notranslate nohighlight">\(N_i\)</span> is by one of its formulas, and does not depend on <span class="math notranslate nohighlight">\(v\)</span>: it is 1, or <span class="math notranslate nohighlight">\((e_i - s_i) u\)</span>. The point is inside <span class="math notranslate nohighlight">\(T\)</span> or on none of its two slanted sides, as these are met at one <span class="math notranslate nohighlight">\(v\)</span> each. So at a slightly larger <span class="math notranslate nohighlight">\(u\)</span> the same formulas hold, and <span class="math notranslate nohighlight">\(L\)</span> is higher if there is a known age or a range of the second kind. If there is neither, all <span class="math notranslate nohighlight">\(N_i = 1\)</span>, so <span class="math notranslate nohighlight">\([a, b]\)</span> lies in every range and <span class="math notranslate nohighlight">\(\beta \le a &lt; b \le \alpha\)</span>, against <span class="math notranslate nohighlight">\(\alpha &lt; \beta\)</span>.</p>
+<p>Suppose now that <span class="math notranslate nohighlight">\(u\)</span> is not constant. Then there is no known age, and <span class="math notranslate nohighlight">\(u x + v\)</span> is constant for one <span class="math notranslate nohighlight">\(x = c\)</span> only. So each <span class="math notranslate nohighlight">\(N_i\)</span> is 1, or <span class="math notranslate nohighlight">\(F(c)\)</span> for a range that ends at <span class="math notranslate nohighlight">\(c\)</span> and begins at <span class="math notranslate nohighlight">\(a\)</span> or before, or <span class="math notranslate nohighlight">\(1 - F(c)\)</span> for one that begins at <span class="math notranslate nohighlight">\(c\)</span> and ends at <span class="math notranslate nohighlight">\(b\)</span> or after. (<span class="math notranslate nohighlight">\((e_i - s_i) u\)</span> is not constant.) If all are 1, <span class="math notranslate nohighlight">\([a, b]\)</span> lies in every range, as above. If not, <span class="math notranslate nohighlight">\(0 &lt; F(c) &lt; 1\)</span>, so <span class="math notranslate nohighlight">\(a &lt; c &lt; b\)</span>, and <span class="math notranslate nohighlight">\(c\)</span> lies in the closure of every range: <span class="math notranslate nohighlight">\(\beta \le c \le \alpha\)</span>. Both are against <span class="math notranslate nohighlight">\(\alpha &lt; \beta\)</span>.</p>
+<p><em>(d)</em> The proof that there is one only did not use what (c) asks for. At <span class="math notranslate nohighlight">\(u = 0\)</span> the value is <span class="math notranslate nohighlight">\(N_1 \log v + N_2 \log(1 - v)\)</span>, with <span class="math notranslate nohighlight">\(N_1\)</span> the weight of the units found failed and <span class="math notranslate nohighlight">\(N_2\)</span> of those still running; both are there, or <span class="math notranslate nohighlight">\(\alpha\)</span> or <span class="math notranslate nohighlight">\(\beta\)</span> would be infinite. It is highest at <span class="math notranslate nohighlight">\(v_0 = N_1 / (N_1 + N_2)\)</span> alone. The slope of <span class="math notranslate nohighlight">\(L\)</span> in <span class="math notranslate nohighlight">\(u\)</span> there is</p>
+<div class="math notranslate nohighlight">
+\[\frac{1}{v_0} \sum_{\text{found}} w_i e_i - \frac{1}{1 - v_0} \sum_{\text{running}} w_i s_i = (N_1 + N_2) (\bar e - \bar s) ,\]</div>
+<p>and that in <span class="math notranslate nohighlight">\(v\)</span> is 0. If it is above 0, <span class="math notranslate nohighlight">\(L\)</span> is higher at a <span class="math notranslate nohighlight">\(u &gt; 0\)</span>, and the highest point is there. If not, by concavity <span class="math notranslate nohighlight">\(L\)</span> is nowhere above its value at <span class="math notranslate nohighlight">\((0, v_0)\)</span>. A point with <span class="math notranslate nohighlight">\(u &gt; 0\)</span> that is as high would make <span class="math notranslate nohighlight">\(L\)</span> level between the two, and the argument for one only holds on that stretch too. So no law is as good as the limit. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Example.</em> Failures at 3, 5 and 9 and a unit still running at 12: <span class="math notranslate nohighlight">\(a = 3\)</span>, and <span class="math notranslate nohighlight">\(b\)</span> is highest in <span class="math notranslate nohighlight">\(\log(b - 12) - 4 \log(b - 3)\)</span>, so <span class="math notranslate nohighlight">\(b = 3 + 4 \cdot 9 / 3 = 15\)</span>. In general, with <span class="math notranslate nohighlight">\(a = x_{(1)}\)</span> and the weight <span class="math notranslate nohighlight">\(R\)</span> still running at one age <span class="math notranslate nohighlight">\(c \ge x_{(m)}\)</span> among the weight <span class="math notranslate nohighlight">\(N\)</span> of all, <span class="math notranslate nohighlight">\(b = a + N (c - a) / (N - R)\)</span>.</p>
+</section>
+<section id="failures-and-units-still-running">
+<h2>Failures, and units still running<a class="headerlink" href="#failures-and-units-still-running" title="Link to this heading"></a></h2>
+<p><strong>Theorem 4.</strong> <em>Let units have failed at known ages, in any windows, or be still running with</em> <span class="math notranslate nohighlight">\(r_i = \infty\)</span>, <em>whenever they entered. Let</em> <span class="math notranslate nohighlight">\(x_{(1)} &lt; \beta\)</span>, <em>and let no unit that failed at</em> <span class="math notranslate nohighlight">\(x_{(1)}\)</span> <em>have</em> <span class="math notranslate nohighlight">\(r_i = x_{(1)}\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(a = x_{(1)}\)</span> <em>is the best one for every</em> <span class="math notranslate nohighlight">\(b\)</span>. <em>If a failure has</em> <span class="math notranslate nohighlight">\(r_i = \infty\)</span>, <em>there is a best answer. If no unit entered after</em> <span class="math notranslate nohighlight">\(x_{(1)}\)</span> <em>and no window ends, there is one only.</em></p>
+<p><em>Proof.</em> A failure adds <span class="math notranslate nohighlight">\(- \log |W_i|_{ab}\)</span>, which does not fall as <span class="math notranslate nohighlight">\(a\)</span> rises to <span class="math notranslate nohighlight">\(x_{(1)}\)</span>. A running unit adds the log of <span class="math notranslate nohighlight">\((b - \max(a, s_i)) / (b - \max(a, t_i))\)</span>: the same for all <span class="math notranslate nohighlight">\(a \le t_i\)</span>, rising from there to <span class="math notranslate nohighlight">\(s_i\)</span>, and 1 after that. So <span class="math notranslate nohighlight">\(a = x_{(1)}\)</span> is best, and strictly so: for the unit that failed at <span class="math notranslate nohighlight">\(x_{(1)}\)</span> the <span class="math notranslate nohighlight">\(|W_i|_{ab}\)</span> falls strictly.</p>
+<p>With <span class="math notranslate nohighlight">\(\hat t_i = \max(t_i, x_{(1)})\)</span> and <span class="math notranslate nohighlight">\(\hat s_i = \max(s_i, x_{(1)})\)</span></p>
+<div class="math notranslate nohighlight">
+\[\frac{dL}{db} = \sum_{\text{running}} w_i \left[ \frac{1}{b - \hat s_i} - \frac{1}{b - \hat t_i} \right] - \sum_{\text{failed}, \; r_i &gt; b} \frac{w_i}{b - \hat t_i} . \qquad (2)\]</div>
+<p>For large <span class="math notranslate nohighlight">\(b\)</span> the brackets are below a constant times <span class="math notranslate nohighlight">\(1 / b^2\)</span> and the last sum is above a constant times <span class="math notranslate nohighlight">\(1 / b\)</span> if a failure has <span class="math notranslate nohighlight">\(r_i = \infty\)</span>. So <span class="math notranslate nohighlight">\(L\)</span> falls from some <span class="math notranslate nohighlight">\(b\)</span> on. On <span class="math notranslate nohighlight">\([\beta, b]\)</span> it is upper semicontinuous, so it has a highest value. (If all <span class="math notranslate nohighlight">\(r_i\)</span> of failures are finite, (2) is at least 0 beyond the largest of them: <span class="math notranslate nohighlight">\(L\)</span> rises there as long as <span class="math notranslate nohighlight">\(b\)</span> does, or does not depend on it.)</p>
+<p>If all <span class="math notranslate nohighlight">\(\hat t_i = x_{(1)}\)</span> and no window ends, (2) times <span class="math notranslate nohighlight">\(b - x_{(1)}\)</span> is <span class="math notranslate nohighlight">\(- N + \sum w_i (b - x_{(1)}) / (b - \hat s_i)\)</span>, the sum over the running units and <span class="math notranslate nohighlight">\(N\)</span> the weight of all. It falls strictly, or is constant and below 0. So there is one peak. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The mirror image, from <span class="math notranslate nohighlight">\(x\)</span> to <span class="math notranslate nohighlight">\(- x\)</span>, is for failures and units found failed that were seen from the start: <span class="math notranslate nohighlight">\(b = x_{(m)}\)</span>.</p>
+<p><em>Two peaks.</em> With late entry there can be two. One unit failed at 8 and one at 26 that entered at 24; 6 units ran at 5, having entered at 4, and 5 at 19, having entered at 8. Then <span class="math notranslate nohighlight">\(a = 8\)</span> and <span class="math notranslate nohighlight">\(L\)</span> is highest at <span class="math notranslate nohighlight">\(b = 26\)</span> (<span class="math notranslate nohighlight">\(-8.30583\)</span>) with a second peak at <span class="math notranslate nohighlight">\(b = 34.7944\)</span> (<span class="math notranslate nohighlight">\(-8.30991\)</span>).</p>
+</section>
+<section id="any-data">
+<h2>Any data<a class="headerlink" href="#any-data" title="Link to this heading"></a></h2>
+<p><strong>The domain.</strong> Let <span class="math notranslate nohighlight">\(\alpha &lt; \beta\)</span>. In <span class="math notranslate nohighlight">\((u, v)\)</span> the pairs with <span class="math notranslate nohighlight">\(a \le \alpha\)</span>, <span class="math notranslate nohighlight">\(b \ge \beta\)</span> are again the triangle <span class="math notranslate nohighlight">\(T\)</span> with the corners <span class="math notranslate nohighlight">\((0, 0)\)</span>, <span class="math notranslate nohighlight">\((0, 1)\)</span> and the point of <span class="math notranslate nohighlight">\((\alpha, \beta)\)</span>, without its side <span class="math notranslate nohighlight">\(u = 0\)</span>. By (1), with <span class="math notranslate nohighlight">\(D_i\)</span> the same for the window,</p>
+<div class="math notranslate nohighlight">
+\[L = \sum w_i ( \log N_i - \log D_i ) , \qquad N_i = u \text{ for a known age.} \qquad (3)\]</div>
+<p><strong>Where nothing is reached.</strong> Let <span class="math notranslate nohighlight">\(\Lambda\)</span> be the greatest limit that <span class="math notranslate nohighlight">\(L\)</span> has along any sequence of laws of one of these kinds, <span class="math notranslate nohighlight">\(- \infty\)</span> if there is none:</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(b \to \infty\)</span>, <span class="math notranslate nohighlight">\(a \to - \infty\)</span>, or both;</p></li>
+<li><p><span class="math notranslate nohighlight">\(a \to \alpha\)</span>, where <span class="math notranslate nohighlight">\(\alpha = r_i\)</span> for a range <span class="math notranslate nohighlight">\(S_i = (s_i, r_i]\)</span>: the unit is known to have failed by <span class="math notranslate nohighlight">\(\alpha\)</span>, and in the limit the law begins there;</p></li>
+<li><p><span class="math notranslate nohighlight">\(b \to \beta\)</span>, where <span class="math notranslate nohighlight">\(\beta = t_i\)</span> for a range <span class="math notranslate nohighlight">\(S_i = (t_i, e_i]\)</span>: the unit was alive at <span class="math notranslate nohighlight">\(\beta\)</span>, and in the limit the law ends there.</p></li>
+</ul>
+<p><strong>Theorem 5.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\alpha &lt; \beta\)</span>, <em>and let no unit have failed at a known age</em> <span class="math notranslate nohighlight">\(x_i = \alpha = r_i\)</span>. <em>There is a best answer exactly if some law has</em> <span class="math notranslate nohighlight">\(L \ge \Lambda\)</span>.</p>
+<p><em>Proof.</em> A best answer has <span class="math notranslate nohighlight">\(L \ge \Lambda\)</span>, as <span class="math notranslate nohighlight">\(\Lambda\)</span> is a limit of values. Let some law have <span class="math notranslate nohighlight">\(L \ge \Lambda\)</span>. If it is a best one, all is said. If not, there is a sequence of laws whose values go to the upper limit of <span class="math notranslate nohighlight">\(L\)</span>, which is above <span class="math notranslate nohighlight">\(\Lambda\)</span>. So no part of it is of the three kinds, and a part of it goes to some <span class="math notranslate nohighlight">\((a, b)\)</span> with <span class="math notranslate nohighlight">\(a \le \alpha &lt; \beta \le b\)</span>. There every <span class="math notranslate nohighlight">\(|S_i|_{ab}\)</span> and <span class="math notranslate nohighlight">\(|W_i|_{ab}\)</span> has a limit. If all are above 0, <span class="math notranslate nohighlight">\(L\)</span> is continuous there among the laws with <span class="math notranslate nohighlight">\(a \le \alpha\)</span>, <span class="math notranslate nohighlight">\(b \ge \beta\)</span>, all of which hold the known ages, and the upper limit is taken. If an <span class="math notranslate nohighlight">\(|S_i|_{ab}\)</span> is 0 there, then <span class="math notranslate nohighlight">\(a = e_i = \alpha\)</span> or <span class="math notranslate nohighlight">\(b = s_i = \beta\)</span>. As the sequence is not of the last two kinds, <span class="math notranslate nohighlight">\(e_i &lt; r_i\)</span> or <span class="math notranslate nohighlight">\(t_i &lt; s_i\)</span>, so <span class="math notranslate nohighlight">\(|W_i|_{ab} &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(L\)</span> goes to <span class="math notranslate nohighlight">\(- \infty\)</span>, not to its upper limit. (A known age <span class="math notranslate nohighlight">\(x_i = \alpha = r_i\)</span> has a <span class="math notranslate nohighlight">\(|W_i|_{ab}\)</span> that goes to 0 without an <span class="math notranslate nohighlight">\(|S_i|_{ab}\)</span>: then <span class="math notranslate nohighlight">\(L\)</span> has no upper limit, and there is no best answer. That case is left out here.) <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>What</em> <span class="math notranslate nohighlight">\(\Lambda\)</span> <em>is.</em> Let <span class="math notranslate nohighlight">\(b \to \infty\)</span> with <span class="math notranslate nohighlight">\(a\)</span> held. A unit with <span class="math notranslate nohighlight">\(r_i = \infty\)</span> that is not still running then adds <span class="math notranslate nohighlight">\(- \infty\)</span>, and one that is still running adds 0. The others do not depend on <span class="math notranslate nohighlight">\(b\)</span> once it is beyond all their ends. So <span class="math notranslate nohighlight">\(\Lambda\)</span> along that side is the least upper bound of a function of <span class="math notranslate nohighlight">\(a\)</span> alone, and so with the ends exchanged. With both ends going to infinity a unit with a bounded window adds <span class="math notranslate nohighlight">\(\log (|S_i| / |W_i|)\)</span>, or <span class="math notranslate nohighlight">\(- \log |W_i|\)</span>, one with a window open to one side adds 0 or <span class="math notranslate nohighlight">\(- \infty\)</span>, and the units without a window add at most <span class="math notranslate nohighlight">\(N_1 \log v_0 + N_2 \log (1 - v_0)\)</span> as in Theorem 3 (d), or <span class="math notranslate nohighlight">\(- \infty\)</span>.</p>
+<p><strong>When all agree with one age.</strong> Let <span class="math notranslate nohighlight">\(\beta &lt; \alpha\)</span>. Then every <span class="math notranslate nohighlight">\([a, b]\)</span> between the two has <span class="math notranslate nohighlight">\(L = 0\)</span>, the highest there is without a known age, and <span class="math notranslate nohighlight">\(\beta &lt; \alpha\)</span> rules a known age out: many answers are equally good. Let <span class="math notranslate nohighlight">\(\alpha = \beta = c\)</span>. If a unit failed at <span class="math notranslate nohighlight">\(c\)</span>, then <span class="math notranslate nohighlight">\(L\)</span> has no upper limit: take <span class="math notranslate nohighlight">\([c - \epsilon, c + \epsilon]\)</span>: known ages add at least <span class="math notranslate nohighlight">\(- \log 2 \epsilon\)</span>, and each range has at least half of the law on its side, so a chance of at least <span class="math notranslate nohighlight">\(\frac12\)</span>. If none did, let <span class="math notranslate nohighlight">\(d\)</span> be the distance from <span class="math notranslate nohighlight">\(c\)</span> to the nearest other end of a range or a window. For <span class="math notranslate nohighlight">\(b - a \le d\)</span> the chance of a range that begins or ends at <span class="math notranslate nohighlight">\(c\)</span> is <span class="math notranslate nohighlight">\(F(c)\)</span>, <span class="math notranslate nohighlight">\(1 - F(c)\)</span> or 1, whatever <span class="math notranslate nohighlight">\(b - a\)</span> is. So the laws with <span class="math notranslate nohighlight">\(b - a \le d\)</span> have no single best one among them. The rest is a bounded part of the strip <span class="math notranslate nohighlight">\(- c u \le v \le 1 - c u\)</span>, <span class="math notranslate nohighlight">\(u \le 1 / d\)</span>, for which what follows holds, and Theorem 5 by the same proof, as <span class="math notranslate nohighlight">\(b - a \ge d\)</span> there.</p>
+<p><strong>Theorem 6.</strong> <em>Order all finite ends of ranges and windows and all known ages. While</em> <span class="math notranslate nohighlight">\(a\)</span> <em>and</em> <span class="math notranslate nohighlight">\(b\)</span> <em>each stay between two neighbours,</em></p>
+<div class="math notranslate nohighlight">
+\[L = f(b) + g(a) - M \log (b - a) , \qquad M = \sum_{W_i \supset [a, b], \; S_i \not\supset [a, b]} w_i ,\]</div>
+<p><em>where the sum is over the units whose window holds</em> <span class="math notranslate nohighlight">\([a, b]\)</span> <em>and whose range does not</em> (<em>a known age never does</em>), <em>and</em> <span class="math notranslate nohighlight">\(f\)</span> <em>and</em> <span class="math notranslate nohighlight">\(g\)</span> <em>are sums of logs of</em> <span class="math notranslate nohighlight">\(b - s_i\)</span>, <span class="math notranslate nohighlight">\(b - t_i\)</span>, <span class="math notranslate nohighlight">\(e_i - a\)</span> <em>and</em> <span class="math notranslate nohighlight">\(r_i - a\)</span>, <em>with the weights, plus for ranges and minus for windows, and a constant.</em> <em>A best answer inside such a cell has</em> <span class="math notranslate nohighlight">\(f'(b) = M / (b - a)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(g'(a) = - M / (b - a)\)</span>.</p>
+<p><em>Proof.</em> There each <span class="math notranslate nohighlight">\(|S_i|_{ab}\)</span> is one of <span class="math notranslate nohighlight">\(b - a\)</span>, <span class="math notranslate nohighlight">\(b - s_i\)</span>, <span class="math notranslate nohighlight">\(e_i - a\)</span> and <span class="math notranslate nohighlight">\(e_i - s_i\)</span>, and so with the windows. The <span class="math notranslate nohighlight">\(\log (b - a)\)</span> of a range that holds <span class="math notranslate nohighlight">\([a, b]\)</span> cancels with that of its window, which holds it too. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>There are as many cells as pairs of neighbours, too many to visit. So whole parts of <span class="math notranslate nohighlight">\(T\)</span> are dropped at a time.</p>
+</section>
+<section id="a-ceiling">
+<h2>A ceiling<a class="headerlink" href="#a-ceiling" title="Link to this heading"></a></h2>
+<p><span class="math notranslate nohighlight">\(L\)</span> in (3) is a sum of concave functions less a sum of concave functions. Over a triangle <span class="math notranslate nohighlight">\(\Delta\)</span> in <span class="math notranslate nohighlight">\((u, v)\)</span> with the corners <span class="math notranslate nohighlight">\(P_1, P_2, P_3\)</span> let <span class="math notranslate nohighlight">\(c\)</span> be a point of it with all <span class="math notranslate nohighlight">\(N_i(c) &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(l_i\)</span> the straight function that touches <span class="math notranslate nohighlight">\(\log N_i\)</span> at <span class="math notranslate nohighlight">\(c\)</span> from above:</p>
+<div class="math notranslate nohighlight">
+\[l_i(P) = \log N_i(c) + \frac{\nu_i \cdot (P - c)}{N_i(c)} ,\]</div>
+<p><span class="math notranslate nohighlight">\(\nu_i\)</span> the slope of the formula of <span class="math notranslate nohighlight">\(N_i\)</span> that holds at <span class="math notranslate nohighlight">\(c\)</span>, either of them where two do.</p>
+<p><strong>Theorem 7.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(G\)</span> <em>be any set of units, and the others be ranges. Then on</em> <span class="math notranslate nohighlight">\(\Delta\)</span></p>
+<div class="math notranslate nohighlight">
+\[L \le \max_{j} \sum_{i \in G} w_i \left[ l_i(P_j) - \log D_i(P_j) \right] , \qquad (4)\]</div>
+<p><em>where all</em> <span class="math notranslate nohighlight">\(D_i(P_j) &gt; 0\)</span> <em>for</em> <span class="math notranslate nohighlight">\(i \in G\)</span>. <em>The same holds with a sum of such maxima over a partition of</em> <span class="math notranslate nohighlight">\(G\)</span>.</p>
+<p><em>Proof.</em> A unit that is not in <span class="math notranslate nohighlight">\(G\)</span> adds at most 0. <span class="math notranslate nohighlight">\(\log N_i \le l_i\)</span>, as <span class="math notranslate nohighlight">\(\log N_i\)</span> is concave. <span class="math notranslate nohighlight">\(D_i\)</span> is concave, so <span class="math notranslate nohighlight">\(\log D_i\)</span> is, and <span class="math notranslate nohighlight">\(- \log D_i\)</span> is convex. So the sum over <span class="math notranslate nohighlight">\(G\)</span> is at most a convex function on <span class="math notranslate nohighlight">\(\Delta\)</span>, and that is highest at a corner. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Nothing in this proof needs three corners: (4) holds over any convex figure with a finite number of corners, with the maximum over all of them.</p>
+<p><strong>Boxes.</strong> Let <span class="math notranslate nohighlight">\(a_1 \le a \le a_2\)</span> and <span class="math notranslate nohighlight">\(b_1 \le b \le b_2\)</span> with <span class="math notranslate nohighlight">\(a_2 &lt; b_1\)</span>, all finite. In <span class="math notranslate nohighlight">\((u, v)\)</span> a held <span class="math notranslate nohighlight">\(a\)</span> is the line <span class="math notranslate nohighlight">\(v = - a u\)</span>, and a held <span class="math notranslate nohighlight">\(b\)</span> the line <span class="math notranslate nohighlight">\(v = 1 - b u\)</span>. So the box is the set <span class="math notranslate nohighlight">\(- a_2 u \le v \le - a_1 u\)</span>, <span class="math notranslate nohighlight">\(1 - b_2 u \le v \le 1 - b_1 u\)</span>. It is convex, and its corners are the points of <span class="math notranslate nohighlight">\((a_j, b_k)\)</span>. So Theorem 7 holds for a box, with the maximum over its own four corners.</p>
+<p>Between smooth formulas both parts are off by the square of the triangle’s size.</p>
+<p><strong>The corners of T.</strong> At <span class="math notranslate nohighlight">\((0, 0)\)</span> the <span class="math notranslate nohighlight">\(D_i\)</span> with a finite <span class="math notranslate nohighlight">\(r_i\)</span> are 0, and at <span class="math notranslate nohighlight">\((0, 1)\)</span> those with a finite <span class="math notranslate nohighlight">\(t_i\)</span>. Let <span class="math notranslate nohighlight">\(A\)</span> be the least and <span class="math notranslate nohighlight">\(B\)</span> the greatest of all finite ends and known ages. The laws with <span class="math notranslate nohighlight">\(a = A\)</span> are on a line through <span class="math notranslate nohighlight">\((0, 0)\)</span>, those with <span class="math notranslate nohighlight">\(b = B\)</span> on one through <span class="math notranslate nohighlight">\((0, 1)\)</span>. The two cut <span class="math notranslate nohighlight">\(T\)</span> into four parts, by whether <span class="math notranslate nohighlight">\(a \le A\)</span> and whether <span class="math notranslate nohighlight">\(b \ge B\)</span>.</p>
+<p><strong>Theorem 8.</strong> <em>(a) Where</em> <span class="math notranslate nohighlight">\(b \ge B\)</span>, <em>the part</em> <span class="math notranslate nohighlight">\(\log N_i - \log D_i\)</span> <em>of a unit with a finite</em> <span class="math notranslate nohighlight">\(r_i\)</span> <em>is constant on every ray from</em> <span class="math notranslate nohighlight">\((0, 0)\)</span>. <em>So over a triangle with the corners</em> <span class="math notranslate nohighlight">\((0, 0), P_1, P_2\)</span> <em>in</em> <span class="math notranslate nohighlight">\(b \ge B\)</span> <em>(4) holds for these units with</em> <span class="math notranslate nohighlight">\(c\)</span> <em>between</em> <span class="math notranslate nohighlight">\(P_1\)</span> <em>and</em> <span class="math notranslate nohighlight">\(P_2\)</span> <em>and the maximum over</em> <span class="math notranslate nohighlight">\(P_1, P_2\)</span> <em>alone. (b) Where</em> <span class="math notranslate nohighlight">\(a \le A\)</span> <em>the same holds for</em> <span class="math notranslate nohighlight">\((0, 1)\)</span> <em>and a finite</em> <span class="math notranslate nohighlight">\(t_i\)</span>. <em>(c) Where both hold, a unit with both ends finite adds a constant.</em></p>
+<p><em>(d) In the triangle of (a) let</em> <span class="math notranslate nohighlight">\(G\)</span> <em>be a set of units with a finite</em> <span class="math notranslate nohighlight">\(r_i\)</span> <em>and</em> <span class="math notranslate nohighlight">\(H\)</span> <em>a set of units without. Let</em> <span class="math notranslate nohighlight">\(g_j\)</span> <em>be the sum in (4) of</em> <span class="math notranslate nohighlight">\(G\)</span> <em>at</em> <span class="math notranslate nohighlight">\(P_j\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(c\)</span> <em>between</em> <span class="math notranslate nohighlight">\(P_1\)</span> <em>and</em> <span class="math notranslate nohighlight">\(P_2\)</span>, <em>let</em> <span class="math notranslate nohighlight">\(h_j\)</span> <em>be that of</em> <span class="math notranslate nohighlight">\(H\)</span>, <em>with a</em> <span class="math notranslate nohighlight">\(c\)</span> <em>of its own, and</em> <span class="math notranslate nohighlight">\(h_0\)</span> <em>that of</em> <span class="math notranslate nohighlight">\(H\)</span> <em>at</em> <span class="math notranslate nohighlight">\((0, 0)\)</span>. <em>Let the</em> <span class="math notranslate nohighlight">\(D_i\)</span> <em>of the units in either set be above 0 at the corners, and the units in neither be ranges. Then</em></p>
+<div class="math notranslate nohighlight">
+\[L \le \max \left( g_1 + h_1, \; g_2 + h_2, \; \max(g_1, g_2) + h_0 \right) .\]</div>
+<p><em>Proof.</em> On a ray from <span class="math notranslate nohighlight">\((0, 0)\)</span> <span class="math notranslate nohighlight">\(v / u = - a\)</span> is held. For <span class="math notranslate nohighlight">\(b \ge B\)</span> the <span class="math notranslate nohighlight">\(|S_i|_{ab}\)</span> and <span class="math notranslate nohighlight">\(|W_i|_{ab}\)</span> of such a unit do not depend on <span class="math notranslate nohighlight">\(b\)</span>, which is (a). Every point of the triangle but its corner lies on a ray that meets <span class="math notranslate nohighlight">\(P_1 P_2\)</span>, on which (4) holds as on a triangle without width. (b) is the mirror image, and in (c) neither end enters.</p>
+<ol class="loweralpha simple" start="4">
+<li><p>Let <span class="math notranslate nohighlight">\(P\)</span> be a point of the triangle but its corner <span class="math notranslate nohighlight">\((0, 0)\)</span>, and <span class="math notranslate nohighlight">\(Q\)</span> the one where its ray meets <span class="math notranslate nohighlight">\(P_1 P_2\)</span>. By (a) the units of <span class="math notranslate nohighlight">\(G\)</span> add at <span class="math notranslate nohighlight">\(P\)</span> what they add at <span class="math notranslate nohighlight">\(Q\)</span>, at most <span class="math notranslate nohighlight">\(g(Q)\)</span>, with <span class="math notranslate nohighlight">\(g\)</span> the sum in (4) of <span class="math notranslate nohighlight">\(G\)</span>, a convex function between <span class="math notranslate nohighlight">\(P_1\)</span> and <span class="math notranslate nohighlight">\(P_2\)</span>. Those of <span class="math notranslate nohighlight">\(H\)</span> add at most <span class="math notranslate nohighlight">\(h(P)\)</span>, with <span class="math notranslate nohighlight">\(h\)</span> the sum of <span class="math notranslate nohighlight">\(H\)</span>, which is convex on the triangle: at most the larger of <span class="math notranslate nohighlight">\(h(Q)\)</span> and <span class="math notranslate nohighlight">\(h_0\)</span>. In the first case <span class="math notranslate nohighlight">\(g + h\)</span> is convex between <span class="math notranslate nohighlight">\(P_1\)</span> and <span class="math notranslate nohighlight">\(P_2\)</span>, so that <span class="math notranslate nohighlight">\(g(Q) + h(Q) \le \max(g_1 + h_1, g_2 + h_2)\)</span>. In the second the sum is at most <span class="math notranslate nohighlight">\(g(Q) + h_0 \le \max(g_1, g_2) + h_0\)</span>. A unit in neither set adds at most 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p></li>
+</ol>
+<p><em>Between two ends.</em> On a box with <span class="math notranslate nohighlight">\(b_1 \le b \le b_2\)</span> an <span class="math notranslate nohighlight">\(e_i\)</span> or <span class="math notranslate nohighlight">\(r_i\)</span> that is <span class="math notranslate nohighlight">\(b_2\)</span> or more is as good as none: (1) gives the same <span class="math notranslate nohighlight">\(N_i\)</span> and <span class="math notranslate nohighlight">\(D_i\)</span> with <span class="math notranslate nohighlight">\(\infty\)</span> in its place. If no <span class="math notranslate nohighlight">\(e_i\)</span> and no <span class="math notranslate nohighlight">\(r_i\)</span> lies between <span class="math notranslate nohighlight">\(b_1\)</span> and <span class="math notranslate nohighlight">\(b_2\)</span>, then after this change all finite ones are <span class="math notranslate nohighlight">\(b_1\)</span> or less. So Theorem 8 (a) and (d) hold with <span class="math notranslate nohighlight">\(b_1\)</span> for <span class="math notranslate nohighlight">\(B\)</span>, over the triangle with the corners <span class="math notranslate nohighlight">\((0, 0)\)</span> and the points of <span class="math notranslate nohighlight">\((a_1, b_1)\)</span> and <span class="math notranslate nohighlight">\((a_2, b_1)\)</span>, which holds the box. The mirror image is for <span class="math notranslate nohighlight">\(a\)</span>.</p>
+<p>Where a figure has the whole side <span class="math notranslate nohighlight">\(u = 0\)</span>, the units with a finite <span class="math notranslate nohighlight">\(r_i\)</span> are bounded by rays from <span class="math notranslate nohighlight">\((0, 0)\)</span>, those with a finite <span class="math notranslate nohighlight">\(t_i\)</span> by rays from <span class="math notranslate nohighlight">\((0, 1)\)</span>, and those with both are constants, with one maximum for each kind, by the last sentence of Theorem 7.</p>
+<p><strong>The search.</strong> Begin with the four parts cut into triangles or boxes. Keep the best value <span class="math notranslate nohighlight">\(L^*\)</span> of any point looked at. Drop each triangle whose ceiling is below <span class="math notranslate nohighlight">\(L^* + \epsilon\)</span>, and halve the others, a triangle at a corner of <span class="math notranslate nohighlight">\(T\)</span> by its angle there or by its reach. If none is left, <span class="math notranslate nohighlight">\(L^*\)</span> is within <span class="math notranslate nohighlight">\(\epsilon\)</span> of the best there is, by Theorems 7 and 8: no law has more. If those that are left all lie next to <span class="math notranslate nohighlight">\(u = 0\)</span>, no law was found that is better than the limits there.</p>
+<p><strong>Theorem 9.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(K\)</span> <em>be a convex set in</em> <span class="math notranslate nohighlight">\(T\)</span> <em>with</em> <span class="math notranslate nohighlight">\(u &gt; 0\)</span>, <em>on which every</em> <span class="math notranslate nohighlight">\(D_i\)</span> <em>is by one formula, with the slope</em> <span class="math notranslate nohighlight">\(\delta_i\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(N_i \le \bar N_i\)</span>, <span class="math notranslate nohighlight">\(D_i \ge \underline D_i &gt; 0\)</span> <em>on it. For the units whose</em> <span class="math notranslate nohighlight">\(N_i\)</span> <em>is by one formula on</em> <span class="math notranslate nohighlight">\(K\)</span> <em>let</em> <span class="math notranslate nohighlight">\(\nu_i\)</span> <em>be its slope, and leave the others out of the second sum. If</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_i w_i \frac{\delta_i \delta_i'}{\underline D_i^2} - \sum_i w_i \frac{\nu_i \nu_i'}{\bar N_i^2}\]</div>
+<p><em>has no positive eigenvalue, then</em> <span class="math notranslate nohighlight">\(L\)</span> <em>is concave on</em> <span class="math notranslate nohighlight">\(K\)</span>. <em>So for any</em> <span class="math notranslate nohighlight">\(P^* \in K\)</span> <em>with the slope</em> <span class="math notranslate nohighlight">\(\gamma\)</span> <em>there</em> <span class="math notranslate nohighlight">\(L(P) \le L(P^*) + \gamma \cdot (P - P^*)\)</span> <em>on</em> <span class="math notranslate nohighlight">\(K\)</span>.</p>
+<p><em>Proof.</em> Where the formulas hold the second slopes of <span class="math notranslate nohighlight">\(L\)</span> are <span class="math notranslate nohighlight">\(- \sum w_i \nu_i \nu_i' / N_i^2 + \sum w_i \delta_i \delta_i' / D_i^2\)</span>, at most the matrix above. A unit left out has a concave <span class="math notranslate nohighlight">\(\log N_i\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So a small set about the best point is dropped at once, once the slope at that point is nearly 0, or points out of <span class="math notranslate nohighlight">\(T\)</span>.</p>
+<p><em>At a limit.</em> Let <span class="math notranslate nohighlight">\(P^*\)</span> be a corner of <span class="math notranslate nohighlight">\(K\)</span> at which a range has <span class="math notranslate nohighlight">\(N_i = D_i = 0\)</span>, as one with <span class="math notranslate nohighlight">\(e_i = r_i = \alpha\)</span> has at <span class="math notranslate nohighlight">\(a = \alpha\)</span>, and let its chance <span class="math notranslate nohighlight">\(N_i / D_i\)</span> go to 1 there. It adds at most 0 on <span class="math notranslate nohighlight">\(K\)</span>, and 0 in the limit at <span class="math notranslate nohighlight">\(P^*\)</span>. So leave it out of both sums and of <span class="math notranslate nohighlight">\(L\)</span>. The bound by the others, with their value and their slope at <span class="math notranslate nohighlight">\(P^*\)</span>, is one for all.</p>
+</section>
+<section id="no-best-answer">
+<h2>No best answer<a class="headerlink" href="#no-best-answer" title="Link to this heading"></a></h2>
+<p>The search shows with a ceiling below <span class="math notranslate nohighlight">\(L^*\)</span> on all the parts next to a limit that <span class="math notranslate nohighlight">\(L^* \ge \Lambda\)</span>, so that there is a best answer, by Theorem 5. That there is none is shown so:</p>
+<p><strong>Theorem 10.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\alpha &lt; \beta\)</span>, <em>and let no unit have failed at a known age</em> <span class="math notranslate nohighlight">\(x_i = \alpha = r_i\)</span>.</p>
+<p><em>(a) Let every unit with</em> <span class="math notranslate nohighlight">\(r_i = \infty\)</span> <em>be still running, and one of them have</em> <span class="math notranslate nohighlight">\(s_i &gt; \alpha\)</span>. <em>Then every law with</em> <span class="math notranslate nohighlight">\(b \ge B\)</span> <em>is below the limit of</em> <span class="math notranslate nohighlight">\(L\)</span> <em>for</em> <span class="math notranslate nohighlight">\(b \to \infty\)</span> <em>with its own</em> <span class="math notranslate nohighlight">\(a\)</span>.</p>
+<p><em>(b) Let some range have</em> <span class="math notranslate nohighlight">\(e_i = r_i = \alpha\)</span>. <em>On a box with</em> <span class="math notranslate nohighlight">\(a_1 \le a &lt; a_2 = \alpha\)</span> <em>let</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_{t_i \le a_1} \frac{w_i}{\max |W_i|_{ab}} &gt; \sum_{\text{ranges}, \; s_i &lt; \alpha} \frac{w_i}{\min |S_i|_{ab}} ,\]</div>
+<p><em>with the greatest and the least over the box, and the ranges with</em> <span class="math notranslate nohighlight">\(e_i = r_i = \alpha\)</span> <em>in neither sum. Then every law in it is below the limit of</em> <span class="math notranslate nohighlight">\(L\)</span> <em>for</em> <span class="math notranslate nohighlight">\(a \to \alpha\)</span> <em>with its own</em> <span class="math notranslate nohighlight">\(b\)</span>.</p>
+<p><em>(c) If (a), (b) or a mirror image of theirs holds for a part of the laws, and all others are below some value that</em> <span class="math notranslate nohighlight">\(L\)</span> <em>has as a limit of one of the three kinds, there is no best answer.</em></p>
+<p><em>Proof.</em> (a) Hold <span class="math notranslate nohighlight">\(a\)</span> and let <span class="math notranslate nohighlight">\(b \ge B\)</span> rise. A unit still running with <span class="math notranslate nohighlight">\(r_i = \infty\)</span> adds <span class="math notranslate nohighlight">\(w_i \log (b - \max(a, s_i)) - w_i \log (b - \max(a, t_i))\)</span>, which does not fall, as <span class="math notranslate nohighlight">\(t_i &lt; s_i\)</span>. It rises strictly where <span class="math notranslate nohighlight">\(s_i &gt; \alpha \ge a\)</span>. The others have <span class="math notranslate nohighlight">\(r_i \le B\)</span> and do not depend on <span class="math notranslate nohighlight">\(b\)</span>.</p>
+<ol class="loweralpha simple" start="2">
+<li><p>Hold <span class="math notranslate nohighlight">\(b\)</span>. For a range with <span class="math notranslate nohighlight">\(e_i = r_i = \alpha\)</span> the chance is <span class="math notranslate nohighlight">\((\alpha - \max(a, s_i)) / (\alpha - \max(a, t_i))\)</span>, which does not fall as <span class="math notranslate nohighlight">\(a\)</span> rises. Of the others, <span class="math notranslate nohighlight">\(- w_i \log |W_i|_{ab}\)</span> rises with the slope <span class="math notranslate nohighlight">\(w_i / |W_i|_{ab}\)</span> where <span class="math notranslate nohighlight">\(t_i &lt; a\)</span>, and stays elsewhere. A range adds <span class="math notranslate nohighlight">\(w_i \log |S_i|_{ab}\)</span>, with the slope <span class="math notranslate nohighlight">\(- w_i / |S_i|_{ab}\)</span> where <span class="math notranslate nohighlight">\(s_i &lt; a\)</span> and 0 elsewhere. A known age adds nothing to the slope but by its window. So <span class="math notranslate nohighlight">\(L\)</span> rises strictly in <span class="math notranslate nohighlight">\(a\)</span>, up to <span class="math notranslate nohighlight">\(\alpha\)</span>.</p></li>
+<li><p>No law has <span class="math notranslate nohighlight">\(L \ge \Lambda\)</span>: each is below a limit of <span class="math notranslate nohighlight">\(L\)</span>. So Theorem 5 says that there is no best answer. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p></li>
+</ol>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="turning_count.html" class="btn btn-neutral float-left" title="Counting the Peaks by Going Round Them" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="weibull_direct_any.html" class="btn btn-neutral float-right" title="The Weibull Shape for Any Rows in Any Windows" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

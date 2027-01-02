@@ -1,0 +1,466 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Weibull Fit Without a Search &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="How Far to Trust a Confidence Bound" href="../Trusting%20a%20Bound.html" />
+    <link rel="prev" title="The Weibull Regression Without a Search" href="weibull_direct_regressions.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Weibull Fit Without a Search</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-equation">The equation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-steps">The steps</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#when-to-stop">When to stop</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-many-steps">How many steps</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-same-equation-elsewhere">The same equation elsewhere</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Weibull Fit Without a Search</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/weibull_one_way.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-weibull-fit-without-a-search">
+<h1>The Weibull Fit Without a Search<a class="headerlink" href="#the-weibull-fit-without-a-search" title="Link to this heading"></a></h1>
+<p><strong>Checked by Lean in part.</strong> In Lean: Lemma 1; Theorems 1, 3 and 4. In Lean with limits:
+Theorem 2 (left out: that the steps are quadratic in the end). Everything else is worked
+out here, and Lean has not checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the difference is.</p>
+<p><em>In plain words.</em> The best Weibull for failures at known ages and units still running is found from one equation in
+the shape. The equation has one root. Newton’s method can be set up so that every step goes towards the root and
+none passes it. So nothing has to be guessed well, and no step has to be checked and taken back. That holds for any
+share of running units, however early they were stopped. The scale then has a formula.</p>
+<p>The package itself takes a quicker way to the same root, a product with two ends (<a class="reference internal" href="weibull_direct_looks.html"><span class="doc">The Weibull Shape Without a Search</span></a>, Theorem 7). It uses from this page how near the root an answer is (Theorem 4), and its
+tests hold it to the steps of Theorem 2. That page also shows that no formula with roots exists.</p>
+<p>Theorems 1 to 4 and Lemma 1 are checked by machine, with the constants given here (<code class="docutils literal notranslate"><span class="pre">OneWayWeibull.lean</span></code> and <code class="docutils literal notranslate"><span class="pre">OneWayNumbers.lean</span></code>): Lemma 1 as <code class="docutils literal notranslate"><span class="pre">bendOf_ge</span></code> and <code class="docutils literal notranslate"><span class="pre">bendOf_low</span></code>; Theorem 1 as <code class="docutils literal notranslate"><span class="pre">running_logLik</span></code>,
+<code class="docutils literal notranslate"><span class="pre">running_best_iff</span></code>, <code class="docutils literal notranslate"><span class="pre">running_root</span></code>, <code class="docutils literal notranslate"><span class="pre">running_best_exists_iff</span></code>, <code class="docutils literal notranslate"><span class="pre">running_bounds</span></code> and <code class="docutils literal notranslate"><span class="pre">one_over_mean</span></code>; Theorem 2 as <code class="docutils literal notranslate"><span class="pre">one_way</span></code>, <code class="docutils literal notranslate"><span class="pre">one_way_step</span></code> and <code class="docutils literal notranslate"><span class="pre">one_way_is_newton</span></code>; Theorem 3 as <code class="docutils literal notranslate"><span class="pre">one_way_any</span></code>; Theorem 4 as <code class="docutils literal notranslate"><span class="pre">stop_bound</span></code>.
+Not checked so are “in the end quadratically”, the number of steps and rounding.</p>
+<p>The rows are failures at known ages and units still running, seen from the start: no windows, intervals or units
+found failed. An offset, a limited share, zeros and a fixed parameter are not covered.</p>
+<section id="the-equation">
+<h2>The equation<a class="headerlink" href="#the-equation" title="Link to this heading"></a></h2>
+<p>There are failures at the ages <span class="math notranslate nohighlight">\(x_i\)</span> and running units stopped at the ages <span class="math notranslate nohighlight">\(x_i\)</span>, with counts or weights
+<span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>. <span class="math notranslate nohighlight">\(F\)</span> is the set of the failures, <span class="math notranslate nohighlight">\(r\)</span> their total weight, <span class="math notranslate nohighlight">\(m\)</span> that of the running
+units, <span class="math notranslate nohighlight">\(N = r + m\)</span>. Put</p>
+<div class="math notranslate nohighlight">
+\[u_i = \log x_i - \frac1r \sum_{j \in F} n_j \log x_j , \qquad v_i = b u_i , \qquad
+P(b) = \sum_i n_i e^{v_i} (v_i - 1) , \qquad Z(b) = \sum_i n_i e^{v_i} .\]</div>
+<p>Sums without a set are over the units of both kinds. By the choice of the centre <span class="math notranslate nohighlight">\(\sum_F n_i u_i = 0\)</span>. (A unit
+still running at the age 0 says nothing and is left out.) <span class="math notranslate nohighlight">\(M\)</span> is the largest <span class="math notranslate nohighlight">\(u_i\)</span>, and <span class="math notranslate nohighlight">\(n_M\)</span> the
+weight of the units there.</p>
+<p><strong>Theorem 1.</strong> <em>(a) At each shape</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span> <em>the best scale is</em> <span class="math notranslate nohighlight">\(\alpha = (\sum n_i x_i^b / r)^{1/b}\)</span>,
+<em>and the log-likelihood there is, up to a constant,</em> <span class="math notranslate nohighlight">\(\ell(b) = r (\log b - \log Z(b))\)</span>, <em>strictly concave in</em>
+<span class="math notranslate nohighlight">\(b\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(\ell'(b) = - r P(b) / (b Z(b))\)</span>.</p>
+<p><em>(b)</em> <span class="math notranslate nohighlight">\(P\)</span> <em>rises strictly, unless every</em> <span class="math notranslate nohighlight">\(u_i = 0\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(M &gt; 0\)</span> <em>it has exactly one root</em> <span class="math notranslate nohighlight">\(b^*\)</span>,
+<em>the best shape. If</em> <span class="math notranslate nohighlight">\(M \le 0\)</span> <em>it has none, and there is no best Weibull: the failures are all at one age and
+no unit ran on past it.</em></p>
+<p><em>(c)</em> <span class="math notranslate nohighlight">\(1 / M \le b^* \le (1 + \log(N / n_M)) / M\)</span>.</p>
+<p><em>(d) Let</em> <span class="math notranslate nohighlight">\(U(b) = \sum n_i u_i e^{v_i} / Z(b)\)</span>. <em>Where</em> <span class="math notranslate nohighlight">\(P(b) \ge 0\)</span>, <span class="math notranslate nohighlight">\(1 / U(b) \le b^*\)</span>. <em>Where</em>
+<span class="math notranslate nohighlight">\(P(b) \le 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(U(b) &gt; 0\)</span>, <span class="math notranslate nohighlight">\(1 / U(b) \ge b^*\)</span>.</p>
+<p><em>Proof.</em> (a) With <span class="math notranslate nohighlight">\(\theta = \alpha^{-b}\)</span> the log-likelihood is <span class="math notranslate nohighlight">\(r \log \theta + r \log b + b \sum_F n_i \log x_i
+- \theta \sum n_i x_i^b\)</span> less a constant. It is strictly concave in <span class="math notranslate nohighlight">\(\theta\)</span>, highest at <span class="math notranslate nohighlight">\(r / \sum n_i
+x_i^b\)</span>. Put in, with the centre taken out, that is <span class="math notranslate nohighlight">\(\ell\)</span>. <span class="math notranslate nohighlight">\(\log Z\)</span> is convex, being the log of a sum of exponentials, and
+<span class="math notranslate nohighlight">\(\log b\)</span> strictly concave. The slope is <span class="math notranslate nohighlight">\(r (1/b - U)\)</span>, and <span class="math notranslate nohighlight">\(b U - 1 = P / Z\)</span>.</p>
+<p>(b) <span class="math notranslate nohighlight">\(P'(b) = b \sum n_i u_i^2 e^{v_i}\)</span>. At <span class="math notranslate nohighlight">\(b = 0\)</span>, <span class="math notranslate nohighlight">\(P = -N\)</span>. If <span class="math notranslate nohighlight">\(M &gt; 0\)</span> the terms of the largest
+<span class="math notranslate nohighlight">\(u_i\)</span> grow without limit, and every other is at least <span class="math notranslate nohighlight">\(- n_i\)</span>, as <span class="math notranslate nohighlight">\(e^v (v - 1) \ge -1\)</span>. If <span class="math notranslate nohighlight">\(M
+\le 0\)</span>, every <span class="math notranslate nohighlight">\(v_i \le 0\)</span> and <span class="math notranslate nohighlight">\(P &lt; 0\)</span>. Then no failure is above the mean of the failures, so all are at it.</p>
+<p>(c) At <span class="math notranslate nohighlight">\(b &lt; 1/M\)</span> every <span class="math notranslate nohighlight">\(v_i &lt; 1\)</span> and <span class="math notranslate nohighlight">\(P &lt; 0\)</span>. With <span class="math notranslate nohighlight">\(R = N / n_M\)</span> and <span class="math notranslate nohighlight">\(b = (1 + \log R) /
+M\)</span>, <span class="math notranslate nohighlight">\(P \ge n_M e R \log R - (N - n_M) \ge N (\log R - 1 + 1/R) \ge 0\)</span>.</p>
+<p>(d) <span class="math notranslate nohighlight">\(U\)</span> does not fall, being the slope of <span class="math notranslate nohighlight">\(\log Z\)</span>, and <span class="math notranslate nohighlight">\(U(b^*) = 1 / b^*\)</span>. If <span class="math notranslate nohighlight">\(b \ge b^*\)</span>, <span class="math notranslate nohighlight">\(U(b) \ge 1 / b^*\)</span>,
+and if <span class="math notranslate nohighlight">\(b \le b^*\)</span>, <span class="math notranslate nohighlight">\(U(b) \le 1 / b^*\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So from any start below the root one step to <span class="math notranslate nohighlight">\(1 / U\)</span>, or to the bound of (c), leads to a place not below it.</p>
+</section>
+<section id="the-steps">
+<h2>The steps<a class="headerlink" href="#the-steps" title="Link to this heading"></a></h2>
+<p>For any number <span class="math notranslate nohighlight">\(A\)</span>, <span class="math notranslate nohighlight">\(Q(b) = e^{A b} P(b)\)</span> has the same root, and Newton’s step on it is</p>
+<div class="math notranslate nohighlight">
+\[b \; \to \; b - \frac{P(b)}{P'(b) + A \, P(b)} ,\]</div>
+<p>for <span class="math notranslate nohighlight">\(A &gt; 0\)</span> somewhat shorter than on <span class="math notranslate nohighlight">\(P\)</span> itself. How large <span class="math notranslate nohighlight">\(A\)</span> has to be depends only on how many running units there are.</p>
+<p><strong>Lemma 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(g_\kappa(v) = e^v \left[ v^3 + (1 + 2 \kappa) v^2 - (8 + 6 \kappa)(v - 1) \right]\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(h_\kappa = 3.64 + 4.36 \kappa\)</span>. <em>For every</em> <span class="math notranslate nohighlight">\(\kappa \ge 0\)</span> <em>and every</em> <span class="math notranslate nohighlight">\(v\)</span></p>
+<div class="math notranslate nohighlight">
+\[\text{(a)} \quad g_\kappa(v) \ge (1 + \kappa) v + h_\kappa , \qquad \qquad
+\text{(b)} \quad g_\kappa(v) \ge - \tfrac{1}{10} \, h_\kappa \, e^{-2 \min(\kappa, 8)} .\]</div>
+<p><em>Proof.</em> (a) Both sides are linear in <span class="math notranslate nohighlight">\(\kappa\)</span>. So it is enough that</p>
+<div class="math notranslate nohighlight">
+\[e^v (v^3 + v^2 - 8 v + 8) - v \ge 3.64 , \qquad e^v (2 v^2 - 6 v + 6) - v \ge 4.36 .\]</div>
+<p>These are inequalities in one number. The least values are 3.6449 at <span class="math notranslate nohighlight">\(v = -3.311\)</span> and 4.3606 at <span class="math notranslate nohighlight">\(v = 1.140\)</span>.</p>
+<p>(b) For <span class="math notranslate nohighlight">\(v \ge 1\)</span> the bracket is not below 0, as <span class="math notranslate nohighlight">\(v^3 + v^2 - 8 v + 8 &gt; 0\)</span> and <span class="math notranslate nohighlight">\(2 v^2 - 6 v + 6 &gt; 0\)</span> there. For
+<span class="math notranslate nohighlight">\(-1 - 2 \kappa \le v \le 1\)</span> both <span class="math notranslate nohighlight">\(v^2 (v + 1 + 2 \kappa)\)</span> and <span class="math notranslate nohighlight">\(-(8 + 6 \kappa)(v - 1)\)</span> are not below 0. That leaves
+<span class="math notranslate nohighlight">\(v = -1 - 2 \kappa - t\)</span> with <span class="math notranslate nohighlight">\(t &gt; 0\)</span>, where</p>
+<div class="math notranslate nohighlight">
+\[- e^{2 \kappa} g_\kappa(v) = e^{-1 - t} \left[ a_2 \kappa^2 + a_1 \kappa + a_0 \right] , \quad
+a_2 = 4 (t - 3) , \; a_1 = 4 t^2 - 2 t - 28 , \; a_0 = t (1 + t)^2 - 8 (2 + t) .\]</div>
+<p>Let first <span class="math notranslate nohighlight">\(\kappa \le 8\)</span>. The right side has to be at most <span class="math notranslate nohighlight">\(h_\kappa / 10\)</span>. If <span class="math notranslate nohighlight">\(t \ge 3\)</span>, <span class="math notranslate nohighlight">\(h_\kappa / 10\)</span> less the right side is concave in
+<span class="math notranslate nohighlight">\(\kappa\)</span>, and so least at an end. The ends are two inequalities in one number:</p>
+<div class="math notranslate nohighlight">
+\[e^{-1-t} \left[ t (1 + t)^2 - 8 (2 + t) \right] \le 0.364 , \qquad
+e^{-1-t} \left[ t (17 + t)^2 - 56 (18 + t) \right] \le 3.852 .\]</div>
+<p>The highest values are 0.3531 and 3.5878. If <span class="math notranslate nohighlight">\(t &lt; 3\)</span>, <span class="math notranslate nohighlight">\(a_2 &lt; 0\)</span> is left out, and what remains is linear in <span class="math notranslate nohighlight">\(\kappa\)</span>. At <span class="math notranslate nohighlight">\(\kappa
+= 0\)</span> it is the first inequality. At <span class="math notranslate nohighlight">\(\kappa = 8\)</span> it is <span class="math notranslate nohighlight">\(e^{-1-t} (8 a_1 + a_0)\)</span>; <span class="math notranslate nohighlight">\(8 a_1 + a_0\)</span> is negative up to <span class="math notranslate nohighlight">\(t = 2.8\)</span> and at most 24, so this is
+at most <span class="math notranslate nohighlight">\(24 e^{-3.8} &lt; 3.852\)</span>.</p>
+<p>Let now <span class="math notranslate nohighlight">\(\kappa &gt; 8\)</span>. If <span class="math notranslate nohighlight">\(t \ge 3\)</span> all three coefficients are at least 0, so the bracket is at most <span class="math notranslate nohighlight">\((\kappa / 8)^2\)</span> times what it is at 8.
+As <span class="math notranslate nohighlight">\(e^{-2 \kappa} (\kappa / 8)^2\)</span> falls from 8 on, <span class="math notranslate nohighlight">\(-g_\kappa \le \frac{1}{10} h_8 e^{-16}\)</span>, and <span class="math notranslate nohighlight">\(h_\kappa \ge h_8\)</span>. If <span class="math notranslate nohighlight">\(t &lt; 3\)</span>, <span class="math notranslate nohighlight">\(a_1 \le 2\)</span> and
+<span class="math notranslate nohighlight">\(a_0 \le 8\)</span>, and the bracket is above 0 only for <span class="math notranslate nohighlight">\(t &gt; 2.6\)</span>. So <span class="math notranslate nohighlight">\(-g_\kappa \le e^{-3.6} (2 \kappa + 8) e^{-2 \kappa}\)</span>, which falls in <span class="math notranslate nohighlight">\(\kappa\)</span> and is at 8 below
+<span class="math notranslate nohighlight">\(0.7 e^{-16}\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The four inequalities in one number are held in <code class="docutils literal notranslate"><span class="pre">test_direct_shape.py</span></code> on two million points each, with a bound on the second derivative for
+what lies between two points.</p>
+<p><strong>Theorem 2.</strong> <em>(One way.) Let</em> <span class="math notranslate nohighlight">\(m \le 10 e^{16} \, r\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\kappa = \max(0, \frac12 \log \frac{m}{10 r})\)</span>. <em>From</em> <span class="math notranslate nohighlight">\(b &gt; b^*\)</span> <em>let one step be</em></p>
+<div class="math notranslate nohighlight">
+\[b' = b - \frac{P(b)}{P'(b) + \kappa \, U(b) \, P(b)} .\]</div>
+<p><em>Then</em> <span class="math notranslate nohighlight">\(b^* \le b' &lt; b\)</span>, <em>and the steps tend to</em> <span class="math notranslate nohighlight">\(b^*\)</span>, <em>in the end quadratically. With at most 10 running units to a failure</em> <span class="math notranslate nohighlight">\(\kappa = 0\)</span>: <em>these are Newton’s plain steps on</em> <span class="math notranslate nohighlight">\(P\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(A = \kappa U(b)\)</span>, a fixed number for this step, and <span class="math notranslate nohighlight">\(\beta \in [b^*, b]\)</span>. By Theorem 1 (d) <span class="math notranslate nohighlight">\(\beta \ge b^* \ge 1 / U(b)\)</span>, so
+<span class="math notranslate nohighlight">\(\kappa' := A \beta \ge \kappa\)</span>. With <span class="math notranslate nohighlight">\(v_i = \beta u_i\)</span></p>
+<div class="math notranslate nohighlight">
+\[\beta^2 e^{-A \beta} Q''(\beta) = \beta^2 (P'' + 2 A P' + A^2 P) = \sum n_i e^{v_i} \left[ v_i^3 + (1 + 2 \kappa') v_i^2 + \kappa'^2 (v_i - 1) \right]
+= \sum n_i \, g_{\kappa'}(v_i) + (8 + 6 \kappa' + \kappa'^2) P(\beta) .\]</div>
+<p>The last term is not below 0. The failures add at least <span class="math notranslate nohighlight">\((1 + \kappa') \sum_F n_i v_i + r h_{\kappa'} = r h_{\kappa'}\)</span> to the sum, by (a). The running units take away at most
+<span class="math notranslate nohighlight">\(\frac{m}{10} h_{\kappa'} e^{-2 \min(\kappa', 8)}\)</span>, by (b). As <span class="math notranslate nohighlight">\(\kappa \le \min(\kappa', 8)\)</span> that is at most
+<span class="math notranslate nohighlight">\(\frac{m}{10} e^{-2 \kappa} h_{\kappa'} \le r h_{\kappa'}\)</span>. So <span class="math notranslate nohighlight">\(Q'' \ge 0\)</span> on <span class="math notranslate nohighlight">\([b^*, b]\)</span>. There also <span class="math notranslate nohighlight">\(Q' = e^{A \beta} (P' + A P) &gt; 0\)</span>. A convex function lies above its tangent at <span class="math notranslate nohighlight">\(b\)</span>,
+so it is not below 0 where the tangent is 0, which is at <span class="math notranslate nohighlight">\(b'\)</span>: <span class="math notranslate nohighlight">\(b' \ge b^*\)</span>. And <span class="math notranslate nohighlight">\(b' &lt; b\)</span>, as <span class="math notranslate nohighlight">\(P(b) &gt; 0\)</span>.</p>
+<p>The steps fall and are bounded, so they have a limit <span class="math notranslate nohighlight">\(\ge b^*\)</span>. The step is continuous in <span class="math notranslate nohighlight">\(b\)</span> and tends to 0, so <span class="math notranslate nohighlight">\(P\)</span> is 0 at the limit. Newton’s method is quadratic at a simple
+root; <span class="math notranslate nohighlight">\(A\)</span> changes from step to step, but stays bounded. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For failures alone a simpler inequality does, <span class="math notranslate nohighlight">\((v - 1)^2 (v + 3) + 1 &gt; v e^{-v}\)</span>: added up it gives <span class="math notranslate nohighlight">\(b^2 P'' \ge Z + 5 P\)</span>. This case is checked by machine
+(<code class="docutils literal notranslate"><span class="pre">CompleteWeibull.lean</span></code>: <code class="docutils literal notranslate"><span class="pre">cube_gt</span></code>, <code class="docutils literal notranslate"><span class="pre">shapeP_bend</span></code>, <code class="docutils literal notranslate"><span class="pre">shapeP_root</span></code>, <code class="docutils literal notranslate"><span class="pre">complete_best_iff</span></code>, <code class="docutils literal notranslate"><span class="pre">newton_from_above</span></code>, <code class="docutils literal notranslate"><span class="pre">from_below</span></code>, <code class="docutils literal notranslate"><span class="pre">shape_bounds</span></code>, <code class="docutils literal notranslate"><span class="pre">two_ages</span></code>).</p>
+<p><em>Plain steps are not enough for every data.</em> With two failures at one age, a third 0.2 later in the log age, and 3,000 units stopped 1 earlier, Newton’s plain step passes the root from some starts above it.</p>
+<p><strong>Theorem 3.</strong> <em>(Any number of running units.) Let</em> <span class="math notranslate nohighlight">\(a = \min(0, \min_i u_i)\)</span>. <em>With</em> <span class="math notranslate nohighlight">\(A = |a|\)</span> <em>Newton’s steps on</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>go one way from any start above the root, whatever</em> <span class="math notranslate nohighlight">\(m / r\)</span> <em>is.</em></p>
+<p><em>Proof.</em> Put <span class="math notranslate nohighlight">\(d_i = u_i - a \ge 0\)</span> and <span class="math notranslate nohighlight">\(S_j = \sum n_i d_i^j\)</span>. Then <span class="math notranslate nohighlight">\(Q(b) = \sum n_i e^{b d_i} (b u_i - 1)\)</span>, and as a power series in <span class="math notranslate nohighlight">\(b\)</span> the coefficient of
+<span class="math notranslate nohighlight">\(b^j / j!\)</span> is <span class="math notranslate nohighlight">\(c_j = \sum n_i d_i^{j - 1} (j u_i - d_i) = (j - 1) S_j - j |a| S_{j - 1}\)</span> for <span class="math notranslate nohighlight">\(j \ge 1\)</span>, and <span class="math notranslate nohighlight">\(c_0 = -N\)</span>. <span class="math notranslate nohighlight">\(c_1 = - |a| N \le 0\)</span>. For <span class="math notranslate nohighlight">\(j \ge 2\)</span> the sign
+is that of <span class="math notranslate nohighlight">\(S_j / S_{j - 1} - |a| j / (j - 1)\)</span>. The first does not fall in <span class="math notranslate nohighlight">\(j\)</span> (Cauchy-Schwarz), the second does not rise. So the signs change once, at some <span class="math notranslate nohighlight">\(J\)</span>: none of <span class="math notranslate nohighlight">\(c_0, \dots, c_J\)</span> is above 0,
+none of the later is below 0. Then</p>
+<div class="math notranslate nohighlight">
+\[b Q' - J Q = \sum_j (j - J) \, c_j \frac{b^j}{j!} \ge 0 , \qquad b^2 Q'' - J (J - 1) Q = \sum_j \left( j (j - 1) - J (J - 1) \right) c_j \frac{b^j}{j!} \ge 0 .\]</div>
+<p>So where <span class="math notranslate nohighlight">\(Q \ge 0\)</span> also <span class="math notranslate nohighlight">\(Q'' \ge 0\)</span> and <span class="math notranslate nohighlight">\(Q' \ge 0\)</span>, and the last part of Theorem 2’s proof holds. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>This is the simpler statement, and the slower method: a single unit stopped very early makes <span class="math notranslate nohighlight">\(|a|\)</span> large. It covers more than <span class="math notranslate nohighlight">\(10 e^{16} = 8.9 \cdot 10^7\)</span> running units to a failure, where Theorem 2 ends.</p>
+</section>
+<section id="when-to-stop">
+<h2>When to stop<a class="headerlink" href="#when-to-stop" title="Link to this heading"></a></h2>
+<p><strong>Theorem 4.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(p = P(b) / Z(b) &gt; -1\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(b^*\)</span> <em>is between</em> <span class="math notranslate nohighlight">\(b\)</span> <em>and</em> <span class="math notranslate nohighlight">\(b / (1 + p)\)</span>, <em>and no Weibull has a log-likelihood higher than the best one at the shape</em>
+<span class="math notranslate nohighlight">\(b\)</span> <em>by more than</em> <span class="math notranslate nohighlight">\(r p^2 / (1 + p)\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(b / (1 + p) = 1 / U(b)\)</span>, so the first is Theorem 1 (d). <span class="math notranslate nohighlight">\(\ell\)</span> is concave, so it rises from <span class="math notranslate nohighlight">\(b\)</span> to <span class="math notranslate nohighlight">\(b^*\)</span> by at most <span class="math notranslate nohighlight">\(|\ell'(b)| \, |b^* - b| \le \frac{r |p|}{b} \cdot \frac{b |p|}{1 + p}\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So every look at the data says how far off the answer can be, whatever way led to it. The package gives this bound, or the rounding of the log-likelihood where that is more, as <code class="docutils literal notranslate"><span class="pre">maximum_gap</span></code>.</p>
+</section>
+<section id="how-many-steps">
+<h2>How many steps<a class="headerlink" href="#how-many-steps" title="Link to this heading"></a></h2>
+<p>Not proven: how many steps are needed at most. The start is the shape whose Weibull has the spread of the log ages, <span class="math notranslate nohighlight">\(\pi / \sqrt 6\)</span> over their standard deviation, or the bound of Theorem 1 (c) if that is
+less, and one step by Theorem 1 (d) if it is below the root. Counted are the times that the sums over the data are taken, 5,000 random data sets each, and 20,000 of the last two kinds:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 60.0%" />
+<col style="width: 14.0%" />
+<col style="width: 14.0%" />
+<col style="width: 12.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Data</p></th>
+<th class="head"><p>Median</p></th>
+<th class="head"><p>99 in 100</p></th>
+<th class="head"><p>Most</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>2 to 1,000 failures</p></td>
+<td><p>6</p></td>
+<td><p>7</p></td>
+<td><p>8</p></td>
+</tr>
+<tr class="row-odd"><td><p>5 to 3,000 units, up to half of them running</p></td>
+<td><p>6</p></td>
+<td><p>8</p></td>
+<td><p>9</p></td>
+</tr>
+<tr class="row-even"><td><p>5 to 3,000 units, 90 to 99.9% of them running</p></td>
+<td><p>8</p></td>
+<td><p>14</p></td>
+<td><p>21</p></td>
+</tr>
+<tr class="row-odd"><td><p>2 to 30 failures, up to 200 running units to each, stopped over twelve decades of age</p></td>
+<td><p>11</p></td>
+<td><p>21</p></td>
+<td><p>24</p></td>
+</tr>
+<tr class="row-even"><td><p>3 to 6 ages built to be hard, up to 10 million units at one of them, all failed</p></td>
+<td><p>7</p></td>
+<td><p>11</p></td>
+<td><p>12</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same, some of the ages of running units</p></td>
+<td><p>9</p></td>
+<td><p>73</p></td>
+<td><p>127</p></td>
+</tr>
+</tbody>
+</table>
+<p>The number grows with that of the running units to a failure. On samples built to be hard, 2 to 5 failures and running units at 1 to 4 ages, 3,000 for each ratio, the most was 22 at 100 to a failure, 37 at 1,000, 55
+at <span class="math notranslate nohighlight">\(10^4\)</span>, 82 at <span class="math notranslate nohighlight">\(10^5\)</span>, 112 at <span class="math notranslate nohighlight">\(10^6\)</span>, 146 at <span class="math notranslate nohighlight">\(10^7\)</span> and 184 at <span class="math notranslate nohighlight">\(8 \cdot 10^7\)</span>.</p>
+<p>The product of the other page needs 3 or 4 looks in the median on all of these kinds, and 12 at most in all that was tried.</p>
+<p>Against 50 digits the shape was right to <span class="math notranslate nohighlight">\(3 \cdot 10^{-13}\)</span> of itself or better, in 600 data sets of all these kinds.</p>
+</section>
+<section id="the-same-equation-elsewhere">
+<h2>The same equation elsewhere<a class="headerlink" href="#the-same-equation-elsewhere" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>Gumbel</strong>: the log of a Weibull’s age. All holds with <span class="math notranslate nohighlight">\(y_i\)</span> for <span class="math notranslate nohighlight">\(\log x_i\)</span>, <span class="math notranslate nohighlight">\(\sigma = 1 / b\)</span>.</p></li>
+<li><p><strong>GumbelLEV</strong>: a Gumbel in <span class="math notranslate nohighlight">\(-y\)</span>. A unit found failed (<em>left censored</em>) takes the place of a running one, so failures at known ages and units found failed are covered.</p></li>
+<li><p><strong>Exponential, Rayleigh</strong>: the shape is known, and Theorem 1 (a) is the whole fit.</p></li>
+<li><p><strong>Not these</strong>: with late entry the sum has terms of the other sign, <span class="math notranslate nohighlight">\(-n_i e^{b w_i}\)</span> for the entry, and <span class="math notranslate nohighlight">\(Z\)</span> need not be log-convex. A Gompertz has <span class="math notranslate nohighlight">\(e^{b x} - 1\)</span> for
+<span class="math notranslate nohighlight">\(e^{b x}\)</span>. A LogLogistic, a Gamma and a Weibull with units found failed or in intervals have no formula for the second parameter.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="weibull_direct_regressions.html" class="btn btn-neutral float-left" title="The Weibull Regression Without a Search" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../Trusting%20a%20Bound.html" class="btn btn-neutral float-right" title="How Far to Trust a Confidence Bound" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

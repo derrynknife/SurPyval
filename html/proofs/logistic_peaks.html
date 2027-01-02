@@ -1,0 +1,464 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Peaks of a Logistic and a LogLogistic on Truncated Data &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The Logistic and the LogLogistic Without a Search" href="logistic_solved.html" />
+    <link rel="prev" title="Proofs: A Limited Share That Can Fail" href="limited_share.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Peaks of a Logistic and a LogLogistic on Truncated Data</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-likelihood">The likelihood</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-many-best-scales-there-are-at-one-shape">How many best scales there are at one shape</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-curves">The curves</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-a-fit-does">What a fit does</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-ceiling-over-all-members">A ceiling over all members</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#open">Open</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Peaks of a Logistic and a LogLogistic on Truncated Data</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/logistic_peaks.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-peaks-of-a-logistic-and-a-loglogistic-on-truncated-data">
+<h1>The Peaks of a Logistic and a LogLogistic on Truncated Data<a class="headerlink" href="#the-peaks-of-a-logistic-and-a-loglogistic-on-truncated-data" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em> For most families there is one best scale at each shape, and all peaks of the
+likelihood lie on one curve (<code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>). For a LogLogistic with several ages of entry that is
+false: at one shape there can be several best scales. This page counts them. There are no more than the
+data allow by a simple rule: go through the ages in order, and count how often failures and entries
+take turns. So a search can follow <em>every</em> best scale, and it knows when there is only one. And whether the
+highest peak found is the best answer of all can be proven, for one set of data, by a ceiling over all
+members (Theorems 4 to 8).</p>
+<p>Other pages are named here by their files in <code class="docutils literal notranslate"><span class="pre">docs/proofs</span></code>. Not all of them are merged at the time
+of writing.</p>
+<section id="the-likelihood">
+<h2>The likelihood<a class="headerlink" href="#the-likelihood" title="Link to this heading"></a></h2>
+<p><span class="math notranslate nohighlight">\(y\)</span> is the age for the Logistic, and its log for the LogLogistic. A member is <span class="math notranslate nohighlight">\(z = b y -
+a\)</span>, <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, with the chance <span class="math notranslate nohighlight">\(F = 1 / (1 + e^{-z})\)</span> of a failure by <span class="math notranslate nohighlight">\(y\)</span>. For a Logistic
+<span class="math notranslate nohighlight">\(b = 1 / \sigma\)</span> and <span class="math notranslate nohighlight">\(a = \mu / \sigma\)</span>; for a LogLogistic <span class="math notranslate nohighlight">\(b = \beta\)</span> and <span class="math notranslate nohighlight">\(a = \beta
+\log \alpha\)</span>. A row has a range from <span class="math notranslate nohighlight">\(p\)</span> to <span class="math notranslate nohighlight">\(q\)</span>, a window from <span class="math notranslate nohighlight">\(l\)</span> to <span class="math notranslate nohighlight">\(r\)</span> with
+<span class="math notranslate nohighlight">\(l \le p \le q \le r\)</span>, and a weight <span class="math notranslate nohighlight">\(n &gt; 0\)</span>. An end can be infinite. A failure at a known age has <span class="math notranslate nohighlight">\(p = q\)</span>.</p>
+<p>With <span class="math notranslate nohighlight">\(s(t) = \log(1 + e^t)\)</span>, and terms with an infinite end left out,</p>
+<div class="math notranslate nohighlight" id="equation-range">
+<span class="eqno">(1)<a class="headerlink" href="#equation-range" title="Link to this equation"></a></span>\[\log \left[ F(q) - F(p) \right] = - s(a - b q) - s(b p - a) + \log(1 - e^{-b (q - p)}) ,\]</div>
+<p>the last term only where both ends are finite. <em>Proof.</em> With <span class="math notranslate nohighlight">\(E = e^{b y}\)</span> and <span class="math notranslate nohighlight">\(m = e^a\)</span>, <span class="math notranslate nohighlight">\(F = E / (m +
+E)\)</span>, and <span class="math notranslate nohighlight">\(F(q) - F(p) = m (E_q - E_p) / ((m + E_q)(m + E_p)) = F(q) \, (1 - F(p)) \, (1 - E_p / E_q)\)</span>. An infinite end is the
+limit. For a failure at a known age the density is <span class="math notranslate nohighlight">\(b F (1 - F)\)</span>, so <span class="math notranslate nohighlight">\(\log b\)</span> takes the place of the last
+term. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For an age <span class="math notranslate nohighlight">\(y_j\)</span>, <span class="math notranslate nohighlight">\(j = 1, \ldots, J\)</span>, in rising order, let</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(c_j\)</span> be the weight of the ends of ranges at <span class="math notranslate nohighlight">\(y_j\)</span> less that of the ends of windows there (a failure
+at a known age has two ends at its age), and</p></li>
+<li><p><span class="math notranslate nohighlight">\(v_j\)</span> the same for the ends <span class="math notranslate nohighlight">\(p\)</span> and <span class="math notranslate nohighlight">\(l\)</span> alone.</p></li>
+</ul>
+<p>As <span class="math notranslate nohighlight">\(s(t) = t + s(-t)\)</span>, the log-likelihood is, but for terms without <span class="math notranslate nohighlight">\(a\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\ell = V a - \sum_j c_j \, s(a - b y_j) + \ldots , \qquad V = \sum_j v_j ,\]</div>
+<p>and with <span class="math notranslate nohighlight">\(E_j = e^{b y_j}\)</span></p>
+<div class="math notranslate nohighlight" id="equation-slope">
+<span class="eqno">(2)<a class="headerlink" href="#equation-slope" title="Link to this equation"></a></span>\[\ell_a = V - \sum_j c_j \frac{m}{m + E_j} = m \left[ \frac{V}{m + 0} - \sum_j \frac{c_j}{m + E_j} \right] .\]</div>
+</section>
+<section id="how-many-best-scales-there-are-at-one-shape">
+<h2>How many best scales there are at one shape<a class="headerlink" href="#how-many-best-scales-there-are-at-one-shape" title="Link to this heading"></a></h2>
+<p><strong>Lemma 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(0 \le e_1 &lt; \ldots &lt; e_K\)</span>, <span class="math notranslate nohighlight">\(g_1, \ldots, g_K\)</span> <em>not 0, and</em> <span class="math notranslate nohighlight">\(k \ge 1\)</span> <em>a whole number. Then</em>
+<span class="math notranslate nohighlight">\(h_k(m) = \sum_i g_i (m + e_i)^{-k}\)</span> <em>has on</em> <span class="math notranslate nohighlight">\(m &gt; 0\)</span> <em>no more zeros, each counted as often as it is one, than</em>
+<span class="math notranslate nohighlight">\(g_1, \ldots, g_K\)</span> <em>has changes of sign.</em></p>
+<p><em>Proof.</em> By induction on the number <span class="math notranslate nohighlight">\(S\)</span> of changes, for all <span class="math notranslate nohighlight">\(k\)</span> at once. With <span class="math notranslate nohighlight">\(S = 0\)</span> all terms have one sign
+and there is no zero. With <span class="math notranslate nohighlight">\(S \ge 1\)</span> let <span class="math notranslate nohighlight">\(g_i\)</span> and <span class="math notranslate nohighlight">\(g_{i+1}\)</span> have different signs, and take an <span class="math notranslate nohighlight">\(e\)</span> between
+<span class="math notranslate nohighlight">\(e_i\)</span> and <span class="math notranslate nohighlight">\(e_{i+1}\)</span>. <span class="math notranslate nohighlight">\(f(m) = (m + e)^k h_k(m)\)</span> has the zeros of <span class="math notranslate nohighlight">\(h_k\)</span>. As</p>
+<div class="math notranslate nohighlight">
+\[\frac{d}{dm} \left( \frac{m + e}{m + e_i} \right)^k = k \, (m + e)^{k - 1} \frac{e_i - e}{(m + e_i)^{k + 1}} ,\]</div>
+<p><span class="math notranslate nohighlight">\(f'(m) = k (m + e)^{k - 1} \sum_i g_i (e_i - e) (m + e_i)^{-(k + 1)}\)</span>. The numbers <span class="math notranslate nohighlight">\(g_i (e_i - e)\)</span> have the signs of <span class="math notranslate nohighlight">\(-g_i\)</span> up to
+<span class="math notranslate nohighlight">\(i\)</span> and of <span class="math notranslate nohighlight">\(g_i\)</span> after it, so one change of sign fewer. So <span class="math notranslate nohighlight">\(f'\)</span> has at most <span class="math notranslate nohighlight">\(S - 1\)</span> zeros, and by Rolle’s theorem
+<span class="math notranslate nohighlight">\(f\)</span> has at most <span class="math notranslate nohighlight">\(S\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(S\)</span> <em>be the number of changes of sign in</em> <span class="math notranslate nohighlight">\(V, -c_1, \ldots, -c_J\)</span>, <em>numbers that are 0 left
+out. (a) At every</em> <span class="math notranslate nohighlight">\(b\)</span> <em>there are at most</em> <span class="math notranslate nohighlight">\(S\)</span> <em>zeros of the slope</em> <span class="math notranslate nohighlight">\(\ell_a\)</span>, <em>or it is 0 at every</em> <span class="math notranslate nohighlight">\(a\)</span>, <em>and at most</em> <span class="math notranslate nohighlight">\((S + 1) / 2\)</span> <em>best</em>
+<span class="math notranslate nohighlight">\(a\)</span>. <em>(b) With</em> <span class="math notranslate nohighlight">\(S = 1\)</span> <em>and the numbers first above 0 and then below, there is at each</em> <span class="math notranslate nohighlight">\(b\)</span> <em>one best</em> <span class="math notranslate nohighlight">\(a\)</span>, <em>and</em>
+<span class="math notranslate nohighlight">\(\ell\)</span> <em>rises strictly up to it and falls strictly after it, or</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is strictly monotone in</em> <span class="math notranslate nohighlight">\(a\)</span>. <em>This is the hypothesis (H) of</em> <code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>: <em>all peaks are on one curve.</em>
+<em>(c) With</em> <span class="math notranslate nohighlight">\(S = 0\)</span>, <em>or</em> <span class="math notranslate nohighlight">\(S = 1\)</span> <em>and the numbers first below 0, there is no peak, at any</em> <span class="math notranslate nohighlight">\(b\)</span>.</p>
+<p><em>(In (c), if all the numbers are 0</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>does not depend on</em> <span class="math notranslate nohighlight">\(a\)</span>: <em>there can be highest points, a whole line of them, but no peak, which is higher than every point near it.)</em></p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\ell_a / m\)</span> in <a class="reference internal" href="#equation-slope">(2)</a> is <span class="math notranslate nohighlight">\(h_1\)</span> with <span class="math notranslate nohighlight">\(e = 0\)</span> for <span class="math notranslate nohighlight">\(V\)</span> and <span class="math notranslate nohighlight">\(e = E_j\)</span> for <span class="math notranslate nohighlight">\(-c_j\)</span>, in rising order at every
+<span class="math notranslate nohighlight">\(b &gt; 0\)</span>. If all numbers are 0 so is the slope. Otherwise use Lemma 1. Between two best <span class="math notranslate nohighlight">\(a\)</span> next to one another the slope goes from below 0 to above
+it, and has a zero there that is neither. So <span class="math notranslate nohighlight">\(k\)</span> best ones need <span class="math notranslate nohighlight">\(2 k - 1\)</span> zeros. (b), (c) With <span class="math notranslate nohighlight">\(S = 1\)</span> take <span class="math notranslate nohighlight">\(e\)</span> between
+the two that differ, as in the proof of the lemma: every <span class="math notranslate nohighlight">\(g_i (e_i - e)\)</span> is at most 0 if the signs go from above to below, and one is not
+0. So <span class="math notranslate nohighlight">\((m + e) h_1\)</span> falls strictly: it has one zero, at which it goes from above to below, or none. In the other order it rises strictly, and
+a zero is a lowest point. At a peak of <span class="math notranslate nohighlight">\(\ell\)</span> the slope in <span class="math notranslate nohighlight">\(a\)</span> is 0 and <span class="math notranslate nohighlight">\(a\)</span> a best one. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Read on the data.</em> Entries (<span class="math notranslate nohighlight">\(l\)</span>), ends of windows (<span class="math notranslate nohighlight">\(r\)</span>) count for a rise, failures and running units (<span class="math notranslate nohighlight">\(p\)</span>, <span class="math notranslate nohighlight">\(q\)</span>)
+for a fall. If every unit entered before the first failure and the first unit left, whatever the ages of entry, and no window has an end,
+<span class="math notranslate nohighlight">\(S\)</span> is at most 1: one curve, or no peak. (It is 0 for units found failed alone, all watched from the start.) Two peaks at one shape need an entry (or the end of a window) <em>after</em> the end of a range.</p>
+<p><strong>Theorem 2.</strong> <em>The number</em> <span class="math notranslate nohighlight">\((S + 1) / 2\)</span> <em>is reached: for every</em> <span class="math notranslate nohighlight">\(K\)</span> <em>there are failures at known ages with late entry, with</em> <span class="math notranslate nohighlight">\(S =
+2 K - 1\)</span> <em>and</em> <span class="math notranslate nohighlight">\(K\)</span> <em>best</em> <span class="math notranslate nohighlight">\(a\)</span> <em>at</em> <span class="math notranslate nohighlight">\(b = 1\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(n_i\)</span> failures be at <span class="math notranslate nohighlight">\(y = (2 i + 1) D\)</span>, seen from <span class="math notranslate nohighlight">\(2 i D\)</span>, <span class="math notranslate nohighlight">\(i = 1, \ldots, K\)</span>, with <span class="math notranslate nohighlight">\(n_1 = 1\)</span> and
+<span class="math notranslate nohighlight">\(n_{i + 1} &gt; n_1 + \ldots + n_i\)</span>. <span class="math notranslate nohighlight">\(V = \sum (n_i - n_i) = 0\)</span>, and the ages in order have <span class="math notranslate nohighlight">\(-c = n_1, -2 n_1, n_2, -2 n_2, \ldots\)</span>, so
+<span class="math notranslate nohighlight">\(S = 2 K - 1\)</span>. At <span class="math notranslate nohighlight">\(b = 1\)</span> and <span class="math notranslate nohighlight">\(D \to \infty\)</span> every <span class="math notranslate nohighlight">\(m / (m + E_j)\)</span> with <span class="math notranslate nohighlight">\(a = u D\)</span> tends to 1 for <span class="math notranslate nohighlight">\(y_j &lt; u D\)</span> and to
+0 for <span class="math notranslate nohighlight">\(y_j &gt; u D\)</span>. So for <span class="math notranslate nohighlight">\(u = 2 i + \frac12\)</span> the slope tends to <span class="math notranslate nohighlight">\(n_i - (n_1 + \ldots + n_{i - 1}) &gt; 0\)</span>, and for <span class="math notranslate nohighlight">\(u = 2 i + \frac32\)</span> to
+<span class="math notranslate nohighlight">\(-(n_1 + \ldots + n_i) &lt; 0\)</span>. For a large <span class="math notranslate nohighlight">\(D\)</span> there is a best <span class="math notranslate nohighlight">\(a\)</span> between the two, for each <span class="math notranslate nohighlight">\(i\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>So many at one shape are not as many peaks:</em> a best scale at one shape can be higher at another one. For peaks of the likelihood itself see <code class="docutils literal notranslate"><span class="pre">truncated</span></code>, Theorem 10
+(any number of them, through windows with two ends) and the example below.</p>
+</section>
+<section id="the-curves">
+<h2>The curves<a class="headerlink" href="#the-curves" title="Link to this heading"></a></h2>
+<p><strong>Theorem 3.</strong> <em>(a) If</em> <span class="math notranslate nohighlight">\((b, a)\)</span> <em>is a peak, a is a zero of</em> <span class="math notranslate nohighlight">\(\ell_a\)</span> <em>at</em> <span class="math notranslate nohighlight">\(b\)</span>. <em>(b) Let</em> <span class="math notranslate nohighlight">\(\ell_a = 0 &gt; \ell_{aa}\)</span> <em>at</em> <span class="math notranslate nohighlight">\((b_0, a_0)\)</span>. <em>Then
+near it the zeros of</em> <span class="math notranslate nohighlight">\(\ell_a\)</span> <em>are one curve</em> <span class="math notranslate nohighlight">\(a(b)\)</span>, <em>analytic, with the slope</em> <span class="math notranslate nohighlight">\(- \ell_{ab} / \ell_{aa}\)</span>, <em>and</em> <span class="math notranslate nohighlight">\((b_0, a_0)\)</span> <em>is a peak of</em>
+<span class="math notranslate nohighlight">\(\ell\)</span> <em>if and only if</em> <span class="math notranslate nohighlight">\(b_0\)</span> <em>is one of</em> <span class="math notranslate nohighlight">\(\ell(b, a(b))\)</span>.</p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\ell\)</span> is smooth. (b) The curve is the theorem on implicit functions. In a small neighbourhood <span class="math notranslate nohighlight">\(\ell_{aa} &lt; 0\)</span>, so <span class="math notranslate nohighlight">\(\ell(b, \cdot)\)</span> is
+highest there at <span class="math notranslate nohighlight">\(a(b)\)</span> and nowhere else. The rest is the proof of <code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>, Theorem 1 (b). <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So the peaks at which <span class="math notranslate nohighlight">\(\ell_{aa} &lt; 0\)</span> are humps of curves over <span class="math notranslate nohighlight">\(b\)</span>, and at each <span class="math notranslate nohighlight">\(b\)</span> there are at most <span class="math notranslate nohighlight">\((S + 1) / 2\)</span> such curves. A curve can start and end, where <span class="math notranslate nohighlight">\(\ell_a = \ell_{aa} = 0\)</span>, so there can be
+more of them in all. A peak with <span class="math notranslate nohighlight">\(\ell_{aa} = 0\)</span> is on none of them; the search below does not look for one.</p>
+</section>
+<section id="what-a-fit-does">
+<h2>What a fit does<a class="headerlink" href="#what-a-fit-does" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">fitters/_logistic_peaks.py</span></code>. For a grid of <span class="math notranslate nohighlight">\(b\)</span>, between two of them given by Theorems 5 and 6 where they give one, every sign change of <span class="math notranslate nohighlight">\(\ell_a\)</span> is looked for: with <span class="math notranslate nohighlight">\(S \le 1\)</span> between the two ends of a long
+stretch, as Theorem 1 (b) leaves one, and otherwise on a grid of <span class="math notranslate nohighlight">\(a\)</span> with half the unit of the law for its step. Each best <span class="math notranslate nohighlight">\(a\)</span> keeps the stretch between the
+two lowest points about it, its hill. One that is no lower than the same hill at the <span class="math notranslate nohighlight">\(b\)</span> next to it, on both sides, is climbed from, in <span class="math notranslate nohighlight">\(b\)</span> and <span class="math notranslate nohighlight">\(a\)</span> at
+once, with <span class="math notranslate nohighlight">\(a\)</span> measured from its own place. What the climbs reach is a peak if the matrix of second derivatives is negative definite there by more than rounding and Newton’s step is next to 0.</p>
+<p><em>This is a search and not a proof</em> (that is the next section). It can miss a hump between two points of its grids, and of more than 150 different ages one that shows only with all of them apart. Peaks 50 and more below some member are not looked for.</p>
+<p><em>Example.</em> Ten failures at 15 seen from 10, and one at 4 seen from 1. <span class="math notranslate nohighlight">\(c = -1, 2, -10, 20\)</span> at the ages 1, 4, 10, 15 and <span class="math notranslate nohighlight">\(V = 0\)</span>, so <span class="math notranslate nohighlight">\(S = 3\)</span>: at most two best
+scales at a shape. The peaks found of the LogLogistic:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(\alpha\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\beta\)</span></p></th>
+<th class="head"><p>Log-likelihood</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>14.029</p></td>
+<td><p>6.271</p></td>
+<td><p>-29.3110</p></td>
+</tr>
+<tr class="row-odd"><td><p>5.629</p></td>
+<td><p>2.769</p></td>
+<td><p>-29.5142</p></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Where nothing is looked for.</strong> Failures at known ages and units still running that were all seen from one age (or from the start) have at most one point with a slope of zero (<code class="docutils literal notranslate"><span class="pre">truncated</span></code>, Theorem
+7a). The law is its own mirror image, so the same is true of failures at known ages and units found failed, all of which are in the data because they failed by one age. The fit does not look for another
+peak there. It proves its answer by the ceiling below all the same.</p>
+</section>
+<section id="a-ceiling-over-all-members">
+<h2>A ceiling over all members<a class="headerlink" href="#a-ceiling-over-all-members" title="Link to this heading"></a></h2>
+<p>The ages are measured from a place <span class="math notranslate nohighlight">\(y_*\)</span> of one’s choice, with <span class="math notranslate nohighlight">\(a - b y_*\)</span> for <span class="math notranslate nohighlight">\(a\)</span>. That leaves every
+<span class="math notranslate nohighlight">\(a - b y_j\)</span> as it is. Write the log-likelihood out, with <span class="math notranslate nohighlight">\(L(t) = \log(1 - e^{-t})\)</span>, <span class="math notranslate nohighlight">\(N\)</span> the weight of the failures at known ages, the
+ranges (of the weight <span class="math notranslate nohighlight">\(m\)</span>, with a length <span class="math notranslate nohighlight">\(d &gt; 0\)</span>) and the windows (<span class="math notranslate nohighlight">\(w\)</span>, <span class="math notranslate nohighlight">\(e\)</span>) that have two finite ends, and <span class="math notranslate nohighlight">\(V_1 = \sum v_j y_j\)</span>:</p>
+<div class="math notranslate nohighlight" id="equation-whole">
+<span class="eqno">(3)<a class="headerlink" href="#equation-whole" title="Link to this equation"></a></span>\[\ell = N \log b + \sum m L(b d) - \sum w L(b e) + V a - b V_1 - \sum_j c_j \, s(a - b y_j) + \text{const} .\]</div>
+<p>Let <span class="math notranslate nohighlight">\(c^+\)</span> and <span class="math notranslate nohighlight">\(c^-\)</span> be the <span class="math notranslate nohighlight">\(c_j\)</span> above 0, and the size of those below. <span class="math notranslate nohighlight">\(s\)</span> is convex. <span class="math notranslate nohighlight">\(L\)</span> is concave and rises, with <span class="math notranslate nohighlight">\(L'' (t) = -1 / (4 \sinh^2(t / 2))\)</span>.</p>
+<p>A row whose window has a finite start has a range with one, and the like for the ends. So <span class="math notranslate nohighlight">\(V \ge 0\)</span>, <span class="math notranslate nohighlight">\(C = \sum c_j \ge V\)</span>, and <span class="math notranslate nohighlight">\(K = N + \sum m - \sum w \ge 0\)</span>.</p>
+<p><strong>Theorem 4.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(|b - b_0| \le h &lt; b_0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(|a - a_0| \le k\)</span> <em>on a box. (a) Let</em> <span class="math notranslate nohighlight">\(f = N \log b + \sum m L(b d) + V a - b V_1 - \sum c^+_j s(a - b y_j)\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\(g = - \sum w L(b e) + \sum c^-_j s(a - b y_j)\)</span>. <em>On the box</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is at most the highest value, at its four corners, of the tangent plane of</em> <span class="math notranslate nohighlight">\(f\)</span> <em>at the middle plus</em> <span class="math notranslate nohighlight">\(g\)</span>, <em>and the constant.</em>
+<em>(b) Let</em> <span class="math notranslate nohighlight">\(P_j^-\)</span> <em>and</em> <span class="math notranslate nohighlight">\(P_j^+\)</span> <em>be the lowest and the highest value of</em> <span class="math notranslate nohighlight">\(S(1 - S)\)</span>, <span class="math notranslate nohighlight">\(S(t) = 1 / (1 + e^{-t})\)</span>, <em>for</em> <span class="math notranslate nohighlight">\(|t - (a_0 - b_0 y_j)| \le k + h |y_j|\)</span>, <span class="math notranslate nohighlight">\(b_\pm = b_0 \pm h\)</span>, <em>and</em></p>
+<div class="math notranslate nohighlight">
+\[\begin{split}p &amp;= \sum_j y_j^2 (c^-_j P^+_j - c^+_j P^-_j) - \frac{N}{b_+^2} + \sum \frac{w e^2}{4 \sinh^2(b_- e / 2)} - \sum \frac{m d^2}{4 \sinh^2(b_+ d / 2)} , \\
+r &amp;= \sum_j (c^-_j P^+_j - c^+_j P^-_j) , \quad q = \sum_j c_j y_j \frac{P^+_j + P^-_j}{2} , \quad \omega = \sum_j |c_j y_j| \frac{P^+_j - P^-_j}{2} .\end{split}\]</div>
+<p><em>On the box</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is at most</em> <span class="math notranslate nohighlight">\(\ell(b_0, a_0) + \max \{ \nabla \ell \cdot x + \frac12 x' J x \}\)</span> <em>over</em> <span class="math notranslate nohighlight">\(|x_1| \le h\)</span>, <span class="math notranslate nohighlight">\(|x_2| \le k\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(J\)</span> <em>the matrix with</em> <span class="math notranslate nohighlight">\(p + \omega k / h\)</span> <em>and</em> <span class="math notranslate nohighlight">\(r + \omega h / k\)</span> <em>on its diagonal and</em> <span class="math notranslate nohighlight">\(q\)</span>
+<em>beside it.</em></p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(f\)</span> is a sum of concave functions of linear ones, so it is below its tangent plane. <span class="math notranslate nohighlight">\(g\)</span> is convex, and so is its sum with a plane, which on a box is highest at a corner.
+(b) By Taylor’s formula along the line from the middle to a point <span class="math notranslate nohighlight">\(x\)</span> away, <span class="math notranslate nohighlight">\(\ell = \ell(b_0, a_0) + \nabla \ell \cdot x + \frac12 x' H x\)</span>, with <span class="math notranslate nohighlight">\(H\)</span> the second derivatives at a point between, which is in the box.
+From <a class="reference internal" href="#equation-whole">(3)</a>, <span class="math notranslate nohighlight">\(\ell_{aa} = - \sum c_j P_j\)</span>, <span class="math notranslate nohighlight">\(\ell_{ab} = \sum c_j y_j P_j\)</span> and <span class="math notranslate nohighlight">\(\ell_{bb} = - N / b^2 + \sum m d^2 L''(b d) - \sum w e^2 L''(b e) - \sum c_j y_j^2 P_j\)</span>, with <span class="math notranslate nohighlight">\(P_j = S (1 - S)\)</span> at <span class="math notranslate nohighlight">\(a - b y_j\)</span>, which is between <span class="math notranslate nohighlight">\(P_j^-\)</span> and
+<span class="math notranslate nohighlight">\(P_j^+\)</span>. <span class="math notranslate nohighlight">\(\sinh\)</span> rises. So <span class="math notranslate nohighlight">\(\ell_{bb} \le p\)</span>, <span class="math notranslate nohighlight">\(\ell_{aa} \le r\)</span> and <span class="math notranslate nohighlight">\(|\ell_{ab} - q| \le \omega\)</span>, and <span class="math notranslate nohighlight">\(2 \omega |x_1 x_2| \le \omega (x_1^2 k / h + x_2^2 h / k)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(<span class="math notranslate nohighlight">\(S (1 - S)\)</span> falls with <span class="math notranslate nohighlight">\(|t|\)</span>, so <span class="math notranslate nohighlight">\(P^\pm_j\)</span> are at known points. The highest value of a parabola on a rectangle is inside, if it bends down every way and its top is there, or on an edge, where it is one of one number.)</p>
+<p><strong>Theorem 5.</strong> (Small <span class="math notranslate nohighlight">\(b\)</span>.) <em>For</em> <span class="math notranslate nohighlight">\(0 &lt; b \le b_0 \le 1\)</span> <em>and every</em> <span class="math notranslate nohighlight">\(a\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell \le K \log b_0 + \sum m \log d - \sum w \log e + V \log \frac{V}{C} + (C - V) \log \frac{C - V}{C}
++ b_0 \Big[ \tfrac12 \sum w e + |V_1| + \sum_j |c_j y_j| \Big] + \text{const} ,\]</div>
+<p><em>with</em> <span class="math notranslate nohighlight">\(0 \log 0 = 0\)</span>, <em>and 0 for the two terms with</em> <span class="math notranslate nohighlight">\(C\)</span> <em>if</em> <span class="math notranslate nohighlight">\(C = 0\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(1 - e^{-t} \le t\)</span>, and <span class="math notranslate nohighlight">\((1 - e^{-t}) / t = e^{-t/2} \sinh(t / 2) / (t / 2) \ge e^{-t / 2}\)</span>. So <span class="math notranslate nohighlight">\(L(b d) \le \log b + \log d\)</span> and <span class="math notranslate nohighlight">\(-L(b e) \le - \log b - \log e + b e / 2\)</span>. The slope of <span class="math notranslate nohighlight">\(s\)</span> is between 0 and 1, so <span class="math notranslate nohighlight">\(-\sum c_j s(a - b y_j)
+\le - C s(a) + b \sum |c_j y_j|\)</span>. <span class="math notranslate nohighlight">\(V a - C s(a)\)</span> is concave, with the slope 0 where <span class="math notranslate nohighlight">\(S(a) = V / C\)</span>, and its highest value or its limit is the one given. The sum has <span class="math notranslate nohighlight">\(K \log b\)</span> and a term that rises with <span class="math notranslate nohighlight">\(b\)</span>,
+and <span class="math notranslate nohighlight">\(K \ge 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 6.</strong> (Large <span class="math notranslate nohighlight">\(b\)</span>.) <em>Let</em> <span class="math notranslate nohighlight">\(T(u) = V u - V_1 - \sum c_j \max(u - y_j, 0)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\tau\)</span> <em>the highest of</em> <span class="math notranslate nohighlight">\(T(y_1), \ldots, T(y_J)\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(\tau &lt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(b_1 \ge N / |\tau|\)</span>, <em>for</em> <span class="math notranslate nohighlight">\(b \ge b_1\)</span> <em>and every</em> <span class="math notranslate nohighlight">\(a\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell \le N \log b_1 + b_1 \tau + \log 2 \sum c^-_j - \sum w L(b_1 e) + \text{const} .\]</div>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\max(t, 0) \le s(t) \le \max(t, 0) + \log 2\)</span>. With <span class="math notranslate nohighlight">\(a = b u\)</span> the terms with <span class="math notranslate nohighlight">\(a\)</span> and <span class="math notranslate nohighlight">\(V_1\)</span> are at most <span class="math notranslate nohighlight">\(b T(u) + \log 2 \sum c_j^-\)</span>. <span class="math notranslate nohighlight">\(T\)</span> is linear between the ages, with the slope <span class="math notranslate nohighlight">\(V \ge 0\)</span> before them and <span class="math notranslate nohighlight">\(V - C \le 0\)</span> after them, so
+<span class="math notranslate nohighlight">\(T \le \tau\)</span>. <span class="math notranslate nohighlight">\(L \le 0\)</span> for the ranges. <span class="math notranslate nohighlight">\(N \log b + b \tau\)</span> falls for <span class="math notranslate nohighlight">\(b \ge N / |\tau|\)</span>, and so does <span class="math notranslate nohighlight">\(-L(b e)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>(<span class="math notranslate nohighlight">\(T(u)\)</span> is the sum over the rows of how fast the chance of each falls as the law gathers at <span class="math notranslate nohighlight">\(u\)</span>. It is 0 for a row that a failure at <span class="math notranslate nohighlight">\(u\)</span> explains. So <span class="math notranslate nohighlight">\(\tau &lt; 0\)</span> unless one age explains every row.)</p>
+<p><strong>Theorem 7.</strong> (Beside the boxes.) <em>Let</em> <span class="math notranslate nohighlight">\(|b - b_0| \le h &lt; b_0\)</span>, <span class="math notranslate nohighlight">\(A &gt; 0\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(a \le b y_1 - A\)</span> <em>or</em> <span class="math notranslate nohighlight">\(a \ge b y_J + A\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(f_1\)</span> <em>be the tangent of</em> <span class="math notranslate nohighlight">\(N \log b + \sum m L(b d)\)</span> <em>at</em> <span class="math notranslate nohighlight">\(b_0\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is at most the highest value at</em>
+<span class="math notranslate nohighlight">\(b = b_0 \pm h\)</span> <em>of</em></p>
+<div class="math notranslate nohighlight">
+\[\begin{split}f_1(b) - \sum w L(b e) + e^{-A} \sum c_j^- + \text{const} + \begin{cases} V (b y_1 - A) - b V_1 &amp; \text{below,} \\ - (C - V) (b y_J + A) + b \big( \sum c_j y_j - V_1 \big) &amp; \text{above.} \end{cases}\end{split}\]</div>
+<p><em>Proof.</em> Below, every <span class="math notranslate nohighlight">\(t = a - b y_j \le -A\)</span>, and <span class="math notranslate nohighlight">\(0 \le s(t) \le e^t\)</span>, so <span class="math notranslate nohighlight">\(- \sum c_j s \le e^{-A} \sum c_j^-\)</span>; and <span class="math notranslate nohighlight">\(V a \le V (b y_1 - A)\)</span>. Above, <span class="math notranslate nohighlight">\(s(t) = t + s(-t)\)</span> with <span class="math notranslate nohighlight">\(t \ge A\)</span>, so <span class="math notranslate nohighlight">\(- \sum c_j s \le - C a + b \sum c_j y_j + e^{-A} \sum c_j^-\)</span>, and
+<span class="math notranslate nohighlight">\((V - C) a \le (V - C)(b y_J + A)\)</span>. What is left is convex in <span class="math notranslate nohighlight">\(b\)</span>, but for <span class="math notranslate nohighlight">\(N \log b + \sum m L(b d)\)</span>, which is below its tangent. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 8.</strong> <em>Let a fit have the log-likelihood</em> <span class="math notranslate nohighlight">\(\ell_0\)</span>. <em>Let the bounds of Theorems 5 and 6 at some</em> <span class="math notranslate nohighlight">\(b_0 &lt; b_1\)</span> <em>be below</em> <span class="math notranslate nohighlight">\(\ell_0\)</span>, <em>and that of Theorem 7 on strips that cover</em> <span class="math notranslate nohighlight">\([b_0, b_1]\)</span>, <em>with one</em> <span class="math notranslate nohighlight">\(A\)</span>. <em>Let boxes cover all</em>
+<span class="math notranslate nohighlight">\(b_0 \le b \le b_1\)</span>, <span class="math notranslate nohighlight">\(b y_1 - A \le a \le b y_J + A\)</span>, <em>each with one of the two bounds of Theorem 4 below</em> <span class="math notranslate nohighlight">\(\ell_0 + \epsilon\)</span>. <em>Then there is a best answer, and no member is</em> <span class="math notranslate nohighlight">\(\epsilon\)</span> <em>or more above the fit.</em></p>
+<p><em>Proof.</em> Every member is in one of the parts, so none is as high as <span class="math notranslate nohighlight">\(\ell_0 + \epsilon\)</span>. Those outside the closed and bounded set <span class="math notranslate nohighlight">\(b_0 \le b \le b_1\)</span>, <span class="math notranslate nohighlight">\(b y_1 - A \le a \le b y_J + A\)</span> are below <span class="math notranslate nohighlight">\(\ell_0\)</span>, so the fit is in it. <span class="math notranslate nohighlight">\(\ell\)</span> is continuous, and has a highest value on it.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>In the fit</em> (<code class="docutils literal notranslate"><span class="pre">fitters/_logistic_ceiling.py</span></code>). <span class="math notranslate nohighlight">\(\epsilon = 10^{-6}\)</span>, and <span class="math notranslate nohighlight">\(y_*\)</span> is the fit’s own place. A box that is not settled is cut in two. For a few hundred samples of all kinds of rows 250 to 700 boxes were enough in most, for ten different ages
+as for a thousand; with very unequal weights, or ages close together, it can take some thousands. A fit that ends a little short of its peak, as one to very many units can, is taken up to it first. A fit does it at once for up to about 1,000 different ages, and often for some thousands, and <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code> for more.</p>
+<p><em>It rests on a computation</em> in ordinary double precision. The ages, as the computer has them, are the data; the rounding of their logs is in the allowance. To every bound two things are added. One is a share of the sum of the sizes of its terms,
+<span class="math notranslate nohighlight">\(4 \cdot 10^{-15}\)</span> and a little more for each age, as a long sum can lose more. In 1,200 members, against 40 digits, the value was off by at most <span class="math notranslate nohighlight">\(2 \cdot 10^{-16}\)</span> of that sum. The other is for the <span class="math notranslate nohighlight">\(y_j\)</span>: one that is off by <span class="math notranslate nohighlight">\(\delta\)</span> moves the value by at most
+<span class="math notranslate nohighlight">\(b \delta \max(|v_j|, |c_j - v_j|)\)</span>, and <span class="math notranslate nohighlight">\(\delta\)</span> is taken as a unit in the last digit of the log and one of <span class="math notranslate nohighlight">\(y_j\)</span>. The lengths <span class="math notranslate nohighlight">\(d\)</span> and <span class="math notranslate nohighlight">\(e\)</span> are taken from the ages themselves, and not from two rounded logs. The first of the two is an estimate, far above what is seen, and not a proof of
+the rounding. Weights that differ from 0 by less than <span class="math notranslate nohighlight">\(10^{-12}\)</span> of all units are taken for sums that cancel, and as 0. With some <span class="math notranslate nohighlight">\(10^5\)</span> units and a large <span class="math notranslate nohighlight">\(b\)</span> the allowance is more than the <span class="math notranslate nohighlight">\(10^{-6}\)</span> to be shown. Then nothing is proven, and <code class="docutils literal notranslate"><span class="pre">maximum_check()</span></code> says that there are too few digits.</p>
+<p><em>Where it ends without an answer:</em> the best simpler law (a power law in the windows, or a law spread out over all ages) is next to as high as the fit. Then <span class="math notranslate nohighlight">\(A\)</span> or the box of a small <span class="math notranslate nohighlight">\(b\)</span> has no end.</p>
+</section>
+<section id="open">
+<h2>Open<a class="headerlink" href="#open" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>A bound for the number of peaks by <span class="math notranslate nohighlight">\(S\)</span>, or by the number of rows. Theorem 1 bounds how many curves there are at each <span class="math notranslate nohighlight">\(b\)</span>, not in all, nor the humps on each.</p></li>
+<li><p>Whether one curve (<span class="math notranslate nohighlight">\(S = 1\)</span>) with several ages of entry can have two humps.</p></li>
+<li><p>Whether all peaks are found. Theorem 8 shows that the highest is, not the others.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="limited_share.html" class="btn btn-neutral float-left" title="Proofs: A Limited Share That Can Fail" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="logistic_solved.html" class="btn btn-neutral float-right" title="The Logistic and the LogLogistic Without a Search" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

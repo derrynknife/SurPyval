@@ -1,0 +1,457 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Gamma Without a Search &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proof by Boxes: a Ceiling for Any Likelihood" href="general_prover.html" />
+    <link rel="prev" title="Gamma, Beta, Gompertz and InverseGaussian" href="gamma_beta_gompertz.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Gamma Without a Search</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-unknowns">The unknowns</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#every-unit-failed">Every unit failed</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#units-still-running">Units still running</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-far-off-from-one-look">How far off, from one look</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-sums-over-the-pieces">The sums over the pieces</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#how-it-is-worked-out">How it is worked out</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Gamma Without a Search</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/gamma_direct.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-gamma-without-a-search">
+<h1>The Gamma Without a Search<a class="headerlink" href="#the-gamma-without-a-search" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em> A Gamma fitted to units that failed at a known age, and to units still running, is worked out directly. Where every unit failed, one equation for the shape is left, and Newton’s steps from a stated start are within <span class="math notranslate nohighlight">\(3 \cdot 10^{-17}\)</span> of its root, as a share of it, after five steps, whatever the data are (Theorem 1). With units still running there are two unknowns. The likelihood is not concave in
+them, but it has one peak at most (<a class="reference internal" href="gamma_beta_gompertz.html"><span class="doc">Theorem 19</span></a> of the page on the Gamma), and it falls without end on every way out of the range of the parameters. So a climb that gains enough at each step ends at the best answer from any start; the data that have none are told before it begins (Theorem 2). One look at the data, from where the climb ended, shows that there is a best answer
+close by and how much higher the log-likelihood is there at most (Theorem 3), with what the sums for the running units can be off by allowed for (Lemma 3, Corollary 2). No unit has a truncation here.</p>
+<p><em>What is known already.</em> The equation for complete data and Newton’s steps for it are old: Greenwood and Durand (1960), Choi and Wette (1969); Minka (2002) has faster steps. For censored data Wilk, Gnanadesikan and Huyett (1962) solve the two equations. Steps halved until they gain enough: Boyd and Vandenberghe (2004), 9.5. The number of steps in Theorem 1 with its proof, and Theorem 3, are worked out
+here; that there is one peak is Theorem 19 of that page, which rests on a computation.</p>
+<section id="the-unknowns">
+<h2>The unknowns<a class="headerlink" href="#the-unknowns" title="Link to this heading"></a></h2>
+<p>The shape is <span class="math notranslate nohighlight">\(k\)</span> and the rate <span class="math notranslate nohighlight">\(r\)</span>; <span class="math notranslate nohighlight">\(m = k / r\)</span> is the mean. The unknowns of the climb are</p>
+<div class="math notranslate nohighlight">
+\[\kappa = \log k , \qquad \theta = \log m .\]</div>
+<p>Failures at <span class="math notranslate nohighlight">\(x_i\)</span> have the counts or weights <span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>, <span class="math notranslate nohighlight">\(D = \sum n_i &gt; 0\)</span>; units still running at <span class="math notranslate nohighlight">\(c_j &gt; 0\)</span> have <span class="math notranslate nohighlight">\(w_j &gt; 0\)</span>; <span class="math notranslate nohighlight">\(W = D + \sum w_j\)</span>. For an age <span class="math notranslate nohighlight">\(x\)</span> let</p>
+<div class="math notranslate nohighlight">
+\[w = \log x - \theta , \qquad e = e^w - 1 = \frac{x}{m} - 1 , \qquad P = k \, (e^w - 1 - w) \ge 0 .\]</div>
+<p>Put into the density of <span class="math notranslate nohighlight">\(\log x\)</span>, <span class="math notranslate nohighlight">\((r x)^k e^{- r x} / \Gamma(k)\)</span>, this gives</p>
+<div class="math notranslate nohighlight">
+\[\frac{e^{- P}}{N(k)} , \qquad N(k) = \int_{- \infty}^\infty e^{- P} \, dw = \Gamma(k) \, e^k k^{- k} .\]</div>
+<p>So a failure adds <span class="math notranslate nohighlight">\(- \log N - P - \log x\)</span> to the log-likelihood <span class="math notranslate nohighlight">\(L\)</span>, and a unit still running <span class="math notranslate nohighlight">\(\log T - \log N\)</span>, <span class="math notranslate nohighlight">\(T\)</span> being the integral of <span class="math notranslate nohighlight">\(e^{- P}\)</span> over <span class="math notranslate nohighlight">\(w &gt; \log c - \theta\)</span>.</p>
+<p>Let <span class="math notranslate nohighlight">\(\beta(k) = k (\log k - \psi(k))\)</span> and <span class="math notranslate nohighlight">\(A(k) = k^2 \psi'(k) - k\)</span>. By Lemma 5 of the page on the Gamma <span class="math notranslate nohighlight">\(A\)</span> falls from 1 to 1/2 as <span class="math notranslate nohighlight">\(k\)</span> rises, and <span class="math notranslate nohighlight">\(\psi'(k) = \int_0^\infty e^{-kt} t / (1 - e^{-t}) \, dt\)</span>. So with</p>
+<div class="math notranslate nohighlight">
+\[f(k) = \log k - \psi(k) = \int_0^\infty \eta(t) \, e^{- k t} \, dt , \qquad \eta(t) = \frac{1}{1 - e^{- t}} - \frac1t ,\]</div>
+<p>(both sides go to 0 as <span class="math notranslate nohighlight">\(k \to \infty\)</span> and have the same slope), where <span class="math notranslate nohighlight">\(\eta\)</span> rises from 1/2 to 1, also <span class="math notranslate nohighlight">\(\frac12 &lt; \beta &lt; 1\)</span>. And <span class="math notranslate nohighlight">\(A = - k^2 f'(k)\)</span>.</p>
+<p><strong>Lemma 1.</strong> <em>The slopes of</em> <span class="math notranslate nohighlight">\(g = - \log N - P\)</span> <em>at a given age</em> <span class="math notranslate nohighlight">\(x\)</span> <em>are</em></p>
+<div class="math notranslate nohighlight">
+\[g_\kappa = \beta - P , \quad g_\theta = k e , \quad g_{\kappa \kappa} = \beta - A - P , \quad g_{\kappa \theta} = k e , \quad g_{\theta \theta} = - k (1 + e) ,\]</div>
+<div class="math notranslate nohighlight">
+\[g_{\kappa \kappa \kappa} = \beta - A - k A'(k) - P , \quad g_{\kappa \kappa \theta} = k e , \quad g_{\kappa \theta \theta} = - k (1 + e) , \quad g_{\theta \theta \theta} = k (1 + e) ,\]</div>
+<p><em>and</em> <span class="math notranslate nohighlight">\(- \frac{1}{\sqrt{12}} \le k A'(k) \le 0\)</span>. <em>A unit still running has the slopes, by any one parameter along a line,</em></p>
+<div class="math notranslate nohighlight">
+\[l' = E[g'] , \quad l'' = E[g''] + \text{Var}(g') , \quad l''' = E[g'''] + 3 \, \text{Cov}(g', g'') + E[(g' - E[g'])^3] ,\]</div>
+<p><em>the means being those of the law cut off to ages above</em> <span class="math notranslate nohighlight">\(c\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\log N = \log \Gamma(k) + k - k \log k\)</span> has the slope <span class="math notranslate nohighlight">\(\psi - \log k\)</span> in <span class="math notranslate nohighlight">\(k\)</span>, so <span class="math notranslate nohighlight">\(- \beta\)</span> in <span class="math notranslate nohighlight">\(\kappa\)</span>; and <span class="math notranslate nohighlight">\(d \beta / d \kappa = \beta + k^2 f' = \beta - A\)</span>. In <span class="math notranslate nohighlight">\(\kappa\)</span> the slope of <span class="math notranslate nohighlight">\(P\)</span> is <span class="math notranslate nohighlight">\(P\)</span>, and in <span class="math notranslate nohighlight">\(\theta\)</span>, as <span class="math notranslate nohighlight">\(w\)</span> falls by what <span class="math notranslate nohighlight">\(\theta\)</span> rises, it is <span class="math notranslate nohighlight">\(- k e\)</span>; that of <span class="math notranslate nohighlight">\(e\)</span> is <span class="math notranslate nohighlight">\(- (1 + e)\)</span>. The rest is these
+taken again. By Lemma 5 of that page, <span class="math notranslate nohighlight">\(- k A'(k) = \int_0^\infty e^{- v} v \, \frac{v}{k} \eta'(\frac{v}{k}) \, dv\)</span>, and <span class="math notranslate nohighlight">\(0 &lt; t \, \eta'(t) = \frac1t - \frac{t}{4 \sinh^2 (t / 2)}\)</span> is at most <span class="math notranslate nohighlight">\(\frac1t\)</span> and, as <span class="math notranslate nohighlight">\(\eta' \le \frac{1}{12}\)</span>, at most <span class="math notranslate nohighlight">\(\frac{t}{12}\)</span>: so at most <span class="math notranslate nohighlight">\(1 / \sqrt{12}\)</span>, and <span class="math notranslate nohighlight">\(\int_0^\infty e^{- v} v \, dv = 1\)</span>. (<span class="math notranslate nohighlight">\(\eta' \le \frac{1}{12}\)</span>:
+<span class="math notranslate nohighlight">\(\frac{1}{\sinh^2 y} \ge \frac{1}{y^2} - \frac13\)</span>.) A running unit adds the log of the integral of <span class="math notranslate nohighlight">\(e^g\)</span> over the logs of the ages above <span class="math notranslate nohighlight">\(c\)</span>, a range that does not move, so its slopes are the first three cumulants of <span class="math notranslate nohighlight">\(e^{g(\tau + h) - g(\tau)}\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="every-unit-failed">
+<h2>Every unit failed<a class="headerlink" href="#every-unit-failed" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(\bar x\)</span> be the mean of the failures and <span class="math notranslate nohighlight">\(s = \log \bar x - \overline{\log x}\)</span>. <span class="math notranslate nohighlight">\(s \ge 0\)</span>, and it is 0 only where all are at one age: then no Gamma is the best, as a law ever closer about that age is ever more likely.</p>
+<p><strong>Theorem 1.</strong> <em>Let every unit have failed, at two different ages at least. The best Gamma has the mean</em> <span class="math notranslate nohighlight">\(\bar x\)</span> <em>and the one shape</em> <span class="math notranslate nohighlight">\(k^*\)</span> <em>with</em> <span class="math notranslate nohighlight">\(f(k^*) = s\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(g(u) = f(1/u)\)</span>, <span class="math notranslate nohighlight">\(u_0 = 2 s\)</span> <em>and</em></p>
+<div class="math notranslate nohighlight">
+\[u_{j + 1} = u_j - \frac{g(u_j) - s}{g'(u_j)} , \qquad g'(u) = A(1 / u) .\]</div>
+<p><em>Then</em> <span class="math notranslate nohighlight">\(u_0 \ge u_1 \ge u_2 \ge \dots \ge u^* = 1 / k^*\)</span>: <em>the steps never pass the root. And</em> <span class="math notranslate nohighlight">\(e_j = u_j / u^* - 1\)</span> <em>has</em></p>
+<div class="math notranslate nohighlight">
+\[e_0 \le 1 , \qquad e_{j + 1} \le 0.289 \, e_j^2 ,\]</div>
+<p><em>so</em> <span class="math notranslate nohighlight">\(e_1, \dots, e_5\)</span> <em>are at most 0.29, 0.025,</em> <span class="math notranslate nohighlight">\(1.8 \cdot 10^{-4}\)</span>, <span class="math notranslate nohighlight">\(9 \cdot 10^{-9}\)</span> <em>and</em> <span class="math notranslate nohighlight">\(3 \cdot 10^{-17}\)</span>. <em>At any</em> <span class="math notranslate nohighlight">\(u \ge u^*\)</span> <em>let</em> <span class="math notranslate nohighlight">\(\delta = g(u) - s \ge 0\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(2 \delta &lt; u\)</span>, <em>the log-likelihood with the shape</em> <span class="math notranslate nohighlight">\(1 / u\)</span> <em>and the mean</em> <span class="math notranslate nohighlight">\(\bar x\)</span> <em>is below the highest by at most</em></p>
+<div class="math notranslate nohighlight">
+\[\frac{2 D \, \delta^2}{u \, (u - 2 \delta)} .\]</div>
+<p><em>Proof.</em> For a given <span class="math notranslate nohighlight">\(k\)</span> the sum of <span class="math notranslate nohighlight">\(k e_i\)</span> is 0 at <span class="math notranslate nohighlight">\(m = \bar x\)</span> alone, above 0 for a smaller and below 0 for a larger <span class="math notranslate nohighlight">\(m\)</span>. There <span class="math notranslate nohighlight">\(L\)</span> is <span class="math notranslate nohighlight">\(- D \log N(k) - D k s\)</span> and what does not hang on <span class="math notranslate nohighlight">\(k\)</span>, with the slope <span class="math notranslate nohighlight">\(D (f(k) - s)\)</span>. <span class="math notranslate nohighlight">\(f\)</span> falls from infinity to 0, so this is above 0 up to <span class="math notranslate nohighlight">\(k^*\)</span> and below 0 from there.</p>
+<p><span class="math notranslate nohighlight">\(g' = A(1/u)\)</span> is between 1/2 and 1 and rises with <span class="math notranslate nohighlight">\(u\)</span>, by Lemma 5 of that page. So <span class="math notranslate nohighlight">\(g\)</span> rises, is convex, and <span class="math notranslate nohighlight">\(g(0) = 0\)</span>; <span class="math notranslate nohighlight">\(\frac{u}{2} \le g(u) \le u\)</span>. From the first <span class="math notranslate nohighlight">\(u^* \le 2 s = u_0\)</span>, and from the second <span class="math notranslate nohighlight">\(u^* \ge s\)</span>, so <span class="math notranslate nohighlight">\(e_0 \le 1\)</span>. From a point at or above the root of a convex function that rises, Newton’s step goes down and does not pass
+the root. By Taylor’s formula</p>
+<div class="math notranslate nohighlight">
+\[u_{j + 1} - u^* = \frac{g''(\xi)}{2 g'(u_j)} (u_j - u^*)^2 , \qquad u^* \le \xi \le u_j .\]</div>
+<p><span class="math notranslate nohighlight">\(g' \ge \frac12\)</span>, and <span class="math notranslate nohighlight">\(u^* g''(\xi) \le \xi g''(\xi) = - k A'(k) \le 1 / \sqrt{12} &lt; 0.289\)</span> at <span class="math notranslate nohighlight">\(k = 1 / \xi\)</span> (Lemma 1). That is the bound on <span class="math notranslate nohighlight">\(e_{j+1}\)</span>.</p>
+<p>The slope of <span class="math notranslate nohighlight">\(g\)</span> is at least 1/2, so <span class="math notranslate nohighlight">\(u - u^* \le 2 \delta\)</span> and <span class="math notranslate nohighlight">\(k^* - k = \frac1{u^*} - \frac1u \le \frac{2 \delta}{u (u - 2 \delta)}\)</span>. Between <span class="math notranslate nohighlight">\(k\)</span> and <span class="math notranslate nohighlight">\(k^*\)</span> the slope <span class="math notranslate nohighlight">\(D (f - s)\)</span> is between 0 and <span class="math notranslate nohighlight">\(D \delta\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>This case is well known; the only news is that the number of steps has a limit that holds for all data.</p>
+</section>
+<section id="units-still-running">
+<h2>Units still running<a class="headerlink" href="#units-still-running" title="Link to this heading"></a></h2>
+<p><strong>Theorem 2.</strong> <em>Let one unit at least have failed. (i) There is a best Gamma exactly where the failures are at two different ages or more, or where some unit is still running at an age later than theirs. Then</em> <span class="math notranslate nohighlight">\(L \to - \infty\)</span> <em>wherever</em> <span class="math notranslate nohighlight">\((\kappa, \theta)\)</span> <em>leaves every bounded set, and</em> <span class="math notranslate nohighlight">\(L\)</span> <em>has one point with no slope,</em> <span class="math notranslate nohighlight">\(z^*\)</span>, <em>the best answer; the second slopes there are those of
+a strict peak.</em></p>
+<p><em>(ii) Let there be a best answer. From any start let each step be taken so. Let</em> <span class="math notranslate nohighlight">\(G\)</span> <em>be the slope of</em> <span class="math notranslate nohighlight">\(L\)</span>, <span class="math notranslate nohighlight">\(H\)</span> <em>minus the matrix of its second slopes, and</em> <span class="math notranslate nohighlight">\(J = W \, \text{diag}(A, k)\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(w_1, w_2\)</span> <em>and</em> <span class="math notranslate nohighlight">\(V\)</span> <em>be the eigenvalues and the eigenvectors of</em> <span class="math notranslate nohighlight">\(J^{-1/2} H J^{-1/2}\)</span>, <em>let</em> <span class="math notranslate nohighlight">\(M\)</span> <em>be the matrix with the same eigenvectors and the eigenvalues</em>
+<span class="math notranslate nohighlight">\(\max(|w_i|, 10^{-9})\)</span>, <em>put back on the scale of</em> <span class="math notranslate nohighlight">\(H\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(h = M^{-1} G\)</span>, <span class="math notranslate nohighlight">\(\lambda^2 = G' h\)</span>. <em>The step is</em> <span class="math notranslate nohighlight">\(t h\)</span>, <em>where</em> <span class="math notranslate nohighlight">\(t\)</span> <em>is 1, or less where one of the unknowns would move by more than 2, and is halved until</em> <span class="math notranslate nohighlight">\(L\)</span> <em>has gained</em> <span class="math notranslate nohighlight">\(t \lambda^2 / 10\)</span> <em>at least. Then the steps go to</em> <span class="math notranslate nohighlight">\(z^*\)</span>. <em>Where the</em> <span class="math notranslate nohighlight">\(w_i\)</span> <em>at</em> <span class="math notranslate nohighlight">\(z^*\)</span> <em>are
+above</em> <span class="math notranslate nohighlight">\(10^{-9}\)</span>, <em>from some step on</em> <span class="math notranslate nohighlight">\(t = 1\)</span>, <span class="math notranslate nohighlight">\(M = H\)</span>, <em>and each distance to</em> <span class="math notranslate nohighlight">\(z^*\)</span> <em>is at most a constant times the square of the one before.</em></p>
+<p><em>Proof.</em> <em>(i)</em> Failures at one age <span class="math notranslate nohighlight">\(a\)</span> and all others running at <span class="math notranslate nohighlight">\(a\)</span> at most: the age <span class="math notranslate nohighlight">\(a\)</span> explains every row, and there is no best answer (Theorem 1 of the page on the Gamma). Otherwise none explains every row, and Theorem 2 <em>(i)</em> of that page has the best answer; its proof shows that <span class="math notranslate nohighlight">\(L \to - \infty\)</span> on every way out of the open quadrant of <span class="math notranslate nohighlight">\((k, r)\)</span>, and
+these are the ways out of the plane of <span class="math notranslate nohighlight">\((\kappa, \theta)\)</span>. At the highest value the slope is zero. By Theorem 19 there is no other such point. By its proof (Lemma 8) the second slope of <span class="math notranslate nohighlight">\(L\)</span> there along every direction <span class="math notranslate nohighlight">\((1, s)\)</span> in <span class="math notranslate nohighlight">\((k, \log r)\)</span> is below 0, and along <span class="math notranslate nohighlight">\(\log r\)</span> alone too; where the slope is zero the second slopes in other unknowns are those with
+the directions changed.</p>
+<p><em>(ii)</em> The points with <span class="math notranslate nohighlight">\(L \ge L(\text{start})\)</span> are a closed and bounded set <span class="math notranslate nohighlight">\(K\)</span>, by <em>(i)</em>, and the steps stay in it. On the bounded set of the points within 3 of <span class="math notranslate nohighlight">\(K\)</span> the slopes are continuous and bounded, <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(k\)</span> are between two numbers above 0, and so are the eigenvalues of <span class="math notranslate nohighlight">\(M\)</span>. So <span class="math notranslate nohighlight">\(c_1 |G| \le |h| \le c_2 |G|\)</span> and <span class="math notranslate nohighlight">\(\lambda^2 \ge c_3
+|G|^2\)</span>. A step <span class="math notranslate nohighlight">\(t h\)</span> with a small <span class="math notranslate nohighlight">\(t\)</span> gains at least <span class="math notranslate nohighlight">\(t \lambda^2 - c_4 t^2 |h|^2\)</span>, which is above <span class="math notranslate nohighlight">\(t \lambda^2 / 10\)</span> for <span class="math notranslate nohighlight">\(t\)</span> below some <span class="math notranslate nohighlight">\(t_0 &gt; 0\)</span>; so no <span class="math notranslate nohighlight">\(t\)</span> that is used is below <span class="math notranslate nohighlight">\(t_0 / 2\)</span>, or below 2 over the largest move of <span class="math notranslate nohighlight">\(h\)</span>, which is bounded too. Each step gains <span class="math notranslate nohighlight">\(c_5 |G|^2\)</span> at least, and <span class="math notranslate nohighlight">\(L\)</span> is bounded on <span class="math notranslate nohighlight">\(K\)</span>: so <span class="math notranslate nohighlight">\(G \to
+0\)</span>. Every limit of a part of the steps is in <span class="math notranslate nohighlight">\(K\)</span> and has no slope, so it is <span class="math notranslate nohighlight">\(z^*\)</span>; so the steps go there. Near <span class="math notranslate nohighlight">\(z^*\)</span> the <span class="math notranslate nohighlight">\(w_i\)</span> are above <span class="math notranslate nohighlight">\(10^{-9}\)</span>, so <span class="math notranslate nohighlight">\(M = H\)</span>: these are Newton’s steps to a strict peak. A whole one gains <span class="math notranslate nohighlight">\(\lambda^2 / 2\)</span>, but for a share of it that goes to 0, so <span class="math notranslate nohighlight">\(t = 1\)</span> is taken, and the last claim is the known one. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="how-far-off-from-one-look">
+<h2>How far off, from one look<a class="headerlink" href="#how-far-off-from-one-look" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(q = \max(1, k^{-1/2})\)</span>, <span class="math notranslate nohighlight">\(\Pi = 1 + P\)</span> and <span class="math notranslate nohighlight">\(h = \Pi^3 e^{\Pi / 100}\)</span>. For a failure let <span class="math notranslate nohighlight">\(R = \Pi\)</span>. For a unit still running at <span class="math notranslate nohighlight">\(c\)</span> let <span class="math notranslate nohighlight">\(S = T / N\)</span> be its chance to run on so long, <span class="math notranslate nohighlight">\(w_c = \log c - \theta\)</span>, and let <span class="math notranslate nohighlight">\(R\)</span> be the smaller of</p>
+<div class="math notranslate nohighlight">
+\[R_1 = E[h] \, e^{E[\Pi] / 100} , \qquad R_2 = \frac{e^{0.06 / S}}{S^3} \, \frac1N \int_{- \infty}^{w_c} h \, e^{- P} \, dw ,\]</div>
+<p>the means in <span class="math notranslate nohighlight">\(R_1\)</span> being those of the law cut off at <span class="math notranslate nohighlight">\(c\)</span>. <span class="math notranslate nohighlight">\(R_2\)</span> is next to nothing for a unit at an age that nearly all of its kind pass.</p>
+<p>Lengths are measured by <span class="math notranslate nohighlight">\(|h|^2 = A h_\kappa^2 + k h_\theta^2\)</span>, with <span class="math notranslate nohighlight">\(A, k\)</span> those at the point looked from.</p>
+<p><strong>Lemma 2.</strong> <em>In a move from a point by</em> <span class="math notranslate nohighlight">\(\tau h\)</span>, <span class="math notranslate nohighlight">\(|h| = 1\)</span>, <span class="math notranslate nohighlight">\(0 \le \tau \le \frac{1}{500 \, q}\)</span>, <em>the third slope of the log-likelihood of one unit along the line is at most</em> <span class="math notranslate nohighlight">\(1030 \, q^3 R\)</span> <em>in size.</em></p>
+<p><em>Proof.</em> Write <span class="math notranslate nohighlight">\(a = h_\kappa\)</span>, <span class="math notranslate nohighlight">\(b = \sqrt k h_\theta\)</span>, so that <span class="math notranslate nohighlight">\(|a| \le \sqrt 2\)</span> and <span class="math notranslate nohighlight">\(|b| \le 1\)</span>. A mark <span class="math notranslate nohighlight">\(\tau\)</span> is for what belongs to the point on the way. <span class="math notranslate nohighlight">\(k_\tau / k = e^{a \tau} \le 1.003\)</span>.</p>
+<p><em>(1)</em> <span class="math notranslate nohighlight">\(k |e| \le 2 P + \sqrt{2 k P}\)</span>. For <span class="math notranslate nohighlight">\(e &gt; 0\)</span>, <span class="math notranslate nohighlight">\(P / k = e - \log(1 + e) \ge \frac{e^2}{2 (1 + e)}\)</span> (at 0 both are 0, and the slopes are <span class="math notranslate nohighlight">\(\frac{e}{1 + e}\)</span> and <span class="math notranslate nohighlight">\(\frac{e (2 + e)}{2 (1 + e)^2}\)</span>), so <span class="math notranslate nohighlight">\(e\)</span> is at most the root <span class="math notranslate nohighlight">\(\frac Pk + \sqrt{\frac{P^2}{k^2} + \frac{2P}{k}}\)</span>. For <span class="math notranslate nohighlight">\(e &lt; 0\)</span>, <span class="math notranslate nohighlight">\(P / k \ge e^2 / 2\)</span>. Also
+<span class="math notranslate nohighlight">\(\sqrt{2 P} \le 0.71 \, \Pi\)</span>.</p>
+<p><em>(2)</em> At a given age the slope of <span class="math notranslate nohighlight">\(P_\tau\)</span> along the line is <span class="math notranslate nohighlight">\(a P_\tau - \frac{b}{\sqrt k} k_\tau e_\tau\)</span>, of the size <span class="math notranslate nohighlight">\((1.42 + 2 q + 0.72) \Pi_\tau \le 4.2 \, q \, \Pi_\tau\)</span> at most. So <span class="math notranslate nohighlight">\(\Pi_\tau\)</span> is within a factor <span class="math notranslate nohighlight">\(e^{4.2 q \tau} \le 1.0085\)</span> of <span class="math notranslate nohighlight">\(\Pi\)</span>, and <span class="math notranslate nohighlight">\(|P_\tau - P| \le \Pi / 100\)</span>.</p>
+<p><em>(3)</em> With Lemma 1, <span class="math notranslate nohighlight">\(|\beta - A| \le \frac12\)</span>, <span class="math notranslate nohighlight">\(1 + |e| \le 1 + 2 \frac Pk + \sqrt{2 \frac Pk} \le 3.75 \, q^2 \Pi\)</span>, the slopes of <span class="math notranslate nohighlight">\(g\)</span> along the line are at most</p>
+<div class="math notranslate nohighlight">
+\[|g'| \le 4.2 \, q \, \Pi_\tau , \qquad |g''| \le (2 + 7.8 + 3.8) \, q^2 \Pi_\tau \le 14 \, q^2 \Pi_\tau , \qquad |g'''| \le (2.9 + 16.5 + 16.2 + 3.8) \, q^3 \Pi_\tau \le 40 \, q^3 \Pi_\tau .\]</div>
+<p>For a failure that is all: <span class="math notranslate nohighlight">\(40 \cdot 1.0085 \le 1030\)</span>.</p>
+<p><em>(4)</em> For a unit still running, with means on the way, <span class="math notranslate nohighlight">\(|\text{Cov}(g', g'')| \le E|g' g''| + E|g'| E|g''| \le 2 \cdot 58.8 \, q^3 E_\tau[\Pi_\tau^2]\)</span> and <span class="math notranslate nohighlight">\(|E(g' - E g')^3| \le 8 E|g'|^3 \le 593 \, q^3 E_\tau[\Pi_\tau^3]\)</span>. As <span class="math notranslate nohighlight">\(\Pi_\tau \ge 1\)</span>, all together with Lemma 1 is at most <span class="math notranslate nohighlight">\((40 + 353 + 593) \, q^3 E_\tau[\Pi_\tau^3] \le 986 \, q^3 E_\tau[\Pi_\tau^3]\)</span>.</p>
+<p><em>(5)</em> <em>With</em> <span class="math notranslate nohighlight">\(R_1\)</span>. <span class="math notranslate nohighlight">\(E_\tau\)</span> is the mean with the density <span class="math notranslate nohighlight">\(e^{- P_\tau}\)</span> over the ages above <span class="math notranslate nohighlight">\(c\)</span>, divided by its integral. By (2) <span class="math notranslate nohighlight">\(e^{- P_\tau} \le e^{- P + \Pi / 100}\)</span>, and the integral is at least <span class="math notranslate nohighlight">\(\int e^{- P - \Pi / 100} \ge e^{- E[\Pi] / 100} \int e^{- P}\)</span> (Jensen). So <span class="math notranslate nohighlight">\(E_\tau[\Pi_\tau^3] \le 1.0085^3 R \le 1.0258 R\)</span>, and <span class="math notranslate nohighlight">\(986 \cdot 1.0258 \le 1030\)</span>.</p>
+<p><em>(6)</em> <em>With</em> <span class="math notranslate nohighlight">\(R_2\)</span>. The unit adds <span class="math notranslate nohighlight">\(l = \log(1 - p)\)</span>, <span class="math notranslate nohighlight">\(p\)</span> being the integral of <span class="math notranslate nohighlight">\(e^g\)</span> over the ages up to <span class="math notranslate nohighlight">\(c\)</span>. With <span class="math notranslate nohighlight">\(E_b\)</span> for the mean by <span class="math notranslate nohighlight">\(e^g\)</span> over these,</p>
+<div class="math notranslate nohighlight">
+\[p' = p \, E_b[g'] , \quad p'' = p \, E_b[g'' + g'^2] , \quad p''' = p \, E_b[g''' + 3 g' g'' + g'^3] ,\]</div>
+<div class="math notranslate nohighlight">
+\[l''' = - \frac{p'''}{1 - p} - \frac{3 \, p' p''}{(1 - p)^2} - \frac{2 \, p'^3}{(1 - p)^3} .\]</div>
+<p>By (3) the three are at most <span class="math notranslate nohighlight">\(4.2 \, q\)</span>, <span class="math notranslate nohighlight">\(32 \, q^2\)</span> and <span class="math notranslate nohighlight">\(291 \, q^3\)</span> times <span class="math notranslate nohighlight">\(p\)</span> and the mean of <span class="math notranslate nohighlight">\(\Pi_\tau\)</span>, <span class="math notranslate nohighlight">\(\Pi_\tau^2\)</span> and <span class="math notranslate nohighlight">\(\Pi_\tau^3\)</span>. As <span class="math notranslate nohighlight">\(p \le 1\)</span>, and the products of these means are at most the mean of the cube, <span class="math notranslate nohighlight">\(|l'''| \le (291 + 404 + 149) \, q^3 \, p \, E_b[\Pi_\tau^3] \, (1 - p)^{-3}\)</span>, all on the way.</p>
+<p>There <span class="math notranslate nohighlight">\(p \, E_b[\Pi_\tau^3] = \frac{1}{N_\tau} \int_b \Pi_\tau^3 e^{- P_\tau} \le \frac{1.0258}{N_\tau} \int_b h \, e^{- P}\)</span>. Over the whole line <span class="math notranslate nohighlight">\(E[P] = \beta &lt; 1\)</span>, as the mean of <span class="math notranslate nohighlight">\(g_\kappa\)</span> is 0. So as in (5) <span class="math notranslate nohighlight">\(N_\tau \ge e^{- 0.02} N\)</span>. And <span class="math notranslate nohighlight">\(N_\tau \le e^{0.01} \int e^{- 0.99 P} = e^{0.01} N(0.99 k) \le 1.0203 \, N\)</span>, as <span class="math notranslate nohighlight">\(k N(k)\)</span> rises with <span class="math notranslate nohighlight">\(k\)</span>
+(the slope of its log in <span class="math notranslate nohighlight">\(\kappa\)</span> is <span class="math notranslate nohighlight">\(1 - \beta &gt; 0\)</span>). The mean of <span class="math notranslate nohighlight">\(\Pi\)</span> beyond <span class="math notranslate nohighlight">\(c\)</span> is at most <span class="math notranslate nohighlight">\(2 / S\)</span>, so <span class="math notranslate nohighlight">\(1 - p = T_\tau / N_\tau \ge S e^{- 0.02 / S} / 1.0203\)</span>. Together the number is at most <span class="math notranslate nohighlight">\(844 \cdot 1.0258 \cdot 1.0203 \cdot 1.0203^3 \le 1030\)</span>, times <span class="math notranslate nohighlight">\(R_2\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 3.</strong> <em>At a point let</em> <span class="math notranslate nohighlight">\(G\)</span> <em>be the slope of</em> <span class="math notranslate nohighlight">\(L\)</span> <em>and</em> <span class="math notranslate nohighlight">\(H\)</span> <em>minus the matrix of its second slopes. Let</em> <span class="math notranslate nohighlight">\(\mu\)</span> <em>be the least eigenvalue of</em> <span class="math notranslate nohighlight">\(H\)</span> <em>on the scale of</em> <span class="math notranslate nohighlight">\(\text{diag}(A, k)\)</span>, <em>and</em></p>
+<div class="math notranslate nohighlight">
+\[\gamma = \sqrt{\frac{G_\kappa^2}{A} + \frac{G_\theta^2}{k}} , \qquad \Lambda = 1030 \, q^3 \sum n R .\]</div>
+<p><em>If</em> <span class="math notranslate nohighlight">\(\mu &gt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\rho = 5 \gamma / \mu\)</span> <em>is at most</em> <span class="math notranslate nohighlight">\(\frac{1}{500 q}\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\frac{\mu}{2 \Lambda}\)</span>, <em>then there is a best answer, within the length</em> <span class="math notranslate nohighlight">\(\rho\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(L\)</span> <em>is higher there by</em> <span class="math notranslate nohighlight">\(\gamma^2 / \mu\)</span> <em>at most.</em></p>
+<p><em>Proof.</em> Along a line from the point, <span class="math notranslate nohighlight">\(|h| = 1\)</span>, let <span class="math notranslate nohighlight">\(F(\tau) = - L\)</span>. <span class="math notranslate nohighlight">\(F'(0) \ge - \gamma\)</span> and <span class="math notranslate nohighlight">\(F''(0) \ge \mu\)</span>. By Lemma 2 <span class="math notranslate nohighlight">\(F''(\tau) \ge \mu - \Lambda \tau \ge \frac{\mu}{2}\)</span> for <span class="math notranslate nohighlight">\(\tau \le \rho\)</span>. So <span class="math notranslate nohighlight">\(F(\tau) \ge F(0) - \gamma \tau + \frac{\mu}{4} \tau^2\)</span>, and at <span class="math notranslate nohighlight">\(\tau = \rho\)</span> this is <span class="math notranslate nohighlight">\(F(0) + \frac54 \frac{\gamma^2}{\mu}\)</span>, above <span class="math notranslate nohighlight">\(F(0)\)</span> (where
+<span class="math notranslate nohighlight">\(\gamma = 0\)</span> the point is the answer itself). So the lowest value of <span class="math notranslate nohighlight">\(F\)</span> over the points within <span class="math notranslate nohighlight">\(\rho\)</span> is not at the rim: it is at a point with no slope. By Theorem 19 there is no other, and it is the best answer. The lowest value of <span class="math notranslate nohighlight">\(- \gamma \tau + \frac{\mu}{4} \tau^2\)</span> is <span class="math notranslate nohighlight">\(- \gamma^2 / \mu\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Corollary 1.</strong> <em>(fewer places to look at)</em> <span class="math notranslate nohighlight">\(R_2\)</span> <em>rises with</em> <span class="math notranslate nohighlight">\(w_c\)</span>. <span class="math notranslate nohighlight">\(R_1\)</span> <em>rises with it above 0, and for</em> <span class="math notranslate nohighlight">\(w_c \le 0\)</span> <em>it is at most</em></p>
+<div class="math notranslate nohighlight">
+\[R_0 = \frac{I[h]}{I_0} \, \exp \frac{I[\Pi]}{100 \, I_0} ,\]</div>
+<p><span class="math notranslate nohighlight">\(I\)</span> <em>being the integral with</em> <span class="math notranslate nohighlight">\(e^{- P}\)</span> <em>over the whole line, and</em> <span class="math notranslate nohighlight">\(I_0\)</span> <em>that of 1 from 0 on. So in Theorem 3 the</em> <span class="math notranslate nohighlight">\(R\)</span> <em>of all the units still running of which the last is at</em> <span class="math notranslate nohighlight">\(w_c\)</span> <em>can be replaced by the smaller of</em> <span class="math notranslate nohighlight">\(R_2\)</span> <em>there and the larger of</em> <span class="math notranslate nohighlight">\(R_0\)</span> <em>and, where</em> <span class="math notranslate nohighlight">\(w_c &gt; 0\)</span>, <span class="math notranslate nohighlight">\(R_1\)</span> <em>there.</em></p>
+<p><em>Proof.</em> Theorem 3 holds with a larger <span class="math notranslate nohighlight">\(\Lambda\)</span>. In <span class="math notranslate nohighlight">\(R_2\)</span> the integral rises and <span class="math notranslate nohighlight">\(S\)</span> falls. Above 0 <span class="math notranslate nohighlight">\(P\)</span> rises with <span class="math notranslate nohighlight">\(w\)</span>, so the mean of a function that rises with <span class="math notranslate nohighlight">\(P\)</span>, over what is beyond <span class="math notranslate nohighlight">\(w_c\)</span>, rises with <span class="math notranslate nohighlight">\(w_c\)</span>. For <span class="math notranslate nohighlight">\(w_c \le 0\)</span> the integrals above <span class="math notranslate nohighlight">\(w_c\)</span> of <span class="math notranslate nohighlight">\(h\)</span> and <span class="math notranslate nohighlight">\(\Pi\)</span> are at most those over the whole line, and that of 1 is at least the one above 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The numbers are far larger than they need be. That costs nothing: where the steps end, <span class="math notranslate nohighlight">\(\gamma\)</span> is some <span class="math notranslate nohighlight">\(10^{-14} W\)</span>. Where <span class="math notranslate nohighlight">\(\mu\)</span> is not above 0, or too small beside <span class="math notranslate nohighlight">\(\gamma\)</span> or <span class="math notranslate nohighlight">\(\Lambda\)</span>, the climb of Theorem 2 arrives all the same, but Theorem 3 says nothing.</p>
+</section>
+<section id="the-sums-over-the-pieces">
+<h2>The sums over the pieces<a class="headerlink" href="#the-sums-over-the-pieces" title="Link to this heading"></a></h2>
+<p>The integrals for the running units are of <span class="math notranslate nohighlight">\(e^{- P}\)</span> with <span class="math notranslate nohighlight">\(1, \sigma = \beta - P, e\)</span> and their products, from <span class="math notranslate nohighlight">\(w_c\)</span> on or up to it. The line is cut into pieces, by a net that has 0 among its places and by the <span class="math notranslate nohighlight">\(w_c\)</span> themselves, and each piece is summed over the twelve places of Gauss. Beyond the ends of the net, where <span class="math notranslate nohighlight">\(P \ge 60.5\)</span>, and on the right where <span class="math notranslate nohighlight">\(P\)</span> is above that of the last
+<span class="math notranslate nohighlight">\(w_c\)</span> by as much, nothing is summed.</p>
+<p>For a piece from <span class="math notranslate nohighlight">\(a\)</span> to <span class="math notranslate nohighlight">\(b\)</span> of the net let <span class="math notranslate nohighlight">\(v = \frac{a + b}{2}\)</span>, <span class="math notranslate nohighlight">\(\ell = \frac{b - a}{2}\)</span>, and for a <span class="math notranslate nohighlight">\(\varrho &gt; 1\)</span></p>
+<div class="math notranslate nohighlight">
+\[X = \frac{\ell}{2} \left( \varrho + \frac1\varrho \right) , \quad Y = \frac{\ell}{2} \left( \varrho - \frac1\varrho \right) , \quad u = v + X , \quad Z = \sqrt{(|v| + X)^2 + Y^2} .\]</div>
+<p>Let <span class="math notranslate nohighlight">\(P_0\)</span> be the least <span class="math notranslate nohighlight">\(P\)</span> on the line from <span class="math notranslate nohighlight">\(v - X\)</span> to <span class="math notranslate nohighlight">\(v + X\)</span>, <span class="math notranslate nohighlight">\(P_1 \le P_2\)</span> those at the two ends of the piece, and</p>
+<div class="math notranslate nohighlight">
+\[Q = 1 + k \min \left( \frac{Z^2}{2} \max(1, e^u) , \; e^u + 1 + Z \right) , \qquad F = \frac{\sqrt k}{q} \min \left( Z \max(1, e^u) , \; e^u + 1 \right) , \qquad M = \max(Q, F) ,\]</div>
+<div class="math notranslate nohighlight">
+\[\varepsilon(\varrho) = \frac{32}{15} \, \frac{\varrho^{-24}}{1 - \varrho^{-2}} \left( \frac{M}{1 + P_1} \right)^3 \exp \left( k e^u \min \left( 2, \frac{Y^2}{2} \right) + P_2 - P_0 + \frac{M}{100} \right) .\]</div>
+<p><span class="math notranslate nohighlight">\(\varepsilon\)</span> is the largest over the pieces of the net, each with the best of some <span class="math notranslate nohighlight">\(\varrho\)</span>. It is worked out for the net that is used, at the shape where the climb ends. With twelve places, and pieces of 0.4 in <span class="math notranslate nohighlight">\(\sqrt{2 P}\)</span>, of 1.5 in <span class="math notranslate nohighlight">\(P\)</span> where that is less, and of 1 in <span class="math notranslate nohighlight">\(w\)</span> at most (longer below <span class="math notranslate nohighlight">\(w = - 40\)</span>, where <span class="math notranslate nohighlight">\(e^w\)</span> is nothing), it is some <span class="math notranslate nohighlight">\(10^{-19}\)</span> or less.</p>
+<p><strong>Lemma 3.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\varepsilon \le 10^{-6}\)</span>. <em>(i) Over each piece, or a shorter one inside it, the sum for</em> <span class="math notranslate nohighlight">\(e^{- P}\)</span> <em>times</em> <span class="math notranslate nohighlight">\(p\)</span> <em>factors out of</em> <span class="math notranslate nohighlight">\(\sigma\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\sqrt k \, e / q\)</span>, <span class="math notranslate nohighlight">\(p \le 2\)</span>, <em>is off by at most</em> <span class="math notranslate nohighlight">\(\varepsilon\)</span> <em>times the integral of</em> <span class="math notranslate nohighlight">\(\Pi^p e^{- P}\)</span> <em>over it, and that for</em> <span class="math notranslate nohighlight">\(h \, e^{- P}\)</span> <em>by at most</em> <span class="math notranslate nohighlight">\(\varepsilon\)</span> <em>times itself.</em></p>
+<p><em>(ii) So for a unit still running, with the</em> <span class="math notranslate nohighlight">\(R\)</span> <em>of Theorem 3 or a larger number and</em> <span class="math notranslate nohighlight">\(\varepsilon' = \varepsilon + 10^{-20}\)</span>, <em>the slope is off by at most</em> <span class="math notranslate nohighlight">\(75 \, q \, (\varepsilon' R + 10^{-20})\)</span> <em>in the length of</em> <span class="math notranslate nohighlight">\(\gamma\)</span>, <em>and its part of</em> <span class="math notranslate nohighlight">\(H\)</span>, <em>on the scale of</em> <span class="math notranslate nohighlight">\(\text{diag}(A, k)\)</span>, <em>by at most</em> <span class="math notranslate nohighlight">\(900 \, q^2 (\varepsilon' R + 10^{-20})\)</span> <em>as a matrix.</em></p>
+<p><em>Proof.</em> <em>(i)</em> Every function here is entire. Let <span class="math notranslate nohighlight">\(|f| \le K\)</span> on the ellipse with the half axes <span class="math notranslate nohighlight">\(X, Y\)</span> about <span class="math notranslate nohighlight">\(v\)</span>, whose foci are the ends of the piece. Then the Chebyshev coefficients of <span class="math notranslate nohighlight">\(f\)</span> on the piece are at most <span class="math notranslate nohighlight">\(2 K \varrho^{-j}\)</span> in size. Twelve places are exact up to the degree 23; the odd terms are 0 in the sum and in the integral, and an even one is at most 2 in the sum and <span class="math notranslate nohighlight">\(\frac{2}{j^2 - 1}\)</span> in the integral, on the length 2. So the sum is off by at most <span class="math notranslate nohighlight">\(\ell \, \frac{64}{15} K \frac{\varrho^{-24}}{1 - \varrho^{-2}}\)</span> (Trefethen 2013, Theorem 19.3).</p>
+<p>At <span class="math notranslate nohighlight">\(z = x + i y\)</span> in the rectangle about that ellipse</p>
+<div class="math notranslate nohighlight">
+\[\left| e^{- P(z)} \right| = e^{- P(x) + k e^x (1 - \cos y)} \le \exp \left( - P_0 + k e^u \min \left( 2, \frac{Y^2}{2} \right) \right) .\]</div>
+<p><span class="math notranslate nohighlight">\(|e^z - 1 - z|\)</span> is at most <span class="math notranslate nohighlight">\(\frac{|z|^2}{2} \max(1, e^x)\)</span> and <span class="math notranslate nohighlight">\(e^x + 1 + |z|\)</span>, and <span class="math notranslate nohighlight">\(|e^z - 1|\)</span> at most <span class="math notranslate nohighlight">\(|z| \max(1, e^x)\)</span> and <span class="math notranslate nohighlight">\(e^x + 1\)</span>. So <span class="math notranslate nohighlight">\(|\sigma|\)</span> and <span class="math notranslate nohighlight">\(|\Pi|\)</span> are at most <span class="math notranslate nohighlight">\(Q\)</span> and <span class="math notranslate nohighlight">\(\sqrt k |e| / q\)</span> at most <span class="math notranslate nohighlight">\(F\)</span> there, and <span class="math notranslate nohighlight">\(K = M^p \exp(\dots)\)</span>, for <span class="math notranslate nohighlight">\(h\)</span> with <span class="math notranslate nohighlight">\(p = 3\)</span> and <span class="math notranslate nohighlight">\(e^{M / 100}\)</span> besides. On the piece <span class="math notranslate nohighlight">\(\Pi^p e^{- P} \ge (1 + P_1)^p e^{- P_2}\)</span>, so its integral is at least
+<span class="math notranslate nohighlight">\(2 \ell\)</span> times that. As <span class="math notranslate nohighlight">\(M \ge 1 + P_1\)</span>, the third power covers the lower ones: that is <span class="math notranslate nohighlight">\(\varepsilon\)</span>. A piece inside, of the share <span class="math notranslate nohighlight">\(\varsigma\)</span> of the length, has with the same <span class="math notranslate nohighlight">\(\varrho\)</span> an ellipse of half axes <span class="math notranslate nohighlight">\(\varsigma X, \varsigma Y\)</span>, whose centre is off by at most <span class="math notranslate nohighlight">\((1 - \varsigma) \ell \le (1 - \varsigma) X\)</span>: it is in the same rectangle, and both the error and the integral have the factor <span class="math notranslate nohighlight">\(\varsigma\)</span>.</p>
+<p><em>(ii)</em> <em>What is not summed.</em> From a place <span class="math notranslate nohighlight">\(w_1\)</span> away from 0 on, on either side, <span class="math notranslate nohighlight">\(P\)</span> rises and its slope grows in size. So by the law <span class="math notranslate nohighlight">\(e^{- P}\)</span> beyond <span class="math notranslate nohighlight">\(w_1\)</span> the rise <span class="math notranslate nohighlight">\(t = P - P(w_1)\)</span> has the density <span class="math notranslate nohighlight">\(e^{- t}\)</span> times a falling function, and the mean of a rising function of it is at most that by <span class="math notranslate nohighlight">\(e^{- t}\)</span>. With <span class="math notranslate nohighlight">\(1 + P(w_1) + t \le (1 + P(w_1)) (1 + t)\)</span> for the powers, what is beyond <span class="math notranslate nohighlight">\(t = 60.5\)</span> adds to
+the integral of <span class="math notranslate nohighlight">\(h\)</span> at most the share <span class="math notranslate nohighlight">\(\int_{60.5}^\infty (1 + t)^3 e^{t / 100 - t} dt &lt; 10^{-20} / 2\)</span> of <span class="math notranslate nohighlight">\(h(w_1)\)</span> times that of 1. From <span class="math notranslate nohighlight">\(w_1 = w_c &gt; 0\)</span> that is a share of the integral of <span class="math notranslate nohighlight">\(h\)</span>. From <span class="math notranslate nohighlight">\(w_1 = 0\)</span> it is at most <span class="math notranslate nohighlight">\(10^{-20} N / 2\)</span>, where the sums are over the whole line, or up to a <span class="math notranslate nohighlight">\(w_c\)</span> with less than half of the law before it.</p>
+<p><em>The means.</em> By (1) in Lemma 2 <span class="math notranslate nohighlight">\(\sqrt k |e| \le 2.71 \, q \, \Pi\)</span>, and <span class="math notranslate nohighlight">\(|\sigma| \le \Pi\)</span>. Let <span class="math notranslate nohighlight">\(E_p\)</span> be the mean of <span class="math notranslate nohighlight">\(\Pi^p\)</span> beyond <span class="math notranslate nohighlight">\(c\)</span>, or, where the sums are those up to <span class="math notranslate nohighlight">\(c\)</span>, the integral of <span class="math notranslate nohighlight">\(\Pi^p e^{- P}\)</span> up to there over <span class="math notranslate nohighlight">\(T\)</span>; <span class="math notranslate nohighlight">\(E_1^2 \le E_2\)</span>, as <span class="math notranslate nohighlight">\(T\)</span> is then at least half of <span class="math notranslate nohighlight">\(N\)</span> (the first is that of a law; in the second <span class="math notranslate nohighlight">\((\int \Pi)^2 \le \int 1 \int \Pi^2\)</span>). A sum over <span class="math notranslate nohighlight">\(T\)</span>, both off by <span class="math notranslate nohighlight">\(\varepsilon'\)</span>, is off by its two errors together, to a factor 1.001. So <span class="math notranslate nohighlight">\(s = E[\sigma]\)</span> is off by at most <span class="math notranslate nohighlight">\(2.01 \, \varepsilon' E_1\)</span> and
+<span class="math notranslate nohighlight">\(X_1 = \sqrt k E[e]\)</span> by <span class="math notranslate nohighlight">\(3.72 \, q \, \varepsilon' E_1\)</span>. With <span class="math notranslate nohighlight">\(A \ge \frac12\)</span> the slope is off by at most <span class="math notranslate nohighlight">\(\sqrt{2 \cdot 2.01^2 + 3.72^2} \, q \, \varepsilon' E_1 \le 5 \, q \, \varepsilon' E_1\)</span>.</p>
+<p>The entries of the unit’s part of <span class="math notranslate nohighlight">\(H\)</span>, on the scale of <span class="math notranslate nohighlight">\(\text{diag}(1, k)\)</span>, are</p>
+<div class="math notranslate nohighlight">
+\[s + (E[\sigma^2] - A) - s^2 , \qquad X_1 + \sqrt k E[\sigma e] - s X_1 , \qquad (k E[e^2] - 1) - \frac{X_1}{\sqrt k} - X_1^2\]</div>
+<p>with the other sign. In units of <span class="math notranslate nohighlight">\(\varepsilon' E_2\)</span> the first is off by at most <span class="math notranslate nohighlight">\(2.01 + 4.03 + 4.04 \le 10.1\)</span>; the second by <span class="math notranslate nohighlight">\(q \, (3.72 + 3.72 + 9.18) \le 16.7 \, q\)</span>; the third by <span class="math notranslate nohighlight">\(q^2 (10.4 + 3.72 + 20.3) \le 34.5 \, q^2\)</span> (the larger of the two ways to sum is taken in each). Divided by <span class="math notranslate nohighlight">\(A\)</span>, <span class="math notranslate nohighlight">\(\sqrt A\)</span> and 1, the root of the sum of the squares of the matrix is at most <span class="math notranslate nohighlight">\(\sqrt{20.2^2 + 2 \cdot 23.7^2 + 34.5^2} \, q^2 \le 60 \, q^2\)</span>.</p>
+<p><em>By</em> <span class="math notranslate nohighlight">\(R\)</span>. <span class="math notranslate nohighlight">\(E_2 \le 14.5 \, R\)</span>: as <span class="math notranslate nohighlight">\(k N(k)\)</span> rises, <span class="math notranslate nohighlight">\(N(k / 2) \le 2 N(k)\)</span>, so over the whole line the mean of <span class="math notranslate nohighlight">\(\Pi^2\)</span> is at most <span class="math notranslate nohighlight">\(2 \max \Pi^2 e^{- P / 2} = 32 \, e^{- 3/2} \le 7.15\)</span>. Where the sums are up to <span class="math notranslate nohighlight">\(c\)</span>, half of the law or more is beyond it: <span class="math notranslate nohighlight">\(E_2 \le 14.3 \le 14.3 R_1\)</span>, and <span class="math notranslate nohighlight">\(E_2 \le R_2\)</span>. Where they are beyond <span class="math notranslate nohighlight">\(c\)</span>, <span class="math notranslate nohighlight">\(S \le \frac12\)</span>: <span class="math notranslate nohighlight">\(E_2 \le R_1\)</span>; and <span class="math notranslate nohighlight">\(E_2 \le 7.15 / S\)</span>, while <span class="math notranslate nohighlight">\(R_2 \ge \frac{e^{0.12}}{2 S^3}\)</span>,
+so <span class="math notranslate nohighlight">\(E_2 \le 4 R_2\)</span>. (Whether it is half is decided by the sums themselves, which moves these numbers by a share of <span class="math notranslate nohighlight">\(10^{-5}\)</span> at most.) And <span class="math notranslate nohighlight">\(5 \cdot 14.5 \le 75\)</span>, <span class="math notranslate nohighlight">\(60 \cdot 14.5 \le 900\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Corollary 2.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\gamma, \mu\)</span> <em>be what the sums give, and</em> <span class="math notranslate nohighlight">\(\nu = (\varepsilon + 10^{-20}) \sum n R + 10^{-20} \sum w_j\)</span>. <em>Theorem 3 holds with</em> <span class="math notranslate nohighlight">\(\gamma + 75 \, q \, \nu\)</span> <em>in the place of</em> <span class="math notranslate nohighlight">\(\gamma\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\mu - 900 \, q^2 \nu\)</span> <em>in that of</em> <span class="math notranslate nohighlight">\(\mu\)</span>. <em>The sums for</em> <span class="math notranslate nohighlight">\(R\)</span> <em>itself are off by a share below</em> <span class="math notranslate nohighlight">\(10^{-3}\)</span>, <em>by which</em> <span class="math notranslate nohighlight">\(\sum n R\)</span> <em>is raised.</em></p>
+<p><em>Proof.</em> The failures need no sums. The true <span class="math notranslate nohighlight">\(\gamma\)</span> is not above the first number and the true <span class="math notranslate nohighlight">\(\mu\)</span> not below the second (an eigenvalue moves by no more than the matrix), and Theorem 3 holds with a larger <span class="math notranslate nohighlight">\(\gamma\)</span> and a smaller <span class="math notranslate nohighlight">\(\mu\)</span>. In <span class="math notranslate nohighlight">\(R_1\)</span> and <span class="math notranslate nohighlight">\(R_2\)</span> there are products of six such sums at most, and exponentials of <span class="math notranslate nohighlight">\(E[\Pi] / 100 \le 7\)</span> and of <span class="math notranslate nohighlight">\(0.06 / S\)</span>; for <span class="math notranslate nohighlight">\(S &lt; 10^{-3}\)</span> <span class="math notranslate nohighlight">\(R_2\)</span> is not the smaller one. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="how-it-is-worked-out">
+<h2>How it is worked out<a class="headerlink" href="#how-it-is-worked-out" title="Link to this heading"></a></h2>
+<p><em>What rounding does.</em> It is kept small, but not bounded here: the theorems are of exact numbers, but for the sums over the pieces. In Theorem 1 the rounding of <span class="math notranslate nohighlight">\(s\)</span> goes into <span class="math notranslate nohighlight">\(k\)</span> with up to twice its share, as <span class="math notranslate nohighlight">\(g' \ge \frac12\)</span>. The ages are taken from the mean of the failures before their logs, <span class="math notranslate nohighlight">\(x = o (1 + d)\)</span>, so that ages that agree to twelve digits keep what is left. Then <span class="math notranslate nohighlight">\(s\)</span> is the mean of <span class="math notranslate nohighlight">\(d - \log(1 + d)\)</span>, all of whose terms are at least 0, and with <span class="math notranslate nohighlight">\(\theta\)</span> counted from <span class="math notranslate nohighlight">\(\log o\)</span> the failures need <span class="math notranslate nohighlight">\(D\)</span> and <span class="math notranslate nohighlight">\(s\)</span> alone:</p>
+<div class="math notranslate nohighlight">
+\[\frac{\sum n P}{D} = k \left( s + e^{- \theta} - 1 + \theta \right) , \qquad \frac{\sum n e}{D} = e^{- \theta} - 1 .\]</div>
+<p><span class="math notranslate nohighlight">\(e^w - 1 - w\)</span>, <span class="math notranslate nohighlight">\(\beta\)</span>, <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(\log N\)</span> are taken from their series where the closed forms are small differences (the last three from <span class="math notranslate nohighlight">\(k = 12\)</span> on, with their known expansions in <span class="math notranslate nohighlight">\(1 / k\)</span>, whose error is below the first term left out).</p>
+<p><em>The units still running.</em> All of them need integrals of the one function <span class="math notranslate nohighlight">\(e^{- P}\)</span> of <span class="math notranslate nohighlight">\(w\)</span>, with 1, <span class="math notranslate nohighlight">\(P\)</span>, <span class="math notranslate nohighlight">\(e\)</span> and their products, from their own <span class="math notranslate nohighlight">\(w_c\)</span> on. So the sums over the pieces are added up from the far end. Every term of the chance and of the mean squares is at least 0, so nothing is lost there. The net is even in <span class="math notranslate nohighlight">\(\pm \sqrt{2 P}\)</span>, in which <span class="math notranslate nohighlight">\(e^{- P}\)</span> is a normal curve, whatever <span class="math notranslate nohighlight">\(k\)</span> is, and then in <span class="math notranslate nohighlight">\(P\)</span>. No formula for a small or a large shape is needed. The second slopes are differences of these means: for a unit far out,
+where <span class="math notranslate nohighlight">\(P\)</span> is large and hardly spreads, some <span class="math notranslate nohighlight">\(10^{-16} P^2\)</span> of <span class="math notranslate nohighlight">\(E[P^2] - E[P]^2\)</span> is lost. That is a part of <span class="math notranslate nohighlight">\(H\)</span> alone, not of the slope: it is next to nothing beside its place in <span class="math notranslate nohighlight">\(\Lambda\)</span>, where the unit has more than <span class="math notranslate nohighlight">\(1030 \, P^3\)</span>, and <span class="math notranslate nohighlight">\(P\)</span> is below 600.</p>
+<p><em>A unit that nearly all of its kind outlast.</em> Its chance is next to 1 and its slopes next to 0, as differences of numbers near 1: with two failures among a million units their rounding would be all that is left. So where less than half of the law is before <span class="math notranslate nohighlight">\(w_c\)</span>, that part is summed, from its own end, and taken from the whole. Over the whole line, with <span class="math notranslate nohighlight">\(\sigma = \beta - P\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[E[\sigma] = E[e] = E[\sigma e] = 0 , \qquad E[\sigma^2] = A , \qquad E[e^2] = \frac1k\]</div>
+<p>(the means of the slopes are 0, and those of their products are minus the means of the second slopes). With <span class="math notranslate nohighlight">\(B[\cdot]\)</span> for the integral with <span class="math notranslate nohighlight">\(e^{- P}\)</span> before <span class="math notranslate nohighlight">\(w_c\)</span>, the means beyond are so <span class="math notranslate nohighlight">\(- B[\sigma] / T\)</span>, <span class="math notranslate nohighlight">\(- B[e] / T\)</span>, <span class="math notranslate nohighlight">\(- B[\sigma e] / T\)</span>, <span class="math notranslate nohighlight">\(E[\sigma^2] - A = (A B[1] - B[\sigma^2]) / T\)</span> and <span class="math notranslate nohighlight">\(k E[e^2] - 1 = (B[1] - k B[e^2]) / T\)</span>, small numbers as sums of small
+numbers.</p>
+<p><em>Many units.</em> With a thousand units still running or more, the climb is begun on groups of them, each at its mean log age. That only chooses the start, and any start will do (Theorem 2).</p>
+<p><em>What is not in here.</em> Units found failed by an age or between two, truncations, an offset, a share of units that never fail, parameters held, weights in the place of counts that differ. A unit still running at the age 0 says nothing and is left out.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Boyd, S. and Vandenberghe, L. (2004). <em>Convex Optimization</em>. Cambridge University Press.</p></li>
+<li><p>Choi, S. C. and Wette, R. (1969). Maximum likelihood estimation of the parameters of the gamma distribution and their bias. <em>Technometrics</em> 11, 683-690.</p></li>
+<li><p>Greenwood, J. A. and Durand, D. (1960). Aids for fitting the gamma distribution by maximum likelihood. <em>Technometrics</em> 2, 55-65.</p></li>
+<li><p>Minka, T. P. (2002). Estimating a Gamma distribution. Technical report, Microsoft Research.</p></li>
+<li><p>Trefethen, L. N. (2013). <em>Approximation Theory and Approximation Practice</em>. SIAM.</p></li>
+<li><p>Wilk, M. B., Gnanadesikan, R. and Huyett, M. J. (1962). Estimation of parameters of the gamma distribution using order statistics. <em>Biometrika</em> 49, 525-545.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="gamma_beta_gompertz.html" class="btn btn-neutral float-left" title="Gamma, Beta, Gompertz and InverseGaussian" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="general_prover.html" class="btn btn-neutral float-right" title="Proof by Boxes: a Ceiling for Any Likelihood" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

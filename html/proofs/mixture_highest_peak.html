@@ -1,0 +1,683 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Highest Peak of a Mixture of Weibulls &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The Moments of an Offset Weibull Seen Through Windows" href="moments_offset_windows.html" />
+    <link rel="prev" title="The Logistic and the LogLogistic Without a Search" href="logistic_solved.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Highest Peak of a Mixture of Weibulls</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-likelihood">The likelihood</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-limit-for-the-shapes-failures-only">A limit for the shapes: failures only</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-limit-for-the-shapes-running-units-too">A limit for the shapes: running units too</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-height-of-a-box">The height of a box</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#where-height-is-not-enough">Where height is not enough</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-answer">The answer</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-trial">A trial</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#rounding">Rounding</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#who-has-done-this-before">Who has done this before</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-proven-here">What is not proven here</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Highest Peak of a Mixture of Weibulls</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/mixture_highest_peak.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-highest-peak-of-a-mixture-of-weibulls">
+<h1>The Highest Peak of a Mixture of Weibulls<a class="headerlink" href="#the-highest-peak-of-a-mixture-of-weibulls" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em> The likelihood of a mixture has no upper limit: a part that shrinks onto one
+failure makes it as large as one likes (Theorem 14 of <code class="docutils literal notranslate"><span class="pre">offsets_mixtures</span></code>). Such a runaway is of no
+use, and what one wants is the highest <em>peak</em>, a point that is better than all points around it. A mixture
+can have many (Theorem 15 there), and a search finds one of them. This page shows how the highest
+can be found, and be known to be the highest.</p>
+<p>It takes three things. Where no two units failed at the same age, a part of a peak cannot be steeper than 3.7 divided by the gap between two
+failures next to it, on the log scale, however many units there are. Ties raise the 3.7 (Theorem 1). So all peaks lie in a bounded set. That
+set is cut into boxes. A box is put aside if the likelihood is nowhere in it above the best
+peak known (Theorem 5), or if there can be no peak in it although the likelihood is higher, as on the
+way to a runaway (Theorem 6). When no box is left, the best peak known is the highest (Theorem 7).</p>
+<p>The highest peak need not be a sensible fit. A pair of failures that happen to be close together often
+makes a peak with a steep part on the pair, and that can be the highest of all. The section “A trial” has an example.
+This page says which peak is the highest, not whether it is the one to use.</p>
+<p>SurPyval does not make this search yet. It climbs from a few starts, keeps the best peak that it
+finds, and calls the fit a “local maximum”.</p>
+<section id="the-likelihood">
+<h2>The likelihood<a class="headerlink" href="#the-likelihood" title="Link to this heading"></a></h2>
+<p><span class="math notranslate nohighlight">\(y\)</span> is the log of an age. A part is a Weibull with the shape <span class="math notranslate nohighlight">\(b &gt; 0\)</span> and the log scale
+<span class="math notranslate nohighlight">\(a\)</span>. Write</p>
+<div class="math notranslate nohighlight">
+\[z = b (y - a) , \qquad x = e^z , \qquad c = a b .\]</div>
+<p>A part has the log density <span class="math notranslate nohighlight">\(\log \varphi = \log b + z - x\)</span> (in <span class="math notranslate nohighlight">\(y\)</span>; in the age itself it is lower by
+<span class="math notranslate nohighlight">\(y\)</span>, the same for every part) and the log chance to be running <span class="math notranslate nohighlight">\(\log S = -x\)</span>. The mixture
+has the weights <span class="math notranslate nohighlight">\(w_k &gt; 0\)</span> with the sum 1. At the age <span class="math notranslate nohighlight">\(y_i\)</span> there are <span class="math notranslate nohighlight">\(n_i \ge 0\)</span>
+failures and <span class="math notranslate nohighlight">\(m_i \ge 0\)</span> units last seen running, not both 0. The <span class="math notranslate nohighlight">\(y_i\)</span> are
+different numbers, in rising order. The numbers <span class="math notranslate nohighlight">\(n_i, m_i\)</span> can be weights, whole or not. With</p>
+<div class="math notranslate nohighlight">
+\[f_i = \sum_k w_k \varphi_{ik} , \qquad \bar S_i = \sum_k w_k S_{ik} , \qquad
+\ell = \sum_i n_i \log f_i + \sum_i m_i \log \bar S_i ,\]</div>
+<p>the <em>share</em> of a part in a failure at <span class="math notranslate nohighlight">\(y_i\)</span> is <span class="math notranslate nohighlight">\(r_i = w \varphi_i / f_i\)</span>, and in a running unit
+<span class="math notranslate nohighlight">\(\rho_i = w S_i / \bar S_i\)</span>. <span class="math notranslate nohighlight">\(N = \sum n_i\)</span>. The first and the last age of a failure are
+<span class="math notranslate nohighlight">\(y_1\)</span> and <span class="math notranslate nohighlight">\(y_M\)</span>, and there are failures at two different ages at least.</p>
+<p>A <em>peak</em> is a local maximum of <span class="math notranslate nohighlight">\(\ell\)</span> with every weight above 0 and every <span class="math notranslate nohighlight">\(a, b\)</span> finite. It need not
+be strict. At a peak every first derivative is 0, and the second derivative along every smooth curve through
+the point is at most 0.</p>
+<p><strong>The turn about an age.</strong> Hold every number but the <span class="math notranslate nohighlight">\((a, b)\)</span> of one part. Turn that part about an age
+<span class="math notranslate nohighlight">\(y_p\)</span>: let <span class="math notranslate nohighlight">\(b = b_0 e^s\)</span> and keep <span class="math notranslate nohighlight">\(z_p\)</span> as it is. With</p>
+<div class="math notranslate nohighlight">
+\[t_i = z_i - z_p = b (y_i - y_p)\]</div>
+<p><span class="math notranslate nohighlight">\(z_i' = t_i\)</span> and <span class="math notranslate nohighlight">\(z_i'' = t_i\)</span>, so that</p>
+<div class="math notranslate nohighlight" id="equation-mixabout">
+<span class="eqno">(1)<a class="headerlink" href="#equation-mixabout" title="Link to this equation"></a></span>\[h = \log \varphi: \quad h' = 1 + t (1 - x) , \quad h'' = t (1 - x) - t^2 x ; \qquad\quad
+h = \log S: \quad h' = -t x , \quad h'' = -(t + t^2) x .\]</div>
+<p>If only <span class="math notranslate nohighlight">\(c\)</span> moves, <span class="math notranslate nohighlight">\(h' = -(1 - x)\)</span> for a failure and <span class="math notranslate nohighlight">\(x\)</span> for a running unit. As
+<span class="math notranslate nohighlight">\(\log f = \log \sum_k w_k e^{h_k}\)</span> with one <span class="math notranslate nohighlight">\(h_k\)</span> that moves, a row adds <span class="math notranslate nohighlight">\(r h'\)</span> to the first
+derivative and</p>
+<div class="math notranslate nohighlight" id="equation-mixsecond">
+<span class="eqno">(2)<a class="headerlink" href="#equation-mixsecond" title="Link to this equation"></a></span>\[r \left[ (1 - r) h'^2 + h'' \right]\]</div>
+<p>to the second. So at a peak, for each part and each <span class="math notranslate nohighlight">\(p\)</span>,</p>
+<div class="math notranslate nohighlight" id="equation-mixslope">
+<span class="eqno">(3)<a class="headerlink" href="#equation-mixslope" title="Link to this equation"></a></span>\[\sum_i n_i r_i (1 - x_i) = \sum_i m_i \rho_i x_i ,\]</div>
+<div class="math notranslate nohighlight" id="equation-mixturn">
+<span class="eqno">(4)<a class="headerlink" href="#equation-mixturn" title="Link to this equation"></a></span>\[\sum_i n_i r_i \left[ 1 + t_i (1 - x_i) \right] = \sum_i m_i \rho_i t_i x_i .\]</div>
+<p>At <span class="math notranslate nohighlight">\(y_p\)</span> itself <span class="math notranslate nohighlight">\(t = 0\)</span>: a failure there has <span class="math notranslate nohighlight">\(h' = 1\)</span> and <span class="math notranslate nohighlight">\(h'' = 0\)</span>, and a running unit adds
+nothing at all. That is why it pays to turn about an age.</p>
+</section>
+<section id="a-limit-for-the-shapes-failures-only">
+<h2>A limit for the shapes: failures only<a class="headerlink" href="#a-limit-for-the-shapes-failures-only" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>Let all units have failed, and let</em> <span class="math notranslate nohighlight">\((a, b)\)</span> <em>be a part of a peak. The other parts can be
+any laws at all.</em></p>
+<p><em>(a) There is an age</em> <span class="math notranslate nohighlight">\(y_p\)</span> <em>with</em> <span class="math notranslate nohighlight">\(-1.35 \le z_p \le 0.8066\)</span>.</p>
+<p><em>(b) Let</em> <span class="math notranslate nohighlight">\(y_p\)</span> <em>be such an age,</em> <span class="math notranslate nohighlight">\(\delta\)</span> <em>its distance to the nearest other age, and</em> <span class="math notranslate nohighlight">\(\nu\)</span> <em>the larger of 1 and
+the number</em> <span class="math notranslate nohighlight">\(n_p\)</span> <em>divided by the smallest</em> <span class="math notranslate nohighlight">\(n_j\)</span> <em>of another age. Then</em> <span class="math notranslate nohighlight">\(b \, \delta &lt; \nu + 2.7\)</span>.</p>
+<p><em>Proof.</em> (a) The slope along <span class="math notranslate nohighlight">\(\log b\)</span> with <span class="math notranslate nohighlight">\(a\)</span> held is <span class="math notranslate nohighlight">\(\sum n_i r_i g(z_i) = 0\)</span> with <span class="math notranslate nohighlight">\(g(z) = 1 + z - z
+e^z\)</span>. (It is <a class="reference internal" href="#equation-mixturn">(4)</a> plus <span class="math notranslate nohighlight">\(z_p\)</span> times <a class="reference internal" href="#equation-mixslope">(3)</a>.) <span class="math notranslate nohighlight">\(g' = 1 - e^z - z e^z\)</span> has the sign of <span class="math notranslate nohighlight">\(-z\)</span>, so
+<span class="math notranslate nohighlight">\(g\)</span> rises up to <span class="math notranslate nohighlight">\(g(0) = 1\)</span> and falls after it. It is below 0 at -1.35 and at 0.8066, hence outside of these two.
+All <span class="math notranslate nohighlight">\(r_i &gt; 0\)</span>. So some <span class="math notranslate nohighlight">\(g(z_i) \ge 0\)</span>.</p>
+<p>(b) Suppose <span class="math notranslate nohighlight">\(L = b \delta \ge \nu + 2.7\)</span>. Turn the part about <span class="math notranslate nohighlight">\(y_p\)</span>. For the other ages <span class="math notranslate nohighlight">\(|t_j| \ge L \ge 3.7\)</span>.
+Put <span class="math notranslate nohighlight">\(u_j = -h_j' = -1 - t_j (1 - x_j)\)</span> and <span class="math notranslate nohighlight">\(P = n_p r_p\)</span>. By <a class="reference internal" href="#equation-mixturn">(4)</a></p>
+<div class="math notranslate nohighlight" id="equation-mixbalance">
+<span class="eqno">(5)<a class="headerlink" href="#equation-mixbalance" title="Link to this equation"></a></span>\[P = \sum_{j \ne p} n_j r_j u_j .\]</div>
+<p><em>The</em> <span class="math notranslate nohighlight">\(u_j\)</span> <em>are above 0.</em> Before <span class="math notranslate nohighlight">\(y_p\)</span>, with <span class="math notranslate nohighlight">\(\tau = -t_j \ge L\)</span>, <span class="math notranslate nohighlight">\(u_j = \tau (1 - x_j) - 1\)</span> and
+<span class="math notranslate nohighlight">\(x_j \le e^{0.8066 - \tau}\)</span>, so <span class="math notranslate nohighlight">\(u_j \ge 3.7 (1 - e^{-2.8934}) - 1 &gt; 2.49\)</span>. After it <span class="math notranslate nohighlight">\(x_j \ge e^{t_j - 1.35} \ge
+e^{2.35} &gt; 10.4\)</span>, so <span class="math notranslate nohighlight">\(u_j = t_j (x_j - 1) - 1 &gt; 9.4 \, t_j - 1 &gt; 9.1 \, t_j\)</span>. So by <a class="reference internal" href="#equation-mixbalance">(5)</a>, as each term is at most the sum,</p>
+<div class="math notranslate nohighlight" id="equation-mixsmall">
+<span class="eqno">(6)<a class="headerlink" href="#equation-mixsmall" title="Link to this equation"></a></span>\[r_j u_j \le P / n_j \le \nu r_p &lt; \nu .\]</div>
+<p><span class="math notranslate nohighlight">\(x_p\)</span> <em>is not much above 1.</em> By <a class="reference internal" href="#equation-mixslope">(3)</a>, <span class="math notranslate nohighlight">\(n_p r_p (x_p - 1) \le \sum_{j &lt; p} n_j r_j (1 - x_j)\)</span>, the later ages having
+<span class="math notranslate nohighlight">\(x_j &gt; 1\)</span>. For <span class="math notranslate nohighlight">\(j &lt; p\)</span>, <span class="math notranslate nohighlight">\(1 - x_j = (u_j + 1) / \tau_j \le u_j (1 + 1 / 2.49) / 3.7\)</span>. With <a class="reference internal" href="#equation-mixbalance">(5)</a>, <span class="math notranslate nohighlight">\(x_p - 1 \le
+1.402 / 3.7 &lt; 0.379\)</span>. So before <span class="math notranslate nohighlight">\(y_p\)</span>, <span class="math notranslate nohighlight">\(x_j \le 1.379 \, e^{-\tau_j}\)</span>.</p>
+<p><em>The second derivative.</em> By <a class="reference internal" href="#equation-mixsecond">(2)</a> it is</p>
+<div class="math notranslate nohighlight">
+\[P (1 - r_p) + \sum_{j \ne p} n_j r_j u_j \, B_j , \qquad B_j = u_j - r_j u_j - \frac{1 + u_j + t_j^2 x_j}{u_j} ,\]</div>
+<p>as <span class="math notranslate nohighlight">\(h_j'' = -(1 + u_j) - t_j^2 x_j\)</span>. By <a class="reference internal" href="#equation-mixsmall">(6)</a>, <span class="math notranslate nohighlight">\(B_j &gt; u_j - \nu - 1 - (1 + t_j^2 x_j) / u_j\)</span>. This is above 0:</p>
+<ul class="simple">
+<li><p><em>before</em> <span class="math notranslate nohighlight">\(y_p\)</span>, <span class="math notranslate nohighlight">\(\tau e^{-\tau}\)</span> and <span class="math notranslate nohighlight">\(\tau^2 e^{-\tau}\)</span> fall for <span class="math notranslate nohighlight">\(\tau \ge 3.7\)</span>, so <span class="math notranslate nohighlight">\(\tau x_j \le 0.1262\)</span> and <span class="math notranslate nohighlight">\(\tau^2 x_j
+\le 0.4668\)</span>. Hence <span class="math notranslate nohighlight">\(u_j \ge \tau - 1.1262 \ge \nu + 1.5738 \ge 2.5738\)</span>, and <span class="math notranslate nohighlight">\(B_j &gt; 0.5738 - 1.4668 / 2.5738 &gt; 0.003\)</span>;</p></li>
+<li><p><em>after it</em>, <span class="math notranslate nohighlight">\(t^2 x = t (u + 1 + t)\)</span>, so <span class="math notranslate nohighlight">\(B_j &gt; u - \nu - 1 - t - (1 + t + t^2) / u\)</span>. With <span class="math notranslate nohighlight">\(u &gt; 9.1 \, t\)</span> and <span class="math notranslate nohighlight">\(\nu \le t
+- 2.7\)</span> that is more than <span class="math notranslate nohighlight">\(9.1 t - 2 t + 1.7 - (0.15 + 0.11 \, t) &gt; 0\)</span>.</p></li>
+</ul>
+<p>As <span class="math notranslate nohighlight">\(r_p \le 1\)</span>, the second derivative along the turn is above 0. So the point is no peak. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>By (b), with no two failures at the same age every part has <span class="math notranslate nohighlight">\(b \, d &lt; 3.7\)</span>, where <span class="math notranslate nohighlight">\(d\)</span> is the smallest gap between two
+log ages. The number of units is not in it.</p>
+<p>What the theorem says of a runaway: on the way from a peak to a part shrunk onto one failure the likelihood
+goes through a pass, and beyond the shape of the theorem it can only rise along the turn once it is level.</p>
+<p><em>How good is it?</em> Take one failure at <span class="math notranslate nohighlight">\(y_p\)</span> and one other age, and let the shares be what they like. Worked
+out by a computer, and not proven, there is then still a point without an upward direction at <span class="math notranslate nohighlight">\(b \, d = 3.55\)</span>,
+and none above. So with this proof, which knows nothing of the other parts, 3.7 cannot be made much smaller.</p>
+<p><strong>Theorem 2</strong> (the other edges). <em>Let all units have failed, and let</em> <span class="math notranslate nohighlight">\((a, b)\)</span> <em>be a part of a peak. With</em> <span class="math notranslate nohighlight">\(D
+= y_M - y_1\)</span></p>
+<div class="math notranslate nohighlight">
+\[y_1 &lt; a &lt; y_M \qquad \text{and} \qquad b D \tanh (b D / 4) \ge 1 , \quad \text{so} \quad b D &gt; 2.087 .\]</div>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(E\)</span> be the mean over the units with the weights <span class="math notranslate nohighlight">\(n_i r_i\)</span>. By <a class="reference internal" href="#equation-mixslope">(3)</a> <span class="math notranslate nohighlight">\(E x = 1\)</span>. The <span class="math notranslate nohighlight">\(x_i\)</span> are not all the same, so one
+is below 1 and one above: the first claim. From <span class="math notranslate nohighlight">\(\sum n_i r_i g(z_i) = 0\)</span>, <span class="math notranslate nohighlight">\(E (x \log x - \log x) = 1\)</span>. The function <span class="math notranslate nohighlight">\(x
+\log x - \log x\)</span> is convex, and all <span class="math notranslate nohighlight">\(z_i\)</span> lie in a stretch of the length <span class="math notranslate nohighlight">\(\Lambda = b D\)</span>. So its mean is at most
+that of the two-point law on the ends of the stretch with the same mean 1 of <span class="math notranslate nohighlight">\(x\)</span>. Let that have the chance <span class="math notranslate nohighlight">\(p\)</span> at the upper
+end, and put <span class="math notranslate nohighlight">\(q = p \, x_{upper}\)</span>, <span class="math notranslate nohighlight">\(1 - q = (1 - p) \, x_{lower}\)</span>. Then its mean of <span class="math notranslate nohighlight">\(x \log x - \log x\)</span> is <span class="math notranslate nohighlight">\(\Lambda (q
+- p)\)</span>, and <span class="math notranslate nohighlight">\(q / (1 - q) = e^\Lambda p / (1 - p)\)</span>. With <span class="math notranslate nohighlight">\(o = p / (1 - p)\)</span>, <span class="math notranslate nohighlight">\(q - p\)</span> is largest at <span class="math notranslate nohighlight">\(o = e^{-\Lambda / 2}\)</span>,
+where it is <span class="math notranslate nohighlight">\(\tanh (\Lambda / 4)\)</span>. The left side of the claim rises with <span class="math notranslate nohighlight">\(b D\)</span>, and at 2.087 it is below 1. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So on failures alone every part of every peak is in the bounded set</p>
+<div class="math notranslate nohighlight">
+\[G_0 = \{ y_1 \le a \le y_M , \; 2.087 / D \le b \le (\nu + 2.7) / d \} ,\]</div>
+<p>with the largest <span class="math notranslate nohighlight">\(\nu\)</span>, and in a much smaller part of it by Theorem 1 (b): at a shape <span class="math notranslate nohighlight">\(b\)</span> it is within <span class="math notranslate nohighlight">\(1.35 / b\)</span> of an age whose
+gap is below <span class="math notranslate nohighlight">\((\nu + 2.7) / b\)</span>.</p>
+<p><strong>What is at the edges that were cut off.</strong> Neither of these is a peak:</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(b \to \infty\)</span> holds the runaways;</p></li>
+<li><p>as a weight goes to 0 while the other part stays inside <span class="math notranslate nohighlight">\(G_0\)</span>, the likelihood goes to that of one Weibull, and it is at most
+the best one’s.</p></li>
+</ul>
+<p><strong>Two equal parts</strong>, <span class="math notranslate nohighlight">\((a_1, b_1) = (a_2, b_2)\)</span>, are no edge. They are one Weibull, at every weight. The slopes are all 0 only at the best single
+Weibull, so there is one level line, and it can be a top:</p>
+<p><strong>Theorem 3</strong> (one Weibull as a mixture). <em>Let</em> <span class="math notranslate nohighlight">\(h\)</span> <em>be the log density of one Weibull, or its log chance to be
+running, as a function of</em> <span class="math notranslate nohighlight">\(\theta = (b, c)\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(\hat \theta\)</span> <em>be its best fit. Put</em> <span class="math notranslate nohighlight">\(Q = \sum_{rows} \left(
+\nabla h \nabla h' + \nabla^2 h \right)\)</span> <em>there. If</em> <span class="math notranslate nohighlight">\(Q\)</span> <em>has an eigenvalue above 0, no point of the line of two equal parts with</em>
+<span class="math notranslate nohighlight">\(0 &lt; w &lt; 1\)</span> <em>is a peak, and there are mixtures of two parts, as near to it as one likes, that are better. If both eigenvalues are below 0, every point of
+the line with</em> <span class="math notranslate nohighlight">\(0 &lt; w &lt; 1\)</span> <em>is a local maximum.</em></p>
+<p><em>Proof.</em> Let the parts be <span class="math notranslate nohighlight">\(\theta_1 = \theta + (1 - w) \delta\)</span> and <span class="math notranslate nohighlight">\(\theta_2 = \theta - w \delta\)</span>; every pair is of this form, with
+the weighted middle <span class="math notranslate nohighlight">\(\theta\)</span>. Then <span class="math notranslate nohighlight">\(\sum_k w_k e^{h(\theta_k) - h(\theta)} = 1 + \tfrac12 w (1 - w) \, \delta' (\nabla h \nabla
+h' + \nabla^2 h) \delta + O(|\delta|^3)\)</span>, as the terms with one <span class="math notranslate nohighlight">\(\delta\)</span> cancel and <span class="math notranslate nohighlight">\(w (1 - w)^2 + (1 - w) w^2 = w (1 - w)\)</span>. So
+<span class="math notranslate nohighlight">\(\ell = \ell_1(\theta) + \tfrac12 w (1 - w) \, \delta' Q(\theta) \, \delta + O(|\delta|^3)\)</span>, where <span class="math notranslate nohighlight">\(\ell_1\)</span> is the log-likelihood of one
+Weibull, highest at <span class="math notranslate nohighlight">\(\hat \theta\)</span>, and <span class="math notranslate nohighlight">\(Q(\theta)\)</span> is continuous. For the first claim put <span class="math notranslate nohighlight">\(\theta = \hat \theta\)</span> and <span class="math notranslate nohighlight">\(\delta\)</span> along the eigenvector. For
+the second, near <span class="math notranslate nohighlight">\(\hat \theta\)</span> both terms are at most 0 and the second outweighs the rest, for weights near the given one. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Both cases happen, by a computation and not by a proof, but the second is rare: of 2,400 random sets of 10, 50 and 500 failures, half from one Weibull and half from two, two sets had both eigenvalues below 0, each with 500
+failures from one Weibull. In the second case the height of the best single Weibull has to be counted among the peaks.</p>
+</section>
+<section id="a-limit-for-the-shapes-running-units-too">
+<h2>A limit for the shapes: running units too<a class="headerlink" href="#a-limit-for-the-shapes-running-units-too" title="Link to this heading"></a></h2>
+<p>Here all parts have to be Weibulls. <span class="math notranslate nohighlight">\(m = \sum m_i\)</span>.</p>
+<p><strong>Lemma 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(b\)</span> <em>be the largest shape of all parts. For that part, a failure at</em> <span class="math notranslate nohighlight">\(y_p\)</span> <em>and a running unit last seen at</em>
+<span class="math notranslate nohighlight">\(y_j &lt; y_p\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(\tau = b (y_p - y_j)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\rho_j \le \frac{e^{x_p - 1}}{x_p (1 - e^{-\tau})} \, r_p .\]</div>
+<p><em>For running units last seen at both ages,</em> <span class="math notranslate nohighlight">\(\rho_j \le e^{x_p} \rho_p\)</span>.</p>
+<p><em>Proof.</em> Let another part have the shape <span class="math notranslate nohighlight">\(q b\)</span>, <span class="math notranslate nohighlight">\(q \le 1\)</span>, and at <span class="math notranslate nohighlight">\(y_p\)</span> the number <span class="math notranslate nohighlight">\(X\)</span> in place of <span class="math notranslate nohighlight">\(x\)</span>. Its density
+at <span class="math notranslate nohighlight">\(y_p\)</span> divided by its chance to be running at <span class="math notranslate nohighlight">\(y_j\)</span> is <span class="math notranslate nohighlight">\(q b X \exp(-X (1 - e^{-q \tau})) \le q b / (\mathrm{e} \, (1 - e^{-q
+\tau}))\)</span>, as <span class="math notranslate nohighlight">\(X e^{-X s} \le 1 / (\mathrm{e} \, s)\)</span>. That rises with <span class="math notranslate nohighlight">\(q\)</span>, so it is at most <span class="math notranslate nohighlight">\(b / (\mathrm{e} (1 - e^{-\tau}))\)</span>, and so is
+the same ratio for the sum of all other parts. The odds of the part’s share are</p>
+<div class="math notranslate nohighlight">
+\[\frac{\rho_j}{1 - \rho_j} = \frac{w S_j}{\sum_{others} w_k S_{kj}} , \qquad \frac{r_p}{1 - r_p} = \frac{w b x_p e^{-x_p}}{\sum_{others} w_k
+\varphi_{kp}} .\]</div>
+<p>The first divided by the second is at most <span class="math notranslate nohighlight">\(K = e^{x_p - 1} / (x_p (1 - e^{-\tau}))\)</span>, as <span class="math notranslate nohighlight">\(S_j \le 1\)</span>. <span class="math notranslate nohighlight">\(K \ge 1\)</span>, and for
+such a <span class="math notranslate nohighlight">\(K\)</span> odds that are at most <span class="math notranslate nohighlight">\(K\)</span> times as large belong to a share that is at most <span class="math notranslate nohighlight">\(K\)</span> times as large. For two running units
+the others’ chance falls with the age, so the ratio of the odds is at most <span class="math notranslate nohighlight">\(S_j / S_p \le e^{x_p}\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 4</strong> (running units). <em>Let some units have failed and others be still running. Let</em> <span class="math notranslate nohighlight">\(d\)</span> <em>be the smallest gap between any two different ages, of failures
+or of units last seen,</em> <span class="math notranslate nohighlight">\(n_0\)</span> <em>the smallest number above 0 of failures, or of running units, at one age, and</em> <span class="math notranslate nohighlight">\(\nu\)</span> <em>the largest number of failures at
+one age divided by</em> <span class="math notranslate nohighlight">\(n_0\)</span>. <em>Then every part of every peak has</em> <span class="math notranslate nohighlight">\(b \, d &lt; L\)</span> <em>for every</em> <span class="math notranslate nohighlight">\(L\)</span> <em>with</em></p>
+<div class="math notranslate nohighlight">
+\[L \ge \nu + 3 \qquad \text{and} \qquad e^L \ge 8 \, (m / n_0) \, L^2 ,\]</div>
+<p><em>for example</em> <span class="math notranslate nohighlight">\(L = \max(\nu + 3, \; 6 + 1.25 \log^+ (m / n_0))\)</span>.</p>
+<p><em>Proof.</em> It is enough to show it for the part with the largest shape. <span class="math notranslate nohighlight">\(e^L / L^2\)</span> rises for <span class="math notranslate nohighlight">\(L &gt; 2\)</span>, so if <span class="math notranslate nohighlight">\(b d\)</span> is not below <span class="math notranslate nohighlight">\(L\)</span>, both conditions hold for <span class="math notranslate nohighlight">\(L
+= b d\)</span>. Let that be so, and let the point be a peak. Different ages have <span class="math notranslate nohighlight">\(|t| \ge L \ge 4\)</span>.</p>
+<p><em>The age.</em> By <a class="reference internal" href="#equation-mixslope">(3)</a> some failure has <span class="math notranslate nohighlight">\(x &lt; 1\)</span>. Let <span class="math notranslate nohighlight">\(y_p\)</span> be the last age, of a failure or a running unit, with <span class="math notranslate nohighlight">\(x_p \le 3.6\)</span>. Then <span class="math notranslate nohighlight">\(x_q &gt; 3.6\)</span>
+at all later ages. At earlier ages <span class="math notranslate nohighlight">\(x_j = x_p e^{-\tau_j}\)</span>, <span class="math notranslate nohighlight">\(\tau_j \ge L\)</span>, so <span class="math notranslate nohighlight">\(x_j \le 3.6 \, e^{-4} &lt; 0.066\)</span>. Turn about <span class="math notranslate nohighlight">\(y_p\)</span>. With <span class="math notranslate nohighlight">\(u = -h'\)</span> for
+the failures at other ages, <span class="math notranslate nohighlight">\(v = t x\)</span> for running units at later ages, <span class="math notranslate nohighlight">\(P = n_p r_p\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[V = \sum_{j &lt; p} m_j \rho_j \tau_j x_j ,\]</div>
+<p><a class="reference internal" href="#equation-mixturn">(4)</a> is</p>
+<div class="math notranslate nohighlight" id="equation-mixbalance2">
+<span class="eqno">(7)<a class="headerlink" href="#equation-mixbalance2" title="Link to this equation"></a></span>\[P + V = \sum_{j \ne p} n_j r_j u_j + \sum_{q &gt; p} m_q \rho_q v_q .\]</div>
+<p>The <span class="math notranslate nohighlight">\(u\)</span> are above 0: before <span class="math notranslate nohighlight">\(y_p\)</span>, <span class="math notranslate nohighlight">\(u_j = \tau_j (1 - x_j) - 1 &gt; 2.73\)</span>; after it <span class="math notranslate nohighlight">\(u_q = t_q (x_q - 1) - 1 &gt; 2.6 \cdot 4 - 1\)</span>.</p>
+<p><em>Step 1. There is a failure at</em> <span class="math notranslate nohighlight">\(y_p\)</span>. If not, <span class="math notranslate nohighlight">\(P = 0\)</span> and <span class="math notranslate nohighlight">\(m_p \ge n_0\)</span>. By Lemma 1 <span class="math notranslate nohighlight">\(\rho_j \le e^{3.6} \rho_p &lt; 36.6 \, \rho_p\)</span>, and <span class="math notranslate nohighlight">\(\tau e^{-\tau}\)</span> falls, so
+<span class="math notranslate nohighlight">\(V \le 36.6 \, m \rho_p x_p L e^{-L}\)</span>. By <a class="reference internal" href="#equation-mixslope">(3)</a> <span class="math notranslate nohighlight">\(\sum_{j &lt; p} n_j r_j (1 - x_j) \ge m_p \rho_p x_p\)</span>, and <span class="math notranslate nohighlight">\(u_j = (1 - x_j)(\tau_j - 1 / (1 - x_j)) \ge
+(1 - x_j)(L - 1.08)\)</span>. So by <a class="reference internal" href="#equation-mixbalance2">(7)</a> <span class="math notranslate nohighlight">\(36.6 \, m L e^{-L} \ge (L - 1.08) \, n_0 \ge 2.92 \, n_0\)</span>. But <span class="math notranslate nohighlight">\(m L e^{-L} \le n_0 / (8 L) \le n_0 / 32\)</span>, so the left side is at most <span class="math notranslate nohighlight">\(1.15 \, n_0\)</span>: a contradiction.</p>
+<p><em>Step 2.</em> <span class="math notranslate nohighlight">\(V\)</span> <em>is small, and</em> <span class="math notranslate nohighlight">\(x_p\)</span> <em>not much above 1.</em> By Lemma 1, for <span class="math notranslate nohighlight">\(j &lt; p\)</span>, <span class="math notranslate nohighlight">\(\rho_j x_j \le r_p e^{x_p - 1} e^{-\tau_j} / (1 - e^{-L})\)</span>. So with <span class="math notranslate nohighlight">\(\eta =
+(m / n_p) e^{x_p - 1} e^{-L} / (1 - e^{-L})\)</span></p>
+<div class="math notranslate nohighlight">
+\[V \le L \, \eta \, P , \qquad \sum_{j &lt; p} m_j \rho_j \tau_j^2 x_j \le L^2 \eta \, P .\]</div>
+<p>As <span class="math notranslate nohighlight">\(x_p \le 3.6\)</span>, <span class="math notranslate nohighlight">\(L^2 \eta \le 13.72 / 8\)</span>, so <span class="math notranslate nohighlight">\(L \eta \le 0.429\)</span>. By <a class="reference internal" href="#equation-mixslope">(3)</a> <span class="math notranslate nohighlight">\(P (x_p - 1) \le \sum_{j &lt; p} n_j r_j (1 - x_j)\)</span>, and <span class="math notranslate nohighlight">\(1 - x_j = (u_j + 1) / \tau_j \le
+u_j (1 + 1 / 2.73) / 4\)</span>. With <a class="reference internal" href="#equation-mixbalance2">(7)</a>, <span class="math notranslate nohighlight">\(x_p - 1 \le 1.429 \cdot 0.342 &lt; 0.489\)</span>. Put this back in: <span class="math notranslate nohighlight">\(L^2 \eta \le 1.0187 \, e^{0.489} / 8 &lt; 0.2077\)</span>, <span class="math notranslate nohighlight">\(L \eta &lt; 0.052\)</span>, and
+<span class="math notranslate nohighlight">\(x_p - 1 \le 1.052 \cdot 0.342 &lt; 0.36\)</span>.</p>
+<p><em>Step 3. The second derivative</em> along the turn is at least</p>
+<div class="math notranslate nohighlight">
+\[P (1 - r_p) + \sum_{j \ne p} n_j r_j u_j B_j + \sum_{q &gt; p} m_q \rho_q v_q B_q' - L^2 \eta P ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(B_j\)</span> as in Theorem 1 and <span class="math notranslate nohighlight">\(B_q' = v_q - \rho_q v_q - 1 - t_q\)</span>: a running unit at <span class="math notranslate nohighlight">\(y_p\)</span> adds 0, and one before it at least <span class="math notranslate nohighlight">\(-\rho \tau^2 x\)</span>. By <a class="reference internal" href="#equation-mixbalance2">(7)</a> the numbers <span class="math notranslate nohighlight">\(n_j
+r_j u_j\)</span> and <span class="math notranslate nohighlight">\(m_q \rho_q v_q\)</span> are each at most <span class="math notranslate nohighlight">\(P + V\)</span>, so <span class="math notranslate nohighlight">\(r_j u_j\)</span> and <span class="math notranslate nohighlight">\(\rho_q v_q\)</span> are at most <span class="math notranslate nohighlight">\((1 + L \eta) \nu &lt; \nu + 0.2077\)</span>,
+as <span class="math notranslate nohighlight">\(\nu &lt; L\)</span> and so <span class="math notranslate nohighlight">\(L \eta \nu &lt; L^2 \eta\)</span>. And their sum is at least <span class="math notranslate nohighlight">\(P\)</span>. So it is enough that each <span class="math notranslate nohighlight">\(B &gt; 0.2077\)</span>.</p>
+<ul class="simple">
+<li><p><em>A failure before</em> <span class="math notranslate nohighlight">\(y_p\)</span>. <span class="math notranslate nohighlight">\(x_j \le 1.36 e^{-\tau}\)</span>, so <span class="math notranslate nohighlight">\(\tau x_j \le 0.0997\)</span>, <span class="math notranslate nohighlight">\(\tau^2 x_j \le 0.3986\)</span>, and <span class="math notranslate nohighlight">\(u_j \ge \tau - 1.0997 \ge \nu + 1.9003 \ge 2.9003\)</span>. So <span class="math notranslate nohighlight">\(B_j \ge 1.9003 - 1.2077 - 1.3986 / 2.9003 &gt; 0.2103\)</span>.</p></li>
+<li><p><em>A failure after it.</em> <span class="math notranslate nohighlight">\(B_q \ge u - \nu - 1.2077 - (1 + t^2 x) / u\)</span>, <span class="math notranslate nohighlight">\(u = t (x - 1) - 1\)</span>. Both parts of this rise with <span class="math notranslate nohighlight">\(x\)</span>, so put <span class="math notranslate nohighlight">\(x = 3.6\)</span>. With <span class="math notranslate nohighlight">\(\nu \le t - 3\)</span> it is at least <span class="math notranslate nohighlight">\(1.6 \, t + 0.79 - (1 + 3.6 \, t^2) / (2.6 \, t - 1)\)</span>. The last term is <span class="math notranslate nohighlight">\(t + (1 + t + t^2) / (2.6 \, t -
+1)\)</span>, and <span class="math notranslate nohighlight">\(1 + t + t^2 \le (0.5 \, t + 0.24)(2.6 \, t - 1)\)</span> for <span class="math notranslate nohighlight">\(t \ge 4\)</span>. So <span class="math notranslate nohighlight">\(B_q \ge 0.1 \, t + 0.55 \ge 0.95\)</span>.</p></li>
+<li><p><em>A running unit after it.</em> <span class="math notranslate nohighlight">\(B_q' \ge 3.6 \, t - \nu - 0.2077 - 1 - t \ge 1.6 \, t\)</span>.</p></li>
+</ul>
+<p>So it is above 0, and the point is no peak.</p>
+<p><em>The example.</em> Let <span class="math notranslate nohighlight">\(X = \log^+ (m / n_0)\)</span> and <span class="math notranslate nohighlight">\(L = 6 + 1.25 X\)</span>. <span class="math notranslate nohighlight">\(L - 2 \log L - X = 6 + 0.25 X - 2 \log(6 + 1.25 X)\)</span> is least at <span class="math notranslate nohighlight">\(6 + 1.25 X = 10\)</span>, where it is <span class="math notranslate nohighlight">\(6.8 - 2 \log 10 &gt; 2.19 &gt; \log 8\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>The other edges with running units.</strong> At a peak every part has <span class="math notranslate nohighlight">\(b \, (y_{last} - y_1) &gt; 1\)</span>, <span class="math notranslate nohighlight">\(y_{last}\)</span> the last age of all, and <span class="math notranslate nohighlight">\(a &gt; y_1\)</span>. <em>Proof.</em> By <a class="reference internal" href="#equation-mixslope">(3)</a> some failure has <span class="math notranslate nohighlight">\(x &lt; 1\)</span>. Further
+<a class="reference internal" href="#equation-mixslope">(3)</a> says that <span class="math notranslate nohighlight">\(\sum n_i r_i = X\)</span>, the sum of <span class="math notranslate nohighlight">\(n_i r_i x_i\)</span> and <span class="math notranslate nohighlight">\(m_i \rho_i x_i\)</span> over all rows, and <a class="reference internal" href="#equation-mixturn">(4)</a> plus <span class="math notranslate nohighlight">\(z_p\)</span> times <a class="reference internal" href="#equation-mixslope">(3)</a> that <span class="math notranslate nohighlight">\(\sum n_i r_i + \sum n_i r_i z_i = \sum (n_i
+r_i + m_i \rho_i) x_i z_i\)</span>. Divided by <span class="math notranslate nohighlight">\(X\)</span>: a mean of the <span class="math notranslate nohighlight">\(z\)</span> of all rows is 1 more than a mean of the <span class="math notranslate nohighlight">\(z\)</span> of the failures. The first is at most <span class="math notranslate nohighlight">\(b (y_{last} - a)\)</span>, the second at least <span class="math notranslate nohighlight">\(b (y_1 - a)\)</span>, and not both are
+reached, as failures at two ages have weight in both. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For <span class="math notranslate nohighlight">\(a\)</span> there is no upper limit. A part with <span class="math notranslate nohighlight">\(a \to \infty\)</span> never fails, and a mixture with such a part (a cured
+share) can be more likely than every peak. It is an edge of the model, not a peak. The boxes then have to reach to <span class="math notranslate nohighlight">\(a = \infty\)</span>, which Theorem 5 allows.</p>
+<p><strong>Not covered:</strong> units found failed by an age, and ranges. A part that shrinks onto an age inside a range gives the range a
+chance that goes to a limit, neither to 0 nor to infinity. So nothing in such a row holds the shape from above, and a limit has to be
+proven in another way.</p>
+</section>
+<section id="the-height-of-a-box">
+<h2>The height of a box<a class="headerlink" href="#the-height-of-a-box" title="Link to this heading"></a></h2>
+<p>This is for any number of parts, and for every family with a place and a scale whose log density is concave in <span class="math notranslate nohighlight">\((b, c)\)</span>,
+<span class="math notranslate nohighlight">\(z = b y - c\)</span>: by P.Theorem 1 the Weibull, Gumbel, LogNormal, Normal, LogLogistic, Logistic and GumbelLEV, on failures, running units, units found failed
+and ranges, without truncation. (P. is the page “Proofs That a Fit Has a Solution”.) The parts may be of different families. Now <span class="math notranslate nohighlight">\(i\)</span> counts the rows, <span class="math notranslate nohighlight">\(n_i\)</span> is the number of units of a row, <span class="math notranslate nohighlight">\(N\)</span>
+their sum, <span class="math notranslate nohighlight">\(h_{ik}(b, c)\)</span> the log of the density or chance that part <span class="math notranslate nohighlight">\(k\)</span> gives row <span class="math notranslate nohighlight">\(i\)</span>, and <span class="math notranslate nohighlight">\(\ell = \sum n_i \log \sum_k w_k e^{h_{ik}}\)</span>.</p>
+<p><strong>Theorem 5</strong> (height). <em>For each part let</em> <span class="math notranslate nohighlight">\(0 &lt; b_0 \le b \le b_1\)</span>, <span class="math notranslate nohighlight">\(a_0 \le a \le a_1\)</span>, <em>a</em> box. <em>Let</em> <span class="math notranslate nohighlight">\(T_{ik}\)</span> <em>be the plane that touches</em>
+<span class="math notranslate nohighlight">\(h_{ik}\)</span> <em>at any one point</em> <span class="math notranslate nohighlight">\((b, c)\)</span> <em>with</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\mu_i &gt; 0\)</span> <em>any numbers. (a) For all parts in their boxes and all weights</em></p>
+<div class="math notranslate nohighlight">
+\[\ell \le \sum_i n_i \log \mu_i - N + \max_k \max_{corners} \sum_i \frac{n_i}{\mu_i} \, e^{T_{ik}} ,\]</div>
+<p><em>the corners being the four points</em> <span class="math notranslate nohighlight">\((b, c) = (b_0, a_0 b_0), (b_0, a_1 b_0), (b_1, a_0 b_1), (b_1, a_1 b_1)\)</span>. <em>(b) If the weights are kept
+in a polygon, the</em> <span class="math notranslate nohighlight">\(\max_k\)</span> <em>can be replaced by the largest, over its corners</em> <span class="math notranslate nohighlight">\(w\)</span>, <em>of</em> <span class="math notranslate nohighlight">\(\sum_k w_k\)</span> <em>times the inner maximum of part</em> <span class="math notranslate nohighlight">\(k\)</span>. <em>(c) At a single
+point in place of the boxes, with</em> <span class="math notranslate nohighlight">\(\mu_i\)</span> <em>the mixture’s own values at the best weights there, (a) is an equality.</em></p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\log f \le \log \mu - 1 + f / \mu\)</span> for all positive numbers. So <span class="math notranslate nohighlight">\(\ell \le \sum n_i \log \mu_i - N + \sum_k w_k F_k\)</span> with <span class="math notranslate nohighlight">\(F_k = \sum_i
+(n_i / \mu_i) e^{h_{ik}}\)</span>, and the last sum is at most <span class="math notranslate nohighlight">\(\max_k F_k\)</span>. A concave function is below its tangent planes, so
+<span class="math notranslate nohighlight">\(F_k\)</span> is at most the same with <span class="math notranslate nohighlight">\(T_{ik}\)</span>. That is a sum of exponentials of functions linear in <span class="math notranslate nohighlight">\((b, c)\)</span>, so convex. In
+<span class="math notranslate nohighlight">\((b, c)\)</span> the box is <span class="math notranslate nohighlight">\(\{b_0 \le b \le b_1, \; a_0 b \le c \le a_1 b\}\)</span>, a convex set with the four corners named. A convex function
+on it is highest at a corner. (b) <span class="math notranslate nohighlight">\(\sum_k w_k F_k\)</span> with each <span class="math notranslate nohighlight">\(F_k\)</span> replaced by its bound is linear in <span class="math notranslate nohighlight">\(w\)</span>. (c) <span class="math notranslate nohighlight">\(\ell\)</span> is concave in the weights. At the best ones, with
+<span class="math notranslate nohighlight">\(\mu_i = f_i\)</span>, moving weight towards part <span class="math notranslate nohighlight">\(k\)</span> gains nothing: <span class="math notranslate nohighlight">\(F_k - N \le 0\)</span>, and <span class="math notranslate nohighlight">\(F_k = N\)</span> for a part with weight, as <span class="math notranslate nohighlight">\(\sum w_k F_k = N\)</span>. So the bound is <span class="math notranslate nohighlight">\(\sum n_i \log f_i\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So at a point nothing is lost for the weights. What is lost on a box is of the second order, if the box is cut in the weights too:</p>
+<p><em>For a box of the parts and of the weights, all within a bounded set with every</em> <span class="math notranslate nohighlight">\(b\)</span> <em>above a positive number, let</em> <span class="math notranslate nohighlight">\(\kappa\)</span> <em>be its size, let the planes touch at points of the box, and let</em> <span class="math notranslate nohighlight">\(\mu\)</span> <em>be the
+mixture’s own values at any one point of it, weight included. Then bound (b) with the box’s own range of weights is at most</em></p>
+<div class="math notranslate nohighlight" id="equation-mixloss">
+<span class="eqno">(8)<a class="headerlink" href="#equation-mixloss" title="Link to this equation"></a></span>\[\max_{box} \ell + K \kappa^2 ,\]</div>
+<p><em>with a</em> <span class="math notranslate nohighlight">\(K\)</span> <em>that depends on the set and the data alone.</em> <em>Proof.</em> Bound (b) is taken at one corner of each part’s box and one corner of the range of weights. Together they are a point of the box. There the planes are above
+the <span class="math notranslate nohighlight">\(h_{ik}\)</span> by at most a constant times <span class="math notranslate nohighlight">\(\kappa^2\)</span>. The mixture’s <span class="math notranslate nohighlight">\(f_i\)</span> differs from <span class="math notranslate nohighlight">\(\mu_i\)</span> by at most a constant times <span class="math notranslate nohighlight">\(\kappa\)</span>, relative to its size, so <span class="math notranslate nohighlight">\(\log \mu_i - 1 + f_i / \mu_i\)</span> is above <span class="math notranslate nohighlight">\(\log f_i\)</span> by at most a constant times <span class="math notranslate nohighlight">\(\kappa^2\)</span>. So the
+bound is above <span class="math notranslate nohighlight">\(\ell\)</span> at that point by no more than the two together. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For bound (a), with every weight at once, that is not so with such a <span class="math notranslate nohighlight">\(\mu\)</span>: it gives the whole weight to the part whose sum rises most, and what is lost is of the first order. As a box shrinks to a point, (a) tends to the height at the <em>best</em> weight there, and (b) on a box cut
+in the weights to <span class="math notranslate nohighlight">\(\ell\)</span> itself.</p>
+<p><em>A box without an end in</em> <span class="math notranslate nohighlight">\(a\)</span> (Weibull): take <span class="math notranslate nohighlight">\(a_0\)</span> past the last age. For <span class="math notranslate nohighlight">\(a \ge a_0\)</span> and <span class="math notranslate nohighlight">\(b_0 \le b \le b_1\)</span> the log density at an age <span class="math notranslate nohighlight">\(y\)</span> is at most <span class="math notranslate nohighlight">\(\log b_1 - b_0 (a_0 - y)\)</span>, as
+<span class="math notranslate nohighlight">\(z - e^z &lt; z \le b_0 (y - a_0)\)</span>, and the chance to be running is at most 1. These numbers take the place of the <span class="math notranslate nohighlight">\(T_{ik}\)</span>, and there are no corners.</p>
+</section>
+<section id="where-height-is-not-enough">
+<h2>Where height is not enough<a class="headerlink" href="#where-height-is-not-enough" title="Link to this heading"></a></h2>
+<p>Inside the limits of Theorems 1 and 4 a part can be steep enough to be far on its way to a runaway, and higher than every
+peak. So a box is also put aside if there is no peak in it. For that no bound on the likelihood is needed.</p>
+<p><strong>Theorem 6</strong> (no peak). <em>Take a box of the parts and a range</em> <span class="math notranslate nohighlight">\([w^-, w^+]\)</span> <em>of the weight of the first of two parts. Any one of the following is enough for it to hold no peak.</em></p>
+<p><em>(a) A part’s box has no point that Theorems 1, 2 or 4 leave.</em></p>
+<p><em>(b) A first derivative of</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>along a fixed direction is not 0 at any point of it with</em> <span class="math notranslate nohighlight">\(0 &lt; w &lt; 1\)</span>.</p>
+<p><em>(c) With some fixed numbers</em> <span class="math notranslate nohighlight">\(\lambda_1, \lambda_2, \ldots\)</span> <em>and a family of curves, one through each point,</em></p>
+<div class="math notranslate nohighlight">
+\[\ell'' + \lambda_1 \partial_1 \ell + \lambda_2 \partial_2 \ell + \cdots &gt; 0\]</div>
+<p><em>at all those points, where</em> <span class="math notranslate nohighlight">\(\ell''\)</span> <em>is the second derivative along the curve and</em> <span class="math notranslate nohighlight">\(\partial_j \ell\)</span> <em>first derivatives.</em></p>
+<p><em>Where only part</em> <span class="math notranslate nohighlight">\(k\)</span> <em>moves, both can be divided by</em> <span class="math notranslate nohighlight">\(w_k\)</span>.</p>
+<p><em>Proof.</em> At a peak the first derivatives are 0 and <span class="math notranslate nohighlight">\(\ell'' \le 0\)</span>. So neither (b) nor (c) can hold there. The point of the last sentence is
+that the quotients have a limit as <span class="math notranslate nohighlight">\(w_k \to 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>How they are worked out.</em> Let part <span class="math notranslate nohighlight">\(k\)</span> alone move, and <span class="math notranslate nohighlight">\(R_i = \varphi_{ik} / f_i\)</span>. Then a row adds</p>
+<div class="math notranslate nohighlight">
+\[R_i h_i' \quad \text{to } \ell' / w_k , \qquad R_i (h_i'' + h_i'^2) - w_k R_i^2 h_i'^2 \quad \text{to } \ell'' / w_k .\]</div>
+<p><span class="math notranslate nohighlight">\(R = 1 / (w_k + (1 - w_k) \varphi_j / \varphi_k)\)</span> is monotone in the ratio of the densities, and in <span class="math notranslate nohighlight">\(w_k\)</span> at a given ratio. So its range on the box follows from those of
+the two log densities. And <span class="math notranslate nohighlight">\(h', h''\)</span> follow from the ranges of <span class="math notranslate nohighlight">\(z\)</span> and <span class="math notranslate nohighlight">\(t\)</span> by <a class="reference internal" href="#equation-mixabout">(1)</a>. The second term, with bounds for its three
+coefficients, is a concave function of <span class="math notranslate nohighlight">\(R\)</span>, so it is lowest at an end of the range of <span class="math notranslate nohighlight">\(R\)</span>. If both parts and the logit of the
+weight move, by <span class="math notranslate nohighlight">\(h_1', h_2'\)</span> and <span class="math notranslate nohighlight">\(e\)</span>, a row adds <span class="math notranslate nohighlight">\(r h_1'' + (1 - r) h_2'' + r (1 - r)(e + h_1' - h_2')^2\)</span>, again concave in the share <span class="math notranslate nohighlight">\(r\)</span>
+with bounds for the three, and the weights take off <span class="math notranslate nohighlight">\(N w (1 - w) e^2\)</span>. The numbers <span class="math notranslate nohighlight">\(\lambda\)</span> and the direction can be anything. Good ones are the direction in which <span class="math notranslate nohighlight">\(\ell\)</span> curves up most in the middle of the
+box, and <span class="math notranslate nohighlight">\(\lambda\)</span> such that the rows’ terms are as even as possible there.</p>
+</section>
+<section id="the-answer">
+<h2>The answer<a class="headerlink" href="#the-answer" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(G\)</span> be a closed bounded set of <span class="math notranslate nohighlight">\((w, a_1, b_1, a_2, b_2)\)</span>, <span class="math notranslate nohighlight">\(0 \le w \le 1\)</span>, that holds all peaks: for failures alone
+<span class="math notranslate nohighlight">\([0, 1] \times G_0 \times G_0\)</span>, by Theorems 1 and 2. As the parts can change places, the half with <span class="math notranslate nohighlight">\(b_1 \ge b_2\)</span> is enough. Let <span class="math notranslate nohighlight">\(V\)</span> be the height of the best peak that is known.</p>
+<p>(With running units <span class="math notranslate nohighlight">\(G\)</span> has no end in <span class="math notranslate nohighlight">\(a\)</span>. Then (a) and (b) below hold as they stand, with boxes without an end, and (c) is not claimed.)</p>
+<p><strong>Theorem 7.</strong> <em>(a) Let</em> <span class="math notranslate nohighlight">\(\epsilon \ge 0\)</span>, <em>and let boxes that cover</em> <span class="math notranslate nohighlight">\(G\)</span> <em>each have a bound of at most</em> <span class="math notranslate nohighlight">\(V + \epsilon\)</span> <em>(Theorem 5) or hold no peak (Theorem 6). Then no peak is higher than</em>
+<span class="math notranslate nohighlight">\(V + \epsilon\)</span>.</p>
+<p><em>(b) Let a fit with the height</em> <span class="math notranslate nohighlight">\(V\)</span> <em>have a ball round it as in Theorem 16 of</em> <code class="docutils literal notranslate"><span class="pre">offsets_mixtures</span></code>, <em>and let every box be put aside by a bound of at most</em> <span class="math notranslate nohighlight">\(V\)</span>, <em>or by Theorem 6, or as it lies in the ball. Then the
+one peak in the ball is the highest peak there is.</em></p>
+<p><em>(c) Let</em> <span class="math notranslate nohighlight">\(\epsilon &gt; 0\)</span>. <em>Call a point of</em> <span class="math notranslate nohighlight">\(G\)</span> <em>with</em> <span class="math notranslate nohighlight">\(\ell \ge V + \epsilon\)</span> <em>a</em> stop <em>if the slopes in</em> <span class="math notranslate nohighlight">\((a_k, b_k)\)</span>, <em>divided by</em> <span class="math notranslate nohighlight">\(w_k\)</span>, <em>and the slope in</em> <span class="math notranslate nohighlight">\(w\)</span> <em>are all 0 and no second derivative of Theorem 6, along
+any direction, is above 0. If there is no stop, and boxes are halved so that all their sides shrink, all are put aside after finitely many steps.</em></p>
+<p><em>Proof.</em> (a) A peak is in some box, and not in one of the second kind. (b) The peak in the ball is at least as high as the fit. Any other peak is in a box with a bound of at most <span class="math notranslate nohighlight">\(V\)</span>.</p>
+<p>(c) Let boxes shrink to a point of <span class="math notranslate nohighlight">\(G\)</span>. The bound that is used is (b) of Theorem 5 on boxes cut in the weight too. If <span class="math notranslate nohighlight">\(\ell &lt; V + \epsilon\)</span> there, their bounds go to <span class="math notranslate nohighlight">\(\ell\)</span> by <a class="reference internal" href="#equation-mixloss">(8)</a> and are below <span class="math notranslate nohighlight">\(V + \epsilon\)</span> from some size on. If not, the point is no stop, so
+some slope or some second derivative with the sign asked for is not 0 there. It is continuous, and the ranges worked out for it shrink to its value with the box. (The direction, if it is taken from the middle of the box, is one in which <span class="math notranslate nohighlight">\(\ell\)</span> curves up most
+there, and that second derivative is continuous.) So each point has a number <span class="math notranslate nohighlight">\(r &gt; 0\)</span> such that every box within the distance <span class="math notranslate nohighlight">\(r\)</span> is put aside. As <span class="math notranslate nohighlight">\(G\)</span> is closed and bounded, finitely many balls of half that size cover it, and
+the smallest half serves everywhere. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>What stops it.</strong> A stop is one of these:</p>
+<ol class="arabic simple">
+<li><p><em>A higher peak.</em> A climb from the box that will not go finds it. It is the new <span class="math notranslate nohighlight">\(V\)</span>, and the boxes that were put aside stay so. Each time <span class="math notranslate nohighlight">\(V\)</span> rises by <span class="math notranslate nohighlight">\(\epsilon\)</span> at least, and <span class="math notranslate nohighlight">\(\ell\)</span> is bounded on <span class="math notranslate nohighlight">\(G\)</span>. So this happens
+finitely often. This is how the method <em>finds</em> the highest peak.</p></li>
+<li><p><em>One Weibull</em> that is itself a top (Theorem 3) and higher than <span class="math notranslate nohighlight">\(V + \epsilon\)</span>. Then the mixture’s best peak is worse than one Weibull, and one is told so.</p></li>
+<li><p><em>A degenerate point:</em> all slopes are 0, nothing curves up, something is level, and it is no peak. No example is known here. It takes an equation more than there are unknowns, so that data
+with one should be rare; that is <strong>not proven</strong>.</p></li>
+</ol>
+<p>With <span class="math notranslate nohighlight">\(\epsilon = 0\)</span>, as in (b), a second peak of exactly the same height is a stop too, and so is a point of the best Weibull’s line at that height.</p>
+<p>If no peak is known, put <span class="math notranslate nohighlight">\(V = -\infty\)</span>. If all boxes are put aside then, the mixture has no peak at all on these data.</p>
+<p><strong>How much work it is.</strong> The cost of one box is a constant times <span class="math notranslate nohighlight">\(N\)</span>.</p>
+<p><em>Next to a peak.</em> Let <span class="math notranslate nohighlight">\(\ell \le V - \lambda \rho^2\)</span> at the distance <span class="math notranslate nohighlight">\(\rho\)</span> from the best peak, <span class="math notranslate nohighlight">\(\rho \le \rho_0\)</span>. By <a class="reference internal" href="#equation-mixloss">(8)</a> a box at the distance <span class="math notranslate nohighlight">\(\rho\)</span> and of a size below <span class="math notranslate nohighlight">\(\rho \sqrt{\lambda / K}\)</span> is put aside, and
+next to the peak one of the size <span class="math notranslate nohighlight">\(\sqrt{\epsilon / K}\)</span>. In a shell between <span class="math notranslate nohighlight">\(\rho\)</span> and <span class="math notranslate nohighlight">\(2 \rho\)</span> a number of boxes is enough that depends only on <span class="math notranslate nohighlight">\(K / \lambda\)</span>, about <span class="math notranslate nohighlight">\((K / \lambda)^{5/2}\)</span>. So their number grows like
+<span class="math notranslate nohighlight">\(\log (1 / \epsilon)\)</span>. With more units of the same kind <span class="math notranslate nohighlight">\(K\)</span> and <span class="math notranslate nohighlight">\(\lambda\)</span> grow alike, and the number of boxes does not.</p>
+<p><em>The steep parts.</em> A box that a part at the shape <span class="math notranslate nohighlight">\(b\)</span> needs has about a fixed size in <span class="math notranslate nohighlight">\(\log b\)</span> and in <span class="math notranslate nohighlight">\(b \, a\)</span>. In these units the set that Theorem 1 leaves to one part measures at most</p>
+<div class="math notranslate nohighlight">
+\[\sum_i \int \frac{2.16}{b} \, db \; \le \; 2.16 \sum_i \log^+ \frac{(\nu + 2.7) D}{2.087 \, \delta_i} ,\]</div>
+<p>the integral over <span class="math notranslate nohighlight">\(2.087 / D \le b \le (\nu + 2.7) / \delta_i\)</span>, <span class="math notranslate nohighlight">\(\delta_i\)</span> the gap of the age <span class="math notranslate nohighlight">\(i\)</span>. So a close pair costs only the <em>log</em> of its gap. Without the part of Theorem 1 that looks at each age by itself it would be <span class="math notranslate nohighlight">\(D / d\)</span>. The number of boxes is at most
+about the square of this sum, for two parts, times a constant. That is an estimate and not a theorem: the constant depends on how near other high points are. In the trials most of the steep boxes went at once by their height.</p>
+</section>
+<section id="a-trial">
+<h2>A trial<a class="headerlink" href="#a-trial" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">research/best_answer/mixture_highest_peak</span></code> has a program for failures alone. It does not allow for rounding, so what it says is <strong>no proof</strong>.</p>
+<p><em>The limits.</em> On 856 random sets of 3 to 100 failures, some with ages as near as 0.0001, climbs ended at 3,614 peaks. The largest <span class="math notranslate nohighlight">\(b \, \delta\)</span> was 2.99, with 3.7 as the limit. These had few ties. Ties do raise the shapes: with 30 failures at one age beside single ones there are peaks at <span class="math notranslate nohighlight">\(b \, \delta = 31\)</span>, and with 15 at 16, so <span class="math notranslate nohighlight">\(\nu\)</span> has to be in the limit. On 790
+sets with running units, 1,812 peaks, it was 3.01.</p>
+<p><em>The whole method</em>, with <span class="math notranslate nohighlight">\(\epsilon = 0.1\)</span>. The ages are drawn from one Weibull or from two, and rounded to 0.01. “Climbs” is the best peak of 60 climbs from random starts.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 25.0%" />
+<col style="width: 20.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Failures</p></th>
+<th class="head"><p>Climbs</p></th>
+<th class="head"><p>Highest peak</p></th>
+<th class="head"><p>Its shapes; weight of the first part</p></th>
+<th class="head"><p>Boxes; time</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>6</p></td>
+<td><p>10.184</p></td>
+<td><p>10.184</p></td>
+<td><p>43.5, 62.4; 0.50</p></td>
+<td><p>18 thousand; 0.1 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>10</p></td>
+<td><p>-8.767</p></td>
+<td><p>-8.767</p></td>
+<td><p>85.3, 1.4; 0.18</p></td>
+<td><p>117 thousand; 1 s</p></td>
+</tr>
+<tr class="row-even"><td><p>20</p></td>
+<td><p>-20.641</p></td>
+<td><p><strong>-19.322</strong></p></td>
+<td><p>467, 1.5; 0.10</p></td>
+<td><p>2.1 million; 24 s</p></td>
+</tr>
+<tr class="row-odd"><td><p>40, with early failures</p></td>
+<td><p>-35.193</p></td>
+<td><p>-35.193</p></td>
+<td><p>3.8, 2.7; 0.08</p></td>
+<td><p>16 million; 5 min</p></td>
+</tr>
+<tr class="row-even"><td><p>50, two parts close to each other</p></td>
+<td><p>-45.621</p></td>
+<td><p><strong>-42.526</strong></p></td>
+<td><p>1363, 1.9; 0.04</p></td>
+<td><p>12 million; 5 min</p></td>
+</tr>
+<tr class="row-odd"><td><p>40, from one Weibull</p></td>
+<td><p>-31.484</p></td>
+<td><p><strong>-27.743</strong></p></td>
+<td><p>2370, 2.0; 0.05</p></td>
+<td><p>36 million; 12 min</p></td>
+</tr>
+<tr class="row-even"><td><p>80</p></td>
+<td><p>-68.243</p></td>
+<td><p>-68.243, the best known</p></td>
+<td><p>4.7, 2.9; 0.52</p></td>
+<td><p>not done in 20 million</p></td>
+</tr>
+</tbody>
+</table>
+<p>In the set of 20 the boxes would not go at one point. A climb from there ended at the peak at -19.322, which the 60 climbs had missed, and with it all boxes went. It is a steep part on
+two failures whose log ages are 0.005 apart: two units of 20, and the shape 467. The same holds of the sets of 50 and of 40 from one Weibull, where a start on each close pair found it. <strong>So the highest peak is often one that nobody would want.</strong> Whoever uses this has to say what else a fit must
+have, a least weight or a largest shape, say. A least weight or a smaller limit for the shape only makes the boxes fewer, but a point on such a limit is then no peak and has to be looked at by itself.</p>
+<p><em>Is the program right?</em> On 51 more sets of 5 to 12 failures it finished, and 60 further climbs and a start on each close pair found nothing higher. In 11 of them the boxes led to a higher peak than the 8 climbs they began with. Given a height that was 0.5 too low, it never finished. Three sets were not done in 3 million boxes.</p>
+</section>
+<section id="rounding">
+<h2>Rounding<a class="headerlink" href="#rounding" title="Link to this heading"></a></h2>
+<p>To be a proof on given data the numbers have to be enclosed, as in <code class="docutils literal notranslate"><span class="pre">offsets_mixtures</span></code>: the log ages and their gaps, the bound of Theorem 5, and the ranges of Theorem 6. The edges of the boxes are numbers that a computer holds exactly, and
+the points of contact, <span class="math notranslate nohighlight">\(\mu_i\)</span>, the directions and the <span class="math notranslate nohighlight">\(\lambda\)</span> can be any numbers, so they need no care. Neighbouring boxes share their edges, so nothing falls between them. For two ages that are nearly the same the gap has to be taken from the ages, as <span class="math notranslate nohighlight">\(\log(1 + (t_2 -
+t_1) / t_1)\)</span>, or no digit of it is left. The bound of Theorem 5 is to be compared with a height <span class="math notranslate nohighlight">\(V\)</span> that is itself enclosed. Where <span class="math notranslate nohighlight">\(e^T / \mu\)</span> is too large for a number, the box is not put aside.</p>
+<p>A failure far past a steep part needs care. Its share is like <span class="math notranslate nohighlight">\(e^{-x}\)</span> with <span class="math notranslate nohighlight">\(x = 10^{30}\)</span>, say, and its <span class="math notranslate nohighlight">\(h'^2\)</span> like <span class="math notranslate nohighlight">\(x^2\)</span>. A program that puts <span class="math notranslate nohighlight">\(e^{-600}\)</span> in place of the
+share, and multiplies, gets an enormous number where there is next to nothing, and calls a second derivative positive that is not. (The first program of the trial did, and so put aside a box with a peak in it.) The lower bound of such a share is 0, and the product is to be bounded as one, by <span class="math notranslate nohighlight">\(x^2 e^{-x}\)</span>.</p>
+</section>
+<section id="who-has-done-this-before">
+<h2>Who has done this before<a class="headerlink" href="#who-has-done-this-before" title="Link to this heading"></a></h2>
+<p><em>From memory, not looked up.</em> That the likelihood of a mixture with free scales has no upper limit is old (Day 1969, for the normal law). A usual remedy is to bound the ratio of the scales (Hathaway 1985). Redner and Walker (1984) and McLachlan and Peel’s book
+discuss which peak to take, and peaks made by a few close units, called spurious. That the slope towards one more part decides on the weights is Lindsay’s (1983). Branch and bound has been used on mixtures of normals. A limit for the shapes at a peak like that of Theorems 1 and 4 is not known to the
+writer of this page, which says little.</p>
+</section>
+<section id="what-is-not-proven-here">
+<h2>What is not proven here<a class="headerlink" href="#what-is-not-proven-here" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>A limit for the shapes with units found failed, ranges or truncation; and for other families than the Weibull.</p></li>
+<li><p>That a peak exists.</p></li>
+<li><p>That no degenerate stop exists for given data, and any number of steps.</p></li>
+<li><p>That 3.7 is the best number, or that a peak with <span class="math notranslate nohighlight">\(b \, d\)</span> near it exists. The largest seen in the trials is 3.01.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="logistic_solved.html" class="btn btn-neutral float-left" title="The Logistic and the LogLogistic Without a Search" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="moments_offset_windows.html" class="btn btn-neutral float-right" title="The Moments of an Offset Weibull Seen Through Windows" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

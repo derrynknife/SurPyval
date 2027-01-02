@@ -1,0 +1,507 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proofs: Likelihood-ratio Bounds of Two Shape Families &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Recurrent Events: Systems That Differ" href="recurrent_frailty.html" />
+    <link rel="prev" title="One Curve for a Weibull Regression" href="ph_one_curve.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Proofs: Likelihood-ratio Bounds of Two Shape Families</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#what-a-bound-is">What a bound is</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#one-more-unit">One more unit</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#an-end-that-no-member-has">An end that no member has</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#quantiles">Quantiles</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#one-range-of-values">One range of values</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-the-code-does">What the code does</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-not-proven">What is not proven</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">Proofs: Likelihood-ratio Bounds of Two Shape Families</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/quick_shapes.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="proofs-likelihood-ratio-bounds-of-two-shape-families">
+<h1>Proofs: Likelihood-ratio Bounds of Two Shape Families<a class="headerlink" href="#proofs-likelihood-ratio-bounds-of-two-shape-families" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p>What is proven of the likelihood-ratio bounds of an <code class="docutils literal notranslate"><span class="pre">ExpoWeibull</span></code> and a
+<code class="docutils literal notranslate"><span class="pre">GeneralizedGamma</span></code> on the chance to be alive at an age, the chance to have
+failed, the cumulative hazard and the quantiles, on data without truncation and
+with every parameter free. <em>Larger families</em> is the page
+<a class="reference internal" href="larger_families.html"><span class="doc">Proofs: the Larger Families</span></a>, whose notation is used here: <span class="math notranslate nohighlight">\(y\)</span> is the log of the
+age, a row <span class="math notranslate nohighlight">\(i\)</span> has the weight <span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>, and a member of the family is
+<span class="math notranslate nohighlight">\(w = \rho y - a\)</span> with a law of <span class="math notranslate nohighlight">\(w\)</span> that hangs on one shape.</p>
+<nav class="contents local" id="contents">
+<ul class="simple">
+<li><p><a class="reference internal" href="#what-a-bound-is" id="id1">What a bound is</a></p></li>
+<li><p><a class="reference internal" href="#one-more-unit" id="id2">One more unit</a></p></li>
+<li><p><a class="reference internal" href="#an-end-that-no-member-has" id="id3">An end that no member has</a></p></li>
+<li><p><a class="reference internal" href="#quantiles" id="id4">Quantiles</a></p></li>
+<li><p><a class="reference internal" href="#one-range-of-values" id="id5">One range of values</a></p></li>
+<li><p><a class="reference internal" href="#what-the-code-does" id="id6">What the code does</a></p></li>
+<li><p><a class="reference internal" href="#what-is-not-proven" id="id7">What is not proven</a></p></li>
+<li><p><a class="reference internal" href="#references" id="id8">References</a></p></li>
+</ul>
+</nav>
+<section id="what-a-bound-is">
+<h2><a class="toc-backref" href="#id1" role="doc-backlink">What a bound is</a><a class="headerlink" href="#what-a-bound-is" title="Link to this heading"></a></h2>
+<p><span class="math notranslate nohighlight">\(\ell(\theta)\)</span> is the log-likelihood of the member <span class="math notranslate nohighlight">\(\theta\)</span>, and
+<span class="math notranslate nohighlight">\(h\)</span> is a number, the <em>level</em>. The <em>region</em> <span class="math notranslate nohighlight">\(R\)</span> is the set of the members
+with <span class="math notranslate nohighlight">\(\ell(\theta) \ge h\)</span>. All that follows holds for any level. (The package
+has <span class="math notranslate nohighlight">\(h = \ell^* - \chi / 2\)</span>, with <span class="math notranslate nohighlight">\(\chi\)</span> the critical value of the deviance and
+<span class="math notranslate nohighlight">\(\ell^*\)</span> the reference that every likelihood-ratio bound of the fit is measured from:
+the log-likelihood of the fit, or that of a limit law where the package found on its way that
+this is higher. Where a limit law is higher and that was not taken, the level is lower and
+the bound wider than with the highest value over the family and its limits.) The
+upper bound on the chance to be alive at the age <span class="math notranslate nohighlight">\(t\)</span> is the least number that
+no member of <span class="math notranslate nohighlight">\(R\)</span> is above. Where no member has it, some come as near to it as
+one likes. That holds where the members of <span class="math notranslate nohighlight">\(R\)</span> have every value between the estimate’s and
+that number. Where they leave some of them out, a bound in this package is the end of the range
+of values about the estimate, and this page does not give it (Theorem 5 tells the two apart).</p>
+<p>Write <span class="math notranslate nohighlight">\(S_\theta(t)\)</span> for the chance to be alive at <span class="math notranslate nohighlight">\(t\)</span> and
+<span class="math notranslate nohighlight">\(F_\theta = 1 - S_\theta\)</span>. Both are strictly between 0 and 1 for every member and
+every age <span class="math notranslate nohighlight">\(t &gt; 0\)</span>. The page speaks of <span class="math notranslate nohighlight">\(\psi_\theta(t) = \log S_\theta(t)\)</span>.
+For <span class="math notranslate nohighlight">\(\log F_\theta(t)\)</span> everything is the same, with “found failed at”
+in the place of “still running at”.</p>
+</section>
+<section id="one-more-unit">
+<h2><a class="toc-backref" href="#id2" role="doc-backlink">One more unit</a><a class="headerlink" href="#one-more-unit" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(m &gt; 0\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(C\)</span> <em>be a number that no member’s
+log-likelihood is above on the rows of the data and one more: a unit of the weight</em>
+<span class="math notranslate nohighlight">\(m\)</span> <em>still running at</em> <span class="math notranslate nohighlight">\(t\)</span>. <em>Then every member of</em> <span class="math notranslate nohighlight">\(R\)</span> <em>has</em></p>
+<div class="math notranslate nohighlight">
+\[\psi_\theta(t) \le \frac{C - h}{m} .\]</div>
+<p><em>Proof.</em> A unit still running at <span class="math notranslate nohighlight">\(t\)</span> adds the log of its chance times its
+weight. So the log-likelihood on those rows is <span class="math notranslate nohighlight">\(\ell(\theta) + m
+\psi_\theta(t)\)</span>, at most <span class="math notranslate nohighlight">\(C\)</span>; and <span class="math notranslate nohighlight">\(\ell(\theta) \ge h\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>Nothing is asked of the family or of the data. It is the easy half of Lagrange’s
+duality. What it needs is a number <span class="math notranslate nohighlight">\(C\)</span>, and that is where the families come in.</p>
+<p><strong>The numbers C.</strong> Theorems 4, 5, 6, 8, 9, 10 and 11 of <em>Larger families</em> bound the
+log-likelihood of every member on rows of the four kinds (failures at known ages,
+units still running, units found failed, intervals). <em>They hold for weights that are any
+numbers above 0</em>, so for the row with the weight <span class="math notranslate nohighlight">\(m\)</span>:</p>
+<ul class="simple">
+<li><p>Theorems 4, 5 and 8 and Lemma 7 are sums over the rows of <span class="math notranslate nohighlight">\(n_i\)</span> times a bound
+that is of the row alone, with <span class="math notranslate nohighlight">\(N = \sum n_i\)</span>; a concave function times
+<span class="math notranslate nohighlight">\(n_i &gt; 0\)</span> is concave.</p></li>
+<li><p>Lemma 2 is of any concave function. Lemma 3 is of <span class="math notranslate nohighlight">\(C(k)\)</span> and <span class="math notranslate nohighlight">\(\Phi(k)\)</span>,
+with <span class="math notranslate nohighlight">\(N\)</span> as it is.</p></li>
+<li><p>Theorem 9 bounds the second derivative by a weighted sum of one bound for each unit
+of weight, and the best <span class="math notranslate nohighlight">\(\rho\)</span> and <span class="math notranslate nohighlight">\(a\)</span> of the rows make the weighted sum of
+the means of <span class="math notranslate nohighlight">\(f'\)</span> 0. The new rows have a best <span class="math notranslate nohighlight">\(\rho\)</span> and <span class="math notranslate nohighlight">\(a\)</span> at each
+<span class="math notranslate nohighlight">\(\mu\)</span>, or need none: no age explains every row of the data, so none explains one row
+more. With a failure at a known age or an interval there is one at every <span class="math notranslate nohighlight">\(\mu\)</span>. With
+one-sided rows only there is one at every <span class="math notranslate nohighlight">\(\mu\)</span> if the mean of <span class="math notranslate nohighlight">\(y\)</span> over the
+units found failed is above that over the units running (Theorem 3 there); if not, the best
+value is <span class="math notranslate nohighlight">\(V\)</span> at every <span class="math notranslate nohighlight">\(\mu\)</span>, and its second derivative is 0.</p></li>
+<li><p>Theorem 10 has the least weight of a row, <span class="math notranslate nohighlight">\(\nu\)</span>, and the weight of the failures,
+<span class="math notranslate nohighlight">\(E\)</span>. With the new row <span class="math notranslate nohighlight">\(\nu\)</span> is the least of <span class="math notranslate nohighlight">\(m\)</span> and the others, and the
+<span class="math notranslate nohighlight">\(d\)</span> there is that of all the rows.</p></li>
+<li><p>Theorems 6 and 11 are put together from these.</p></li>
+</ul>
+<p>A new row may be a unit running from after the last failure, or found failed before the
+first: no theorem above asks where the rows lie. (<em>That there is a best answer</em> on the
+new rows is not needed, and not said.)</p>
+<p><strong>Where C is no more than is needed.</strong> Let <span class="math notranslate nohighlight">\(\hat\theta\)</span> be in <span class="math notranslate nohighlight">\(R\)</span> with
+<span class="math notranslate nohighlight">\(\ell(\hat\theta) = h\)</span>, and let it be the best member for the new rows. Then
+<span class="math notranslate nohighlight">\(C = h + m \psi_{\hat\theta}(t)\)</span> will do, and the theorem gives
+<span class="math notranslate nohighlight">\(\psi_{\hat\theta}(t)\)</span>: the end itself. Such an <span class="math notranslate nohighlight">\(m\)</span> need not exist, as the
+likelihood is not concave in the shape. That is what the next theorem is for.</p>
+<p><strong>Theorem 2.</strong> (Shapes in parts.) <em>Let the shapes be covered by finitely many
+stretches</em> <span class="math notranslate nohighlight">\(A_j\)</span>. <em>For each let there be an</em> <span class="math notranslate nohighlight">\(m_j \ge 0\)</span> <em>for which no member
+with a shape in</em> <span class="math notranslate nohighlight">\(A_j\)</span> <em>has</em> <span class="math notranslate nohighlight">\(\ell + m_j \psi(t) \ge h + m_j T\)</span>. <em>Then no
+member of</em> <span class="math notranslate nohighlight">\(R\)</span> <em>has</em> <span class="math notranslate nohighlight">\(\psi(t) \ge T\)</span>.</p>
+<p><em>Proof.</em> Take a member of <span class="math notranslate nohighlight">\(R\)</span> with a shape in <span class="math notranslate nohighlight">\(A_j\)</span>. If <span class="math notranslate nohighlight">\(m_j &gt; 0\)</span> and
+<span class="math notranslate nohighlight">\(\psi(t) \ge T\)</span>, then <span class="math notranslate nohighlight">\(\ell + m_j \psi(t) \ge h + m_j T\)</span>. If <span class="math notranslate nohighlight">\(m_j =
+0\)</span> it would have <span class="math notranslate nohighlight">\(\ell \ge h\)</span>, which no member with such a shape has.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The bounds of Lemma 3 of <em>Larger families</em> are for a stretch between two shapes, that of
+Theorem 5 for a cell, and that of Theorem 10 for all shapes past one. So the ceiling over
+the shapes of <span class="math notranslate nohighlight">\(A_j\)</span> alone is the greatest of the bounds of the stretches that meet
+<span class="math notranslate nohighlight">\(A_j\)</span>. The shapes that the lines of Lemma 3 go through may lie outside
+<span class="math notranslate nohighlight">\(A_j\)</span>, as the lemma is of every shape for which its <span class="math notranslate nohighlight">\(C\)</span> holds: those on the same side
+of <span class="math notranslate nohighlight">\(Q = 0\)</span>, and with Theorem 9 those with <span class="math notranslate nohighlight">\(\mu \ge 1\)</span>.</p>
+</section>
+<section id="an-end-that-no-member-has">
+<h2><a class="toc-backref" href="#id3" role="doc-backlink">An end that no member has</a><a class="headerlink" href="#an-end-that-no-member-has" title="Link to this heading"></a></h2>
+<p>As the shape goes to its edge the members tend to a power law that stops at an age,
+<span class="math notranslate nohighlight">\(F(y) = e^{r (y - c)}\)</span> for <span class="math notranslate nohighlight">\(y &lt; c\)</span> and 1 past it (<em>Larger families</em>); for the
+GeneralizedGamma with <span class="math notranslate nohighlight">\(Q &lt; 0\)</span> it is the same on the reversed ages, a Pareto law. If
+the best of them is above the level, the region runs to the edge, and the furthest value
+of <span class="math notranslate nohighlight">\(\psi\)</span> can be that of such a law.</p>
+<p><strong>Theorem 3.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(P\)</span> <em>be a power law with</em> <span class="math notranslate nohighlight">\(\ell(P) \ge h\)</span>, <em>let the best power
+law of the same rows be above</em> <span class="math notranslate nohighlight">\(h\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(\psi_P(t)\)</span> <em>be finite. Then members of</em>
+<span class="math notranslate nohighlight">\(R\)</span> <em>have a</em> <span class="math notranslate nohighlight">\(\psi(t)\)</span> <em>as near to</em> <span class="math notranslate nohighlight">\(\psi_P(t)\)</span> <em>as one likes, or beyond it.</em></p>
+<p><em>Proof.</em> In <span class="math notranslate nohighlight">\((r, r c)\)</span> the log-likelihood of the power laws is concave on the convex set
+where it is finite: a failure adds <span class="math notranslate nohighlight">\(\log r + r y - r c\)</span> where <span class="math notranslate nohighlight">\(y \le c\)</span>, a range the
+log of the chance that the log-concave density <span class="math notranslate nohighlight">\(e^u\)</span>, <span class="math notranslate nohighlight">\(u &lt; 0\)</span>, gives to it. So a law
+on the way from <span class="math notranslate nohighlight">\(P\)</span> to the best one, however near to <span class="math notranslate nohighlight">\(P\)</span>, is above <span class="math notranslate nohighlight">\(h\)</span>; its
+rate and end are as near to those of <span class="math notranslate nohighlight">\(P\)</span> as one likes, and so is its
+<span class="math notranslate nohighlight">\(\psi(t)\)</span>, which is continuous in them where it is finite. Some members tend to that law with their
+log-likelihoods tending to its (<em>Larger families</em>, the limit laws of the family), and
+convergence of laws without a jump at <span class="math notranslate nohighlight">\(t\)</span> gives <span class="math notranslate nohighlight">\(\psi(t)\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>That no member is beyond it is shown by Theorems 1 and 2 as before. The small shapes can be
+bounded there by the limit laws themselves: for the rows with the new unit let <span class="math notranslate nohighlight">\(P'\)</span> be the
+best power law and <span class="math notranslate nohighlight">\(k_0\)</span> the number of Theorem 7 (for the ExpoWeibull Theorem 12), where
+its conditions are met. Then every member with <span class="math notranslate nohighlight">\(0 &lt; k &lt; k_0\)</span> is less likely than
+<span class="math notranslate nohighlight">\(P'\)</span>. If <span class="math notranslate nohighlight">\(\ell(P') + m \psi_{P'}(t) &lt; h + m T\)</span>, the shapes below <span class="math notranslate nohighlight">\(k_0\)</span> are
+one of the stretches <span class="math notranslate nohighlight">\(A_j\)</span> of Theorem 2. (The part of Theorem 7 used here does not ask
+that <span class="math notranslate nohighlight">\(P'\)</span> is at least as likely as the other limit laws; that is for its last sentence.) Where
+the conditions are not met, the line of Lemma 3 down to <span class="math notranslate nohighlight">\(k = 0\)</span> is all there is.</p>
+</section>
+<section id="quantiles">
+<h2><a class="toc-backref" href="#id4" role="doc-backlink">Quantiles</a><a class="headerlink" href="#quantiles" title="Link to this heading"></a></h2>
+<p><strong>Theorem 4.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(0 &lt; p &lt; 1\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(q_\theta\)</span> <em>be the age by which the share</em>
+<span class="math notranslate nohighlight">\(p\)</span> <em>has failed. If no member of</em> <span class="math notranslate nohighlight">\(R\)</span> <em>has</em> <span class="math notranslate nohighlight">\(S_\theta(t) \ge 1 - p\)</span>, <em>all
+have</em> <span class="math notranslate nohighlight">\(q_\theta &lt; t\)</span>. <em>If none has</em> <span class="math notranslate nohighlight">\(F_\theta(t) \ge p\)</span>, <em>all have</em>
+<span class="math notranslate nohighlight">\(q_\theta &gt; t\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(S_\theta\)</span> falls strictly and <span class="math notranslate nohighlight">\(S_\theta(q_\theta) = 1 - p\)</span>. The second is the same with
+<span class="math notranslate nohighlight">\(F_\theta\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So an end <span class="math notranslate nohighlight">\(\hat t\)</span> of the bound on a quantile is shown by Theorem 2 at an age a little past
+<span class="math notranslate nohighlight">\(\hat t\)</span>, with <span class="math notranslate nohighlight">\(T = \log(1 - p)\)</span> or <span class="math notranslate nohighlight">\(\log p\)</span>. There is no such way to the
+parameters: they are not the chance of an age.</p>
+</section>
+<section id="one-range-of-values">
+<h2><a class="toc-backref" href="#id5" role="doc-backlink">One range of values</a><a class="headerlink" href="#one-range-of-values" title="Link to this heading"></a></h2>
+<p><strong>Theorem 5.</strong> <em>Let two members of</em> <span class="math notranslate nohighlight">\(R\)</span> <em>have the same shape. Then every value of</em>
+<span class="math notranslate nohighlight">\(S(t)\)</span> <em>between theirs is that of a member of</em> <span class="math notranslate nohighlight">\(R\)</span>, <em>and so is every value of</em>
+<span class="math notranslate nohighlight">\(q\)</span> <em>between theirs. In Theorem 3 the same holds of the values between that of the best power
+law and that of</em> <span class="math notranslate nohighlight">\(P\)</span>.</p>
+<p><em>Proof.</em> At one shape <span class="math notranslate nohighlight">\(\ell\)</span> is concave in <span class="math notranslate nohighlight">\((\rho, a)\)</span> (Lemma 1), so <span class="math notranslate nohighlight">\(R\)</span> has all
+members on the line between the two, along which <span class="math notranslate nohighlight">\(S(t)\)</span> and <span class="math notranslate nohighlight">\(q\)</span> are continuous. For
+the power laws the line is that in the proof of Theorem 3. Every law on it but <span class="math notranslate nohighlight">\(P\)</span> is above the
+level, and so are members near it, with values as near as one likes on either side of it; two of
+those with the same shape have its value between theirs. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So take some shapes, and at each the stretch from the value of one of its members in <span class="math notranslate nohighlight">\(R\)</span> to
+that of another. If the stretch that has the estimate’s value and that which has the end’s are
+joined by stretches that overlap, no value between the two is left out.
+(For an end at a power law the code takes the best member at <span class="math notranslate nohighlight">\(k = 10^{-5}\)</span> for the best law.)</p>
+</section>
+<section id="what-the-code-does">
+<h2><a class="toc-backref" href="#id6" role="doc-backlink">What the code does</a><a class="headerlink" href="#what-the-code-does" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">_shape_bounds</span></code> has all of it but the numbers <span class="math notranslate nohighlight">\(C\)</span>, which are those of
+<code class="docutils literal notranslate"><span class="pre">_expo_weibull_maximum.ceiling</span></code> and <code class="docutils literal notranslate"><span class="pre">_generalized_gamma_censored.ceiling</span></code>, asked with the rows
+and one more, and with the shapes of one stretch (<code class="docutils literal notranslate"><span class="pre">between</span></code>).</p>
+<p><em>The end</em> is found by Newton’s method on its conditions: the slope of
+<span class="math notranslate nohighlight">\(\ell + m \psi(t)\)</span> is 0, and <span class="math notranslate nohighlight">\(\ell = h\)</span>; for a quantile also <span class="math notranslate nohighlight">\(\psi(t) = T\)</span>, with
+<span class="math notranslate nohighlight">\(t\)</span> unknown. Slopes in the shape are differences. <em>Nothing rests on how it was found.</em> What
+is given is <span class="math notranslate nohighlight">\(\psi\)</span> of a member whose <span class="math notranslate nohighlight">\(\ell\)</span> is within <span class="math notranslate nohighlight">\(10^{-8}\)</span> of the level.
+Where the furthest is a power law, the end is that of the best one for the rows with a unit of
+the weight <span class="math notranslate nohighlight">\(m\)</span>, and <span class="math notranslate nohighlight">\(m\)</span> is found by halving, for which <span class="math notranslate nohighlight">\(\ell = h\)</span>. The law that is
+found can be off the level by a <span class="math notranslate nohighlight">\(\delta\)</span>, at most <span class="math notranslate nohighlight">\(10^{-4}\)</span>; then
+<span class="math notranslate nohighlight">\(\psi + \delta / m\)</span> is taken, which is the end but for a share of
+<span class="math notranslate nohighlight">\(\delta^2\)</span>: at the best law the slope of <span class="math notranslate nohighlight">\(\ell\)</span> is <span class="math notranslate nohighlight">\(-m\)</span> times that of
+<span class="math notranslate nohighlight">\(\psi\)</span>. Where neither is shown to be the furthest, the ends of the members with one shape alone
+are found at some fifty shapes, then at more and more of them about the best. Where a law that the
+level allows has <span class="math notranslate nohighlight">\(F(t) = 1\)</span> or <span class="math notranslate nohighlight">\(S(t) = 1\)</span>, that is the end: no chance is higher.</p>
+<p><em>That it is the furthest.</em> With <span class="math notranslate nohighlight">\(g\)</span> the distance of the end from the estimate, in
+<span class="math notranslate nohighlight">\(\log S\)</span> or <span class="math notranslate nohighlight">\(\log F\)</span>, or for a quantile in the log of the age, Theorem 2 is asked for
+<span class="math notranslate nohighlight">\(T = \psi + 10^{-6} g\)</span>, first with one stretch and the <span class="math notranslate nohighlight">\(m\)</span> of the end. If instead a
+member is met that is too high, let <span class="math notranslate nohighlight">\(k'\)</span> be its shape. Among the members with that shape alone
+the likelihood is concave, and Newton’s method gives their own end and its <span class="math notranslate nohighlight">\(m'\)</span>; where none
+of them is allowed, <span class="math notranslate nohighlight">\(m' = 0\)</span>. If that end is beyond <span class="math notranslate nohighlight">\(T\)</span> it is the better one, and
+all starts again from it. Else the shapes are cut in two between <span class="math notranslate nohighlight">\(k'\)</span> and the end’s, the
+part with <span class="math notranslate nohighlight">\(k'\)</span> is asked with <span class="math notranslate nohighlight">\(m'\)</span>, and each part can be cut again. A bound is given
+only where every part was shown. For the others, and where 15,000 shapes were not enough,
+the bound is that of the searches (<code class="docutils literal notranslate"><span class="pre">surpyval._likelihood_ratio</span></code>). So “proven” is to a
+part in a million of the distance from the estimate.</p>
+<p><em>Is it the model’s likelihood?</em> The family is asked for by its class. A model with an offset, a
+limited share, zeros, a hazard ratio, a parameter held fixed or a row seen through a window is
+left to the searches. The log-likelihood used here has to be the model’s own at the fit, to a
+part in <span class="math notranslate nohighlight">\(10^9\)</span>. The reference is that of the searches.</p>
+<p><em>What rounding does</em> is as on the page <em>Larger families</em>: each value has a bound on its rounding
+that rests on a measured error of the logs of the chances, a share of <span class="math notranslate nohighlight">\(4 \cdot 10^{-13}\)</span>
+(<span class="math notranslate nohighlight">\(10^{-13}\)</span> for the ExpoWeibull, and <span class="math notranslate nohighlight">\(3 \cdot 10^{-10}\)</span> for a GeneralizedGamma with
+<span class="math notranslate nohighlight">\(|Q| &gt; 1000\)</span>). They are measured and not proven.</p>
+</section>
+<section id="what-is-not-proven">
+<h2><a class="toc-backref" href="#id7" role="doc-backlink">What is not proven</a><a class="headerlink" href="#what-is-not-proven" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><em>That the values are one range</em> is shown by Theorem 5 or not at all: where the stretches at some
+seventy shapes leave a gap, the search has the bound.</p></li>
+<li><p><em>That Newton’s method finds the end</em>, and that finitely many parts are always enough. Where
+they are not, nothing is said.</p></li>
+<li><p><em>An end at the third kind of limit.</em> With one-sided rows only, the laws with the same chance of
+failure at every age are limits too. Where their <span class="math notranslate nohighlight">\(V\)</span> is above the level the region runs
+there, and Theorem 3 does not speak of it.</p></li>
+<li><p><em>An end at a Frechet law</em> (an ExpoWeibull with <span class="math notranslate nohighlight">\(\mu\)</span> without limit). No finite <span class="math notranslate nohighlight">\(L\)</span>
+in Theorem 10 brings its number down to that law’s. The searches have it.</p></li>
+<li><p><em>The parameters, the density, the hazard and the mean lives.</em> None is the chance of an age.</p></li>
+<li><p><em>Late entry and windows.</em> Theorems 4 and 8 of <em>Larger families</em> are false with them.</p></li>
+<li><p>Everything about the <code class="docutils literal notranslate"><span class="pre">GeneralizedF</span></code> and the <code class="docutils literal notranslate"><span class="pre">Beta4</span></code>. Theorem 1 holds for them too, but
+there is no number <span class="math notranslate nohighlight">\(C\)</span> for them in the package.</p></li>
+</ul>
+</section>
+<section id="references">
+<h2><a class="toc-backref" href="#id8" role="doc-backlink">References</a><a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Boyd, S. and Vandenberghe, L. (2004). <em>Convex Optimization</em>. Cambridge University Press.</p></li>
+<li><p>Prékopa, A. (1973). On logarithmic concave measures and functions. <em>Acta Scientiarum
+Mathematicarum</em> 34, 335-343.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="ph_one_curve.html" class="btn btn-neutral float-left" title="One Curve for a Weibull Regression" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="recurrent_frailty.html" class="btn btn-neutral float-right" title="Recurrent Events: Systems That Differ" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

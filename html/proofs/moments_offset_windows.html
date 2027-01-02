@@ -1,0 +1,570 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Moments of an Offset Weibull Seen Through Windows &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proofs: Competing Risks and Multi-State Models" href="multistate.html" />
+    <link rel="prev" title="The Highest Peak of a Mixture of Weibulls" href="mixture_highest_peak.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Moments of an Offset Weibull Seen Through Windows</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#two-laws-with-the-same-moments">Two laws with the same moments</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#two-offset-weibulls-in-one-window">Two offset Weibulls in one window</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#one-late-entry">One late entry</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#windows-of-their-own">Windows of their own</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#one-window-with-an-end">One window with an end</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Moments of an Offset Weibull Seen Through Windows</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/moments_offset_windows.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-moments-of-an-offset-weibull-seen-through-windows">
+<h1>The Moments of an Offset Weibull Seen Through Windows<a class="headerlink" href="#the-moments-of-an-offset-weibull-seen-through-windows" title="Link to this heading"></a></h1>
+<p><strong>Checked by Lean:</strong> every theorem of this page. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what that
+means.</p>
+<p><em>In plain words.</em> A unit that came under observation late (<code class="docutils literal notranslate"><span class="pre">tl</span></code>), or that would not be in the data had it
+failed later (<code class="docutils literal notranslate"><span class="pre">tr</span></code>), was seen through a window. The fit by moments (<code class="docutils literal notranslate"><span class="pre">how=&quot;MOM&quot;</span></code>) of a Weibull with an
+offset asks for the one whose ages, each given its window, have the mean, the spread and the skewness of
+the data.</p>
+<ul class="simple">
+<li><p><strong>One window for all units.</strong> If some Weibull with a shape of 1 or more has them, no other does, but for a
+shape of exactly 1 with an offset no later than the start of the window: then every offset before the window
+gives the same ages, and nothing can tell them
+apart. With shapes below 1 there can be two, and no more: one that starts before the window and one that starts in it
+(Theorems 3 and 8).</p></li>
+<li><p><strong>One late entry for all units, and no end.</strong> Whether there is an answer, and whether there are two, can be
+read off three numbers: the spread of the time since the entry over its mean, the skewness, and the time from the entry to
+the first failure over that mean (Theorem 4).</p></li>
+<li><p><strong>One window with an end.</strong> Ages can be spread wider, or skewed further to either side, than those of every offset Weibull
+in the window. Each of the three limits can be worked out, and ages past one have no answer (Theorems 6, 7 and 9).</p></li>
+<li><p><strong>Windows of their own.</strong> With each offset goes one Weibull with the mean and the spread, at most, if the windows
+have an order in which starts and ends both rise. The answers are where its skewness is that of the ages (Theorem 5). How many
+there can be is <strong>not proven</strong>.</p></li>
+</ul>
+<p>The units <span class="math notranslate nohighlight">\(i = 1, \dots, n\)</span> failed at the ages <span class="math notranslate nohighlight">\(x_i\)</span>, which are not all the same, and <span class="math notranslate nohighlight">\(x_{(1)}\)</span> is the
+first of them. Unit <span class="math notranslate nohighlight">\(i\)</span> was seen through the window <span class="math notranslate nohighlight">\((a_i, b_i]\)</span>, with <span class="math notranslate nohighlight">\(-\infty \le a_i &lt; x_i \le b_i \le \infty\)</span>. The
+<em>members</em> are the Weibulls with an offset <span class="math notranslate nohighlight">\(\gamma &lt; x_{(1)}\)</span>, a scale <span class="math notranslate nohighlight">\(\alpha &gt; 0\)</span> and a shape
+<span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>: the hazard up to <span class="math notranslate nohighlight">\(x &gt; \gamma\)</span> is <span class="math notranslate nohighlight">\(H(x) = c (x - \gamma)^\beta\)</span> with <span class="math notranslate nohighlight">\(c = \alpha^{-\beta}\)</span>,
+and 0 before. Given its window the age <span class="math notranslate nohighlight">\(X\)</span> of unit <span class="math notranslate nohighlight">\(i\)</span> has the distribution function</p>
+<div class="math notranslate nohighlight">
+\[F_i(x) = \frac{1 - e^{-\{H(x) - H(a_i)\}}}{1 - e^{-\{H(b_i) - H(a_i)\}}} , \qquad a_i \le x \le b_i ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(H(-\infty) = 0\)</span> and <span class="math notranslate nohighlight">\(H(\infty) = \infty\)</span>. The denominator is above 0, as <span class="math notranslate nohighlight">\(b_i \ge x_i &gt; \gamma\)</span> and <span class="math notranslate nohighlight">\(b_i &gt; a_i\)</span>. An <em>answer</em> is a member with</p>
+<div class="math notranslate nohighlight">
+\[\sum_i x_i^k = \sum_i E_i X^k , \qquad k = 1, 2, 3 .\]</div>
+<p>A function <em>takes turns</em> at <span class="math notranslate nohighlight">\(k\)</span> points <span class="math notranslate nohighlight">\(z_1 &lt; \dots &lt; z_k\)</span> if it is not 0 at any of them and its sign at each is the other one than at the
+last. If <span class="math notranslate nohighlight">\(f\)</span> has a slope and takes turns at <span class="math notranslate nohighlight">\(k\)</span> points, the slope takes turns at <span class="math notranslate nohighlight">\(k - 1\)</span>: one between each
+two. And if <span class="math notranslate nohighlight">\(f\)</span> is 0 at a place before the first of them, or tends to 0 there, the slope has the sign of <span class="math notranslate nohighlight">\(f(z_1)\)</span> somewhere before <span class="math notranslate nohighlight">\(z_1\)</span>; likewise after the last,
+with the other sign than <span class="math notranslate nohighlight">\(f(z_k)\)</span>. This is the mean value theorem.</p>
+<p>“The page on other measures” is <code class="docutils literal notranslate"><span class="pre">proofs/other_measures</span></code>.</p>
+<section id="two-laws-with-the-same-moments">
+<h2>Two laws with the same moments<a class="headerlink" href="#two-laws-with-the-same-moments" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(F \ne G\)</span> <em>be two continuous distribution functions, of laws with a finite third moment, and</em> <span class="math notranslate nohighlight">\(D = F - G\)</span>.</p>
+<ol class="arabic simple">
+<li><p><em>If the means are the same,</em> <span class="math notranslate nohighlight">\(D\)</span> <em>takes turns at two points. If it does not at three, and is first above 0 and then below, the mean square of</em>
+<span class="math notranslate nohighlight">\(F\)</span> <em>is above that of</em> <span class="math notranslate nohighlight">\(G\)</span>.</p></li>
+<li><p><em>If the means and the mean squares are the same it takes turns at three points. If it does not at four, and is first above 0, then below, and then above 0 again, the mean cube of</em> <span class="math notranslate nohighlight">\(F\)</span> <em>is
+below that of</em> <span class="math notranslate nohighlight">\(G\)</span>.</p></li>
+<li><p><em>If the mean cubes are the same too it takes turns at four points.</em></p></li>
+</ol>
+<p><em>Proof.</em> For a function <span class="math notranslate nohighlight">\(h\)</span> with a slope that grows no faster than <span class="math notranslate nohighlight">\(x^2\)</span>, <span class="math notranslate nohighlight">\(E_F h - E_G h = -\int h'(x) D(x) \, dx\)</span>, by parts: <span class="math notranslate nohighlight">\(x^3 D(x)\)</span> goes to 0
+at both ends as the third moments are finite. So if the means are the same <span class="math notranslate nohighlight">\(\int D = 0\)</span>, and if the mean squares are <span class="math notranslate nohighlight">\(\int x D = 0\)</span>, and so on. Let <span class="math notranslate nohighlight">\(D\)</span> take turns at <span class="math notranslate nohighlight">\(k\)</span>
+points and at no more. Then there are <span class="math notranslate nohighlight">\(u_1 \le \dots \le u_{k - 1}\)</span> such that <span class="math notranslate nohighlight">\(D\)</span> has no sign but one before <span class="math notranslate nohighlight">\(u_1\)</span>, none but the other
+from <span class="math notranslate nohighlight">\(u_1\)</span> to <span class="math notranslate nohighlight">\(u_2\)</span>, and so on: let <span class="math notranslate nohighlight">\(u_1\)</span> be the last number before which it has only the first sign, and go on from there. So
+<span class="math notranslate nohighlight">\(p(x) D(x)\)</span> with <span class="math notranslate nohighlight">\(p(x) = (x - u_1) \dots (x - u_{k - 1})\)</span> has one sign, or is 0. It is continuous and not 0 throughout, so
+<span class="math notranslate nohighlight">\(\int p D \ne 0\)</span>. If the first <span class="math notranslate nohighlight">\(k\)</span> moments were the same this would be 0, as <span class="math notranslate nohighlight">\(p\)</span> has the degree <span class="math notranslate nohighlight">\(k - 1\)</span>. That gives the number of turns in each part. With
+<span class="math notranslate nohighlight">\(k = 2\)</span> and <span class="math notranslate nohighlight">\(D\)</span> above 0 first, <span class="math notranslate nohighlight">\((x - u_1) D \le 0\)</span>, so the mean square of <span class="math notranslate nohighlight">\(F\)</span> less that of <span class="math notranslate nohighlight">\(G\)</span>, which is
+<span class="math notranslate nohighlight">\(-2 \int (x - u_1) D\)</span>, is above 0. With <span class="math notranslate nohighlight">\(k = 3\)</span>, <span class="math notranslate nohighlight">\(p D \ge 0\)</span>, and the mean cube of <span class="math notranslate nohighlight">\(F\)</span> less that of <span class="math notranslate nohighlight">\(G\)</span> is <span class="math notranslate nohighlight">\(-3 \int p D &lt; 0\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="two-offset-weibulls-in-one-window">
+<h2>Two offset Weibulls in one window<a class="headerlink" href="#two-offset-weibulls-in-one-window" title="Link to this heading"></a></h2>
+<p><strong>Theorem 2.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\gamma_1 \le \gamma_2\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\beta_i, c_i &gt; 0\)</span>, <em>and for</em> <span class="math notranslate nohighlight">\(x &gt; \gamma_2\)</span></p>
+<div class="math notranslate nohighlight">
+\[N(x) = r_1(x) - r_2(x) , \qquad r_i(x) = \frac{\beta_i - 1}{x - \gamma_i} - c_i \beta_i (x - \gamma_i)^{\beta_i - 1} .\]</div>
+<p><em>(This</em> <span class="math notranslate nohighlight">\(r_i\)</span> <em>is the slope of the log of the density</em> <span class="math notranslate nohighlight">\(c_i \beta_i (x - \gamma_i)^{\beta_i - 1} e^{-c_i (x - \gamma_i)^{\beta_i}}\)</span>.)</p>
+<ol class="arabic simple">
+<li><p><span class="math notranslate nohighlight">\(N\)</span> <em>is 0 throughout only if</em> <span class="math notranslate nohighlight">\(\beta_1 = \beta_2\)</span> <em>and</em> <span class="math notranslate nohighlight">\(c_1 = c_2\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\gamma_1 = \gamma_2\)</span> <em>or</em> <span class="math notranslate nohighlight">\(\beta_1 = 1\)</span>. <em>Else it is not 0 on any stretch.</em></p></li>
+<li><p><span class="math notranslate nohighlight">\(N\)</span> <em>never takes turns at four points.</em></p></li>
+<li><p><em>Let</em> <span class="math notranslate nohighlight">\(\gamma_1 &lt; \gamma_2\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(N\)</span> <em>takes turns at three points, then</em> <span class="math notranslate nohighlight">\(\beta_1 &gt; \beta_2 &gt; 1\)</span>, <em>and it is below 0 at the first of them, or</em>
+<span class="math notranslate nohighlight">\(\beta_1 &lt; \beta_2 &lt; 1\)</span>, <em>and it is above 0 at the first.</em></p></li>
+</ol>
+<p><em>Proof.</em> <em>With</em> <span class="math notranslate nohighlight">\(\gamma_1 &lt; \gamma_2\)</span>. Write <span class="math notranslate nohighlight">\(g = \gamma_2 - \gamma_1\)</span>, <span class="math notranslate nohighlight">\(y = x - \gamma_2\)</span>, <span class="math notranslate nohighlight">\(p_i = \beta_i - 1 &gt; -1\)</span>, <span class="math notranslate nohighlight">\(l_i = c_i \beta_i &gt; 0\)</span> and <span class="math notranslate nohighlight">\(t = y / (y + g)\)</span>, which rises from 0 to
+1 with <span class="math notranslate nohighlight">\(y\)</span>. Let <span class="math notranslate nohighlight">\(A = N (y + g)^{-p_1}\)</span>, which has the sign of <span class="math notranslate nohighlight">\(N\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[A = p_1 (y + g)^{-\beta_1} - \frac{p_2}{y} (y + g)^{-p_1} - l_1 + l_2 y^{p_2} (y + g)^{-p_1} .\]</div>
+<p>Its slope times <span class="math notranslate nohighlight">\(y^2 (y + g)^{p_1} &gt; 0\)</span> is</p>
+<div class="math notranslate nohighlight">
+\[Q = p_2 + p_1 p_2 t - p_1 \beta_1 t^2 + l_2 y^{\beta_2} (p_2 - p_1 t) = (p_2 - p_1 t) \left( 1 + p_1 t + l_2 y^{\beta_2} \right) + p_1 t (1 - t) .\]</div>
+<p>Write <span class="math notranslate nohighlight">\(q = 1 + p_1 t + l_2 y^{\beta_2}\)</span>, which is above <span class="math notranslate nohighlight">\(1 + p_1 t &gt; 0\)</span>.</p>
+<ul>
+<li><p><span class="math notranslate nohighlight">\(p_1, p_2 &gt; 0\)</span>. Where <span class="math notranslate nohighlight">\(p_2 \ge p_1 t\)</span> is <span class="math notranslate nohighlight">\(Q &gt; 0\)</span>. Where not, divide by <span class="math notranslate nohighlight">\(t\)</span>: <span class="math notranslate nohighlight">\(Q / t = -(p_1 - p_2 / t) q + p_1 (1 - t)\)</span>, which strictly falls, as <span class="math notranslate nohighlight">\(p_1 - p_2 / t\)</span> and <span class="math notranslate nohighlight">\(q\)</span> are above 0
+and rise. So <span class="math notranslate nohighlight">\(Q\)</span> is above 0, or, if <span class="math notranslate nohighlight">\(p_1 &gt; p_2\)</span>, above 0 and then below.</p></li>
+<li><p><span class="math notranslate nohighlight">\(p_1 &gt; 0 \ge p_2\)</span>. Here <span class="math notranslate nohighlight">\(p_2 - p_1 t &lt; 0\)</span> and <span class="math notranslate nohighlight">\(q &gt; 1 + p_1 t\)</span>, so <span class="math notranslate nohighlight">\(Q &lt; (p_2 - p_1 t)(1 + p_1 t) + p_1 t (1 - t) = p_2 (1 + p_1 t) - p_1 (1 + p_1) t^2 &lt; 0\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(p_1 \le 0 \le p_2\)</span>, <em>not both 0</em>. Here <span class="math notranslate nohighlight">\(p_2 - p_1 t &gt; 0\)</span>, so <span class="math notranslate nohighlight">\(Q &gt; p_2 (1 + p_1 t) - p_1 (1 + p_1) t^2 \ge 0\)</span>, by the same sum.</p></li>
+<li><p><span class="math notranslate nohighlight">\(p_1 = p_2 = 0\)</span>. Then <span class="math notranslate nohighlight">\(Q = 0\)</span> and <span class="math notranslate nohighlight">\(N = l_2 - l_1\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(p_1 = 0 &gt; p_2\)</span>. Then <span class="math notranslate nohighlight">\(Q = p_2 q &lt; 0\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(p_1, p_2 &lt; 0\)</span>. Where <span class="math notranslate nohighlight">\(p_2 - p_1 t \le 0\)</span> is <span class="math notranslate nohighlight">\(Q &lt; 0\)</span>, as its last term is. Where not, <span class="math notranslate nohighlight">\(p_2 / t - p_1\)</span> is above 0 and rises, and</p>
+<div class="math notranslate nohighlight">
+\[\frac Qt = \left( \frac{p_2}t - p_1 \right) l_2 y^{\beta_2} + \frac{p_2}t - p_1 (1 + p_1) t + p_1 p_2 ,\]</div>
+<p>where the first term rises and so do the others, as <span class="math notranslate nohighlight">\(p_2 &lt; 0\)</span> and <span class="math notranslate nohighlight">\(p_1 (1 + p_1) &lt; 0\)</span>. That <span class="math notranslate nohighlight">\(p_2 - p_1 t\)</span> gets above 0 at all takes <span class="math notranslate nohighlight">\(p_1 &lt; p_2\)</span>. So <span class="math notranslate nohighlight">\(Q\)</span> is below 0, or, if <span class="math notranslate nohighlight">\(p_1 &lt; p_2\)</span>, below 0 and then above.</p>
+</li>
+</ul>
+<p>So <span class="math notranslate nohighlight">\(A\)</span> is a constant, if both shapes are 1; or it strictly rises, or strictly falls; or it rises and then falls, which takes <span class="math notranslate nohighlight">\(\beta_1 &gt; \beta_2 &gt; 1\)</span>; or it falls and then rises, which
+takes <span class="math notranslate nohighlight">\(\beta_1 &lt; \beta_2 &lt; 1\)</span>. It takes turns at three points at most, and at three only in the last two cases, with the signs of part 3. If it is not a constant it is 0 at two places at most.</p>
+<p><em>With</em> <span class="math notranslate nohighlight">\(\gamma_1 = \gamma_2\)</span> is <span class="math notranslate nohighlight">\(y N = \beta_1 - \beta_2 - l_1 y^{\beta_1} + l_2 y^{\beta_2}\)</span>. If <span class="math notranslate nohighlight">\(\beta_1 = \beta_2\)</span> this is <span class="math notranslate nohighlight">\((l_2 - l_1) y^{\beta_1}\)</span>, which has one sign, or is 0. If not, its slope
+<span class="math notranslate nohighlight">\(y^{\beta_1 - 1} (-l_1 \beta_1 + l_2 \beta_2 y^{\beta_2 - \beta_1})\)</span> is 0 once, so <span class="math notranslate nohighlight">\(y N\)</span> turns once and takes turns at three points at most. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 3.</strong> (One window for all units.) <em>Let</em> <span class="math notranslate nohighlight">\(-\infty \le a &lt; b \le \infty\)</span>, <em>and let two Weibulls with offsets</em> <span class="math notranslate nohighlight">\(\gamma_1 \le \gamma_2 &lt; b\)</span> <em>have the same mean, mean square and mean cube given the window</em>
+<span class="math notranslate nohighlight">\((a, b]\)</span>. <em>Let them be different.</em></p>
+<ol class="arabic simple">
+<li><p><em>If</em> <span class="math notranslate nohighlight">\(\gamma_2 \le a\)</span> <em>both have the shape 1 and the same scale.</em></p></li>
+<li><p><em>In any case that is so, with</em> <span class="math notranslate nohighlight">\(\gamma_2 \le a\)</span>, <em>or both shapes are below 1, and</em> <span class="math notranslate nohighlight">\(\gamma_1 &lt; \gamma_2\)</span>.</p></li>
+<li><p><em>If</em> <span class="math notranslate nohighlight">\(b = \infty\)</span> <em>then</em> <span class="math notranslate nohighlight">\(\gamma_1 &lt; a\)</span>.</p></li>
+</ol>
+<p><em>So with one window for all units an answer whose shape is above 1, or is 1 with an offset after</em> <span class="math notranslate nohighlight">\(a\)</span>, <em>is the only one. If one has the shape 1 and an offset of no more than</em> <span class="math notranslate nohighlight">\(a\)</span>, <em>the answers are all the Weibulls with this shape and scale
+and such an offset. And if there are neither, there is at most one with an offset of no more than</em> <span class="math notranslate nohighlight">\(a\)</span>, <em>and with</em> <span class="math notranslate nohighlight">\(b = \infty\)</span> <em>at most one with a larger offset.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(F_1\)</span> and <span class="math notranslate nohighlight">\(F_2\)</span> be the distribution functions given the window, and <span class="math notranslate nohighlight">\(D = F_1 - F_2\)</span>, which is continuous, and 0 at the
+end <span class="math notranslate nohighlight">\(b\)</span>, or goes to 0. The law <span class="math notranslate nohighlight">\(i\)</span> begins at <span class="math notranslate nohighlight">\(s_i = \max(a, \gamma_i)\)</span>, so that <span class="math notranslate nohighlight">\(s_1 \le s_2\)</span>. After <span class="math notranslate nohighlight">\(s_2\)</span> both have a density, <span class="math notranslate nohighlight">\(f_1\)</span> and <span class="math notranslate nohighlight">\(f_2\)</span>, above 0, and
+<span class="math notranslate nohighlight">\(D' = f_1 - f_2\)</span> has the sign of <span class="math notranslate nohighlight">\(L = \log (f_1 / f_2)\)</span>, the slope of which is <span class="math notranslate nohighlight">\(N\)</span> of Theorem 2.</p>
+<p><em>If</em> <span class="math notranslate nohighlight">\(s_1 = s_2\)</span>, <span class="math notranslate nohighlight">\(D\)</span> goes to 0 there as well. Let <span class="math notranslate nohighlight">\(F_1 \ne F_2\)</span>. By Theorem 1 <span class="math notranslate nohighlight">\(D\)</span> takes turns at four points, which lie after
+<span class="math notranslate nohighlight">\(s_2\)</span>. So <span class="math notranslate nohighlight">\(D'\)</span> takes turns at five, one before the first of them and one after the last, and so does <span class="math notranslate nohighlight">\(L\)</span>, and <span class="math notranslate nohighlight">\(N\)</span> at four. By Theorem 2 it does not. So
+<span class="math notranslate nohighlight">\(F_1 = F_2\)</span>. Then <span class="math notranslate nohighlight">\(N\)</span> is 0 throughout, and by Theorem 2, 1 the shapes and the scales are the same, and the offsets too or the shape is 1. As the two are different it is 1 and <span class="math notranslate nohighlight">\(\gamma_1 &lt; \gamma_2\)</span>, which with
+<span class="math notranslate nohighlight">\(s_1 = s_2\)</span> gives <span class="math notranslate nohighlight">\(\gamma_2 \le a\)</span>. This is part 1, for which <span class="math notranslate nohighlight">\(s_1 = s_2 = a\)</span>, and that of part 2 in which <span class="math notranslate nohighlight">\(s_1 = s_2\)</span>.</p>
+<p><em>If</em> <span class="math notranslate nohighlight">\(s_1 &lt; s_2\)</span> then <span class="math notranslate nohighlight">\(s_2 = \gamma_2 &gt; a\)</span> and <span class="math notranslate nohighlight">\(\gamma_1 &lt; \gamma_2\)</span>. From <span class="math notranslate nohighlight">\(s_1\)</span> to <span class="math notranslate nohighlight">\(\gamma_2\)</span> is <span class="math notranslate nohighlight">\(F_2 = 0 &lt; F_1\)</span>, so <span class="math notranslate nohighlight">\(D &gt; 0\)</span>, at <span class="math notranslate nohighlight">\(\gamma_2\)</span> too. So
+<span class="math notranslate nohighlight">\(F_1 \ne F_2\)</span>, and <span class="math notranslate nohighlight">\(D\)</span> takes turns at four points, by Theorem 1. Those at which it is below 0 lie after <span class="math notranslate nohighlight">\(\gamma_2\)</span>. If it is above 0 at the first, take <span class="math notranslate nohighlight">\(\gamma_2\)</span> for that one if it is no
+later than <span class="math notranslate nohighlight">\(\gamma_2\)</span>. Then <span class="math notranslate nohighlight">\(D'\)</span> is below 0 somewhere between the first and the second, and takes turns from there on at four points, one of them after the last. If it is below 0 at the first, <span class="math notranslate nohighlight">\(D'\)</span> is below 0 somewhere between <span class="math notranslate nohighlight">\(\gamma_2\)</span> and that, and then takes turns at four points
+too. So <span class="math notranslate nohighlight">\(L\)</span> takes turns at four points, after <span class="math notranslate nohighlight">\(\gamma_2\)</span>, with the first below 0, and <span class="math notranslate nohighlight">\(N\)</span> at three, with the first above 0. By Theorem 2, 3 is <span class="math notranslate nohighlight">\(\beta_1 &lt; \beta_2 &lt; 1\)</span>.</p>
+<p><em>3.</em> Let <span class="math notranslate nohighlight">\(b = \infty\)</span> and <span class="math notranslate nohighlight">\(\gamma_1 \ge a\)</span>. If <span class="math notranslate nohighlight">\(\gamma_1 = \gamma_2\)</span>, part 1 or 2 says that they are not different. If not, <span class="math notranslate nohighlight">\(s_1 &lt; s_2\)</span>. The window cuts nothing off, so the age is <span class="math notranslate nohighlight">\(Q_i(S) = \gamma_i + \alpha_i S^{1 / \beta_i}\)</span> with <span class="math notranslate nohighlight">\(S\)</span> the hazard at failure,
+an Exponential of the mean 1. The slope of <span class="math notranslate nohighlight">\(Q_1 - Q_2\)</span> has the sign of <span class="math notranslate nohighlight">\(\log \frac{\alpha_1 \beta_2}{\alpha_2 \beta_1} + (\frac 1{\beta_1} - \frac 1{\beta_2}) \log s\)</span>, which changes once at most. So <span class="math notranslate nohighlight">\(Q_1 - Q_2\)</span> takes turns at three points at most. But <span class="math notranslate nohighlight">\(D\)</span> takes turns at four, as above. At one of these, <span class="math notranslate nohighlight">\(x &gt; \gamma_2\)</span>, let <span class="math notranslate nohighlight">\(s\)</span> be the
+hazard of the second law, <span class="math notranslate nohighlight">\(x = Q_2(s)\)</span>. Then <span class="math notranslate nohighlight">\(D(x) &gt; 0\)</span> says that the hazard of the first is above <span class="math notranslate nohighlight">\(s\)</span>, and so <span class="math notranslate nohighlight">\(Q_1(s) &lt; x = Q_2(s)\)</span>, and <span class="math notranslate nohighlight">\(D(x) &lt; 0\)</span> the other way round. And
+if the first of the four is no later than <span class="math notranslate nohighlight">\(\gamma_2\)</span>, <span class="math notranslate nohighlight">\(Q_1 - Q_2\)</span> is below 0 next to <span class="math notranslate nohighlight">\(s = 0\)</span>, where it goes to <span class="math notranslate nohighlight">\(\gamma_1 - \gamma_2\)</span>. These <span class="math notranslate nohighlight">\(s\)</span> are in the order of the <span class="math notranslate nohighlight">\(x\)</span>, so that <span class="math notranslate nohighlight">\(Q_1 - Q_2\)</span> takes turns at four points. That cannot be.</p>
+<p><em>The last part.</em> All units have the same law given the window, so two answers are two Weibulls with the same three moments. An Exponential with an offset of no more than <span class="math notranslate nohighlight">\(a\)</span> has the same law given the window whatever the offset is: <span class="math notranslate nohighlight">\(H(x) - H(a) = c (x - a)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="one-late-entry">
+<h2>One late entry<a class="headerlink" href="#one-late-entry" title="Link to this heading"></a></h2>
+<p>Let every unit be seen through <span class="math notranslate nohighlight">\((a, \infty)\)</span> with a finite <span class="math notranslate nohighlight">\(a\)</span>. Let <span class="math notranslate nohighlight">\(m\)</span>, <span class="math notranslate nohighlight">\(v\)</span> and <span class="math notranslate nohighlight">\(g\)</span> be the mean, the variance and the skewness of the
+ages, and <span class="math notranslate nohighlight">\(r = \sqrt v / (m - a)\)</span>: the standard deviation of the time since the entry over its mean. Let <span class="math notranslate nohighlight">\(S\)</span> be an Exponential of the mean 1. For <span class="math notranslate nohighlight">\(t &gt; 0\)</span> let <span class="math notranslate nohighlight">\(W(t)\)</span> be the standard deviation of <span class="math notranslate nohighlight">\(S^t\)</span> over its mean, and
+<span class="math notranslate nohighlight">\(K(t)\)</span> its skewness: those of a Weibull with the shape <span class="math notranslate nohighlight">\(1 / t\)</span>. Both strictly rise: <span class="math notranslate nohighlight">\(W\)</span> from 0 to infinity, and <span class="math notranslate nohighlight">\(K\)</span> from -1.1395 (a Gumbel’s) to infinity (Theorem 5 of the page on other measures). So there is one <span class="math notranslate nohighlight">\(t_r\)</span> with
+<span class="math notranslate nohighlight">\(W(t_r) = r\)</span>, and it is 1 for <span class="math notranslate nohighlight">\(r = 1\)</span>. Let <span class="math notranslate nohighlight">\(K_r = K(t_r)\)</span>. Let</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(G_r\)</span>, for <span class="math notranslate nohighlight">\(r &lt; 1\)</span>, be the skewness of <span class="math notranslate nohighlight">\(\log(1 + w S)\)</span> with the one <span class="math notranslate nohighlight">\(w &gt; 0\)</span> for which its standard deviation is <span class="math notranslate nohighlight">\(r\)</span> times its mean (a Gompertz law: a Gumbel seen from some age on);</p></li>
+<li><p><span class="math notranslate nohighlight">\(P_r\)</span>, for <span class="math notranslate nohighlight">\(r &gt; 1\)</span>, be the skewness of <span class="math notranslate nohighlight">\(e^{w S} - 1\)</span> with <span class="math notranslate nohighlight">\(w = (r^2 - 1) / (2 r^2)\)</span>, whose standard deviation is <span class="math notranslate nohighlight">\(r\)</span> times its mean (a Lomax law): with <span class="math notranslate nohighlight">\(\lambda = 1 / w\)</span> it is <span class="math notranslate nohighlight">\(\frac{2 (1 + \lambda)}{\lambda - 3} \sqrt{\frac{\lambda - 2}{\lambda}}\)</span> for <span class="math notranslate nohighlight">\(\lambda &gt; 3\)</span>, and infinite else.</p></li>
+</ul>
+<p><strong>Theorem 4.</strong> (One late entry.) <em>Leave aside that an offset has to be below the first failure.</em></p>
+<ol class="arabic simple">
+<li><p><em>Let</em> <span class="math notranslate nohighlight">\(r &lt; 1\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(G_r &lt; K_r\)</span>, <em>and some Weibull with an offset before</em> <span class="math notranslate nohighlight">\(a\)</span> <em>has the three moments of the ages if and only if</em> <span class="math notranslate nohighlight">\(G_r &lt; g &lt; K_r\)</span>. <em>Its shape is above 1.</em></p></li>
+<li><p><em>Let</em> <span class="math notranslate nohighlight">\(r &gt; 1\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(K_r &lt; P_r\)</span>, <em>and there is one before</em> <span class="math notranslate nohighlight">\(a\)</span> <em>if and only if</em> <span class="math notranslate nohighlight">\(K_r &lt; g &lt; P_r\)</span>. <em>Its shape is below 1.</em></p></li>
+<li><p><em>Let</em> <span class="math notranslate nohighlight">\(r = 1\)</span>. <em>There is one before</em> <span class="math notranslate nohighlight">\(a\)</span> <em>if and only if</em> <span class="math notranslate nohighlight">\(g = 2\)</span>, <em>and then it is an Exponential, with any such offset.</em></p></li>
+<li><p><em>There is one that starts at</em> <span class="math notranslate nohighlight">\(a\)</span> <em>or later if and only if</em> <span class="math notranslate nohighlight">\(g \ge K_r\)</span>, <em>and then just one. Its shape is</em> <span class="math notranslate nohighlight">\(1 / t\)</span> <em>with</em> <span class="math notranslate nohighlight">\(K(t) = g\)</span>, <em>and its offset</em> <span class="math notranslate nohighlight">\(m - \sqrt v / W(t)\)</span>, <em>which is</em> <span class="math notranslate nohighlight">\(a\)</span> <em>for</em> <span class="math notranslate nohighlight">\(g = K_r\)</span>.</p></li>
+</ol>
+<p><em>In 1 and 2 it is the only one before</em> <span class="math notranslate nohighlight">\(a\)</span>, <em>by Theorem 3, and as</em> <span class="math notranslate nohighlight">\(a &lt; x_{(1)}\)</span> <em>it is an answer. That of 4 is one if its offset is below</em> <span class="math notranslate nohighlight">\(x_{(1)}\)</span>. <em>So for</em> <span class="math notranslate nohighlight">\(r &lt; 1\)</span> <em>there is an answer if</em> <span class="math notranslate nohighlight">\(G_r &lt; g \le K_r\)</span>, <em>none if</em> <span class="math notranslate nohighlight">\(g \le G_r\)</span>, <em>and for</em>
+<span class="math notranslate nohighlight">\(r &gt; 1\)</span> <em>none if</em> <span class="math notranslate nohighlight">\(g &lt; K_r\)</span>, <em>and two if</em> <span class="math notranslate nohighlight">\(K_r &lt; g &lt; P_r\)</span> <em>and the offset of 4 is below the first failure.</em></p>
+<p><em>Proof.</em> <em>The laws.</em> For an offset before <span class="math notranslate nohighlight">\(a\)</span> the time since the entry is</p>
+<div class="math notranslate nohighlight">
+\[X - a = A \, R_{w, t}(S) , \qquad R_{w, t}(s) = (1 + w s)^t - 1 , \qquad A = a - \gamma , \quad w = (\alpha / A)^\beta , \quad t = 1 / \beta ,\]</div>
+<p>as <span class="math notranslate nohighlight">\(H(X) = H(a) + S\)</span>; and each <span class="math notranslate nohighlight">\(A, w, t &gt; 0\)</span> is such a law. Let also <span class="math notranslate nohighlight">\(R_{\infty, t} = s^t\)</span>, which is an offset at <span class="math notranslate nohighlight">\(a\)</span>, <span class="math notranslate nohighlight">\(R_{w, 0} = \log (1 + w s)\)</span> and <span class="math notranslate nohighlight">\(R_{w, \infty} = e^{w s} - 1\)</span>, the last with <span class="math notranslate nohighlight">\(w &lt; \frac 12\)</span> so that it has a
+mean square. All are 0 at <span class="math notranslate nohighlight">\(s = 0\)</span> and rise strictly.</p>
+<p><em>Two of them.</em> Let <span class="math notranslate nohighlight">\(Q_1 = A_1 R_1\)</span> and <span class="math notranslate nohighlight">\(Q_2 = A_2 R_2\)</span> be two such functions. The slope of the log of the slope of <span class="math notranslate nohighlight">\(R\)</span> is <span class="math notranslate nohighlight">\((t - 1) w / (1 + w s)\)</span>, or <span class="math notranslate nohighlight">\((t - 1) / s\)</span>, <span class="math notranslate nohighlight">\(-w / (1 + w s)\)</span> or <span class="math notranslate nohighlight">\(w\)</span>. The difference of two of these, times what is
+under the lines, is linear in <span class="math notranslate nohighlight">\(s\)</span>, so it changes its sign once at most, or is 0 throughout. So <span class="math notranslate nohighlight">\(\log Q_1' - \log Q_2'\)</span> takes turns at three points at most, and so does <span class="math notranslate nohighlight">\(Q_1' - Q_2'\)</span>; and so does <span class="math notranslate nohighlight">\(Q_1 - Q_2\)</span>, as it is 0 at
+<span class="math notranslate nohighlight">\(s = 0\)</span>. Where <span class="math notranslate nohighlight">\(Q_1(s) &lt; Q_2(s)\)</span> the distribution function of the first law is above that of the second at the ages between them, and the other way round; and where the distribution functions take turns so do <span class="math notranslate nohighlight">\(Q_1\)</span> and <span class="math notranslate nohighlight">\(Q_2\)</span>, in the same order. So for two with the same mean and mean square, if they
+are not the same law, <span class="math notranslate nohighlight">\(Q_1 - Q_2\)</span> takes turns at three points, by Theorem 1, and at no more. Let <span class="math notranslate nohighlight">\(t_1 &lt; t_2\)</span>. Then <span class="math notranslate nohighlight">\(Q_1 - Q_2\)</span> is below 0 for large <span class="math notranslate nohighlight">\(s\)</span>, so its signs are below, above and below 0, those of <span class="math notranslate nohighlight">\(F_1 - F_2\)</span> are above, below and above, and the mean cube of the first is below
+that of the second. So <em>with the mean and the standard deviation held the skewness strictly rises with</em> <span class="math notranslate nohighlight">\(t\)</span>, <em>from 0 to infinity with both ends.</em> (If the second has no finite mean cube, as <span class="math notranslate nohighlight">\(R_{w, \infty}\)</span> with <span class="math notranslate nohighlight">\(w \ge \frac 13\)</span>, it is infinite.)</p>
+<p><em>One</em> <span class="math notranslate nohighlight">\(t\)</span>. Let <span class="math notranslate nohighlight">\(t \ne 1\)</span> be held, in <span class="math notranslate nohighlight">\([0, \infty)\)</span>, and <span class="math notranslate nohighlight">\(w_1 &lt; w_2 \le \infty\)</span> (below <span class="math notranslate nohighlight">\(\infty\)</span> for <span class="math notranslate nohighlight">\(t = 0\)</span>). The difference of the slopes above is <span class="math notranslate nohighlight">\((t - 1)\)</span> times one that is below 0. So <span class="math notranslate nohighlight">\(\log Q_1' - \log Q_2'\)</span> strictly rises or strictly falls, and with the same mean <span class="math notranslate nohighlight">\(Q_1 - Q_2\)</span> takes turns at two points and no more: for <span class="math notranslate nohighlight">\(t &gt; 1\)</span> first above
+0 and then below. So <span class="math notranslate nohighlight">\(F_1 - F_2\)</span> is first below and then above, and the mean square of the first is below that of the second. So <span class="math notranslate nohighlight">\(C(w, t)\)</span>, the standard deviation of <span class="math notranslate nohighlight">\(R_{w, t}(S)\)</span> over its mean, strictly rises with
+<span class="math notranslate nohighlight">\(w\)</span> for <span class="math notranslate nohighlight">\(t &gt; 1\)</span>, and for <span class="math notranslate nohighlight">\(t &lt; 1\)</span> it strictly falls. As <span class="math notranslate nohighlight">\(w \to 0\)</span> <span class="math notranslate nohighlight">\(R_{w, t} / (t w) \to s\)</span> (for <span class="math notranslate nohighlight">\(t = 0\)</span>: <span class="math notranslate nohighlight">\(R_{w, 0} / w \to s\)</span>), and <span class="math notranslate nohighlight">\(C \to 1\)</span>. As <span class="math notranslate nohighlight">\(w \to \infty\)</span>, for <span class="math notranslate nohighlight">\(t &gt; 0\)</span>, <span class="math notranslate nohighlight">\(w^{-t} R_{w, t} \to s^t\)</span> and <span class="math notranslate nohighlight">\(C \to W(t)\)</span>; and for <span class="math notranslate nohighlight">\(t = 0\)</span> <span class="math notranslate nohighlight">\(C \to 0\)</span>, as
+<span class="math notranslate nohighlight">\(\log(1 + w s) / \log(1 + w) \to 1\)</span>. (All that is under the mean is below a multiple of <span class="math notranslate nohighlight">\((1 + s)^{2 t + 2}\)</span>, and for the mean cube, which is used below, of
+<span class="math notranslate nohighlight">\((1 + s)^{3 t + 3}\)</span>; and for all <span class="math notranslate nohighlight">\(t\)</span> up to some number by the same multiple, so that <span class="math notranslate nohighlight">\(t\)</span> can move as well.) For <span class="math notranslate nohighlight">\(t = 1\)</span> is <span class="math notranslate nohighlight">\(C = 1\)</span>. And <span class="math notranslate nohighlight">\(C(w, \infty) = (1 - 2 w)^{-1/2}\)</span>, which rises from 1 to infinity.</p>
+<p>So for <span class="math notranslate nohighlight">\(r &lt; 1\)</span> just the <span class="math notranslate nohighlight">\(t\)</span> with <span class="math notranslate nohighlight">\(W(t) &lt; r\)</span>, which are those below <span class="math notranslate nohighlight">\(t_r\)</span>, have a <span class="math notranslate nohighlight">\(w = w(t)\)</span> with <span class="math notranslate nohighlight">\(C(w, t) = r\)</span>, and one each. For <span class="math notranslate nohighlight">\(r &gt; 1\)</span> they are those above <span class="math notranslate nohighlight">\(t_r\)</span>. For <span class="math notranslate nohighlight">\(r = 1\)</span> it is <span class="math notranslate nohighlight">\(t = 1\)</span> alone, with any <span class="math notranslate nohighlight">\(w\)</span>: that is part 3, as
+the skewness of <span class="math notranslate nohighlight">\(S\)</span> is 2. With <span class="math notranslate nohighlight">\(w\)</span> and <span class="math notranslate nohighlight">\(t\)</span> the mean gives <span class="math notranslate nohighlight">\(A &gt; 0\)</span>.</p>
+<p><em>The skewness.</em> Let <span class="math notranslate nohighlight">\(k(t)\)</span> be that of <span class="math notranslate nohighlight">\(R_{w(t), t}(S)\)</span>. It strictly rises with <span class="math notranslate nohighlight">\(t\)</span>. It is continuous: <span class="math notranslate nohighlight">\(C\)</span> is, and it goes one way in <span class="math notranslate nohighlight">\(w\)</span>, so <span class="math notranslate nohighlight">\(w(t)\)</span> is, and the first three moments of <span class="math notranslate nohighlight">\(R_{w, t}(S)\)</span> are in both. It is left to find its limits. Take a sequence of <span class="math notranslate nohighlight">\(t\)</span> on which <span class="math notranslate nohighlight">\(w(t)\)</span> has a limit <span class="math notranslate nohighlight">\(w_0\)</span> in
+<span class="math notranslate nohighlight">\([0, \infty]\)</span>.</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(t \to t_r\)</span>. If <span class="math notranslate nohighlight">\(0 &lt; w_0 &lt; \infty\)</span> then <span class="math notranslate nohighlight">\(C(w_0, t_r) = r = W(t_r)\)</span>, which the strict rise, or fall, towards <span class="math notranslate nohighlight">\(W(t_r)\)</span> rules out. If <span class="math notranslate nohighlight">\(w_0 = 0\)</span> then <span class="math notranslate nohighlight">\(C \to 1 \ne r\)</span>. So <span class="math notranslate nohighlight">\(w_0 = \infty\)</span>, and <span class="math notranslate nohighlight">\(k \to K_r\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(r &lt; 1\)</span> <em>and</em> <span class="math notranslate nohighlight">\(t \to 0\)</span>. If <span class="math notranslate nohighlight">\(0 &lt; w_0 &lt; \infty\)</span> then <span class="math notranslate nohighlight">\(R_{w, t} / t \to \log(1 + w_0 s)\)</span>, so <span class="math notranslate nohighlight">\(w_0\)</span> is the <span class="math notranslate nohighlight">\(w\)</span> of <span class="math notranslate nohighlight">\(G_r\)</span>, and <span class="math notranslate nohighlight">\(k \to G_r\)</span>. If <span class="math notranslate nohighlight">\(w_0 = 0\)</span> then <span class="math notranslate nohighlight">\(C \to 1\)</span>. If <span class="math notranslate nohighlight">\(w_0 = \infty\)</span> then <span class="math notranslate nohighlight">\(R_{w, t}(s) / R_{w, t}(1) \to 1\)</span> for each <span class="math notranslate nohighlight">\(s &gt; 0\)</span>: with
+<span class="math notranslate nohighlight">\(l = \log(1 + w)\)</span> and <span class="math notranslate nohighlight">\(q = \log(1 + w s) / l \to 1\)</span> it is <span class="math notranslate nohighlight">\((e^{t l q} - 1) / (e^{t l} - 1)\)</span>, and <span class="math notranslate nohighlight">\(t l (q - 1) = t \log \frac{1 + w s}{1 + w} \to 0\)</span>. And it is at most <span class="math notranslate nohighlight">\(\max(1, s)\)</span>, as <span class="math notranslate nohighlight">\(R\)</span> is concave for <span class="math notranslate nohighlight">\(t \le 1\)</span>. So <span class="math notranslate nohighlight">\(C \to 0\)</span>. Neither is <span class="math notranslate nohighlight">\(r\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(r &gt; 1\)</span> <em>and</em> <span class="math notranslate nohighlight">\(t \to \infty\)</span>. For a held <span class="math notranslate nohighlight">\(\omega &lt; \frac 12\)</span> is <span class="math notranslate nohighlight">\(R_{\omega / t, t} \to e^{\omega s} - 1\)</span> from below, and <span class="math notranslate nohighlight">\(C(\omega / t, t) \to (1 - 2 \omega)^{-1/2}\)</span>. As <span class="math notranslate nohighlight">\(C\)</span> rises with <span class="math notranslate nohighlight">\(w\)</span>, <span class="math notranslate nohighlight">\(t \, w(t)\)</span> goes to the <span class="math notranslate nohighlight">\(\omega\)</span> for which this is <span class="math notranslate nohighlight">\(r\)</span>. So the mean and the mean square go to those
+of <span class="math notranslate nohighlight">\(e^{\omega S} - 1\)</span>, and the mean cube to its, or to infinity if that is infinite, by Fatou’s lemma. So <span class="math notranslate nohighlight">\(k \to P_r\)</span>.</p></li>
+</ul>
+<p>As <span class="math notranslate nohighlight">\(k\)</span> is continuous and strictly rises it takes just the values between its limits: <span class="math notranslate nohighlight">\(G_r\)</span> and <span class="math notranslate nohighlight">\(K_r\)</span> for <span class="math notranslate nohighlight">\(r &lt; 1\)</span>, and <span class="math notranslate nohighlight">\(K_r\)</span> and <span class="math notranslate nohighlight">\(P_r\)</span> for <span class="math notranslate nohighlight">\(r &gt; 1\)</span>. These are parts 1 and 2; the shape is <span class="math notranslate nohighlight">\(1 / t\)</span>, and <span class="math notranslate nohighlight">\(t_r &lt; 1\)</span> for <span class="math notranslate nohighlight">\(r &lt; 1\)</span>.</p>
+<p><em>4.</em> An offset of <span class="math notranslate nohighlight">\(a\)</span> or more leaves the law as it is without a window. The skewness gives <span class="math notranslate nohighlight">\(t\)</span>, the standard deviation the scale, and the mean the offset <span class="math notranslate nohighlight">\(\gamma = m - \sqrt v / W(t)\)</span>. That is at least <span class="math notranslate nohighlight">\(a\)</span> if and only if <span class="math notranslate nohighlight">\(W(t) \ge r\)</span>, that is, <span class="math notranslate nohighlight">\(t \ge t_r\)</span>, or <span class="math notranslate nohighlight">\(g \ge K_r\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="windows-of-their-own">
+<h2>Windows of their own<a class="headerlink" href="#windows-of-their-own" title="Link to this heading"></a></h2>
+<p><strong>Theorem 5.</strong> (Along the offsets.) <em>Let the windows have an order in which their starts and their ends both rise, or stay.</em></p>
+<ol class="arabic simple">
+<li><p><em>For each</em> <span class="math notranslate nohighlight">\(\gamma\)</span> <em>at most one Weibull with this offset has the mean and the mean square of the ages,</em> <span class="math notranslate nohighlight">\(\sum_i x_i^k = \sum_i E_i X^k\)</span> <em>for</em> <span class="math notranslate nohighlight">\(k = 1, 2\)</span>. <em>Where there is one, let</em> <span class="math notranslate nohighlight">\(T(\gamma)\)</span> <em>be its</em> <span class="math notranslate nohighlight">\(\sum_i E_i X^3\)</span>. <em>The answers are the</em>
+<span class="math notranslate nohighlight">\(\gamma &lt; x_{(1)}\)</span> <em>with</em> <span class="math notranslate nohighlight">\(T(\gamma) = \sum_i x_i^3\)</span>.</p></li>
+<li><p><em>Where there is one at an offset</em> <span class="math notranslate nohighlight">\(\gamma &lt; x_{(1)}\)</span> <em>there is one at all offsets near it, and</em> <span class="math notranslate nohighlight">\(T\)</span> <em>is continuous there. So if there is one at each offset from one to another, and</em> <span class="math notranslate nohighlight">\(T\)</span> <em>is above</em> <span class="math notranslate nohighlight">\(\sum_i x_i^3\)</span> <em>at the one and below it at the other, there is an answer between them.</em></p></li>
+<li><p><em>If all units have one window</em> <span class="math notranslate nohighlight">\((a, b]\)</span> <em>with a finite</em> <span class="math notranslate nohighlight">\(a\)</span>, <em>then on a stretch of offsets of no more than</em> <span class="math notranslate nohighlight">\(a\)</span> <em>at each of which there is one, none of them with the shape 1,</em> <span class="math notranslate nohighlight">\(T\)</span> <em>strictly rises or strictly falls.</em></p></li>
+</ol>
+<p><em>And for any windows, if an answer has the shape 1 and an offset of no more than each</em> <span class="math notranslate nohighlight">\(a_i\)</span>, <em>every Weibull with this shape and scale and such an offset is an answer.</em></p>
+<p><em>Proof.</em> <em>1.</em> The ages <span class="math notranslate nohighlight">\(x_i - \gamma &gt; 0\)</span> were seen through the windows from <span class="math notranslate nohighlight">\(\max(a_i - \gamma, 0)\)</span> to <span class="math notranslate nohighlight">\(b_i - \gamma\)</span>, which have the same order. So it is Theorem 37 of the page on other measures.</p>
+<p><em>2.</em> By that theorem, for each offset the shapes for which some scale gives the mean are all those above some number, and with this scale the mean square strictly falls in the shape. The moments are continuous in the offset, the scale and the shape, and the mean strictly falls in <span class="math notranslate nohighlight">\(c\)</span>. So that scale is continuous in
+the offset and the shape, where there is one, and there is one at all offsets and shapes near such. Let <span class="math notranslate nohighlight">\(\beta\)</span> be the shape of the one at <span class="math notranslate nohighlight">\(\gamma\)</span>, and <span class="math notranslate nohighlight">\(\varepsilon &gt; 0\)</span> small. At <span class="math notranslate nohighlight">\(\gamma\)</span> the mean square is above <span class="math notranslate nohighlight">\(\sum x_i^2\)</span> with <span class="math notranslate nohighlight">\(\beta - \varepsilon\)</span> and below it with <span class="math notranslate nohighlight">\(\beta + \varepsilon\)</span>. So it is at the
+offsets near <span class="math notranslate nohighlight">\(\gamma\)</span>, which so have one with a shape between the two. So the shape is continuous, the scale is, and <span class="math notranslate nohighlight">\(T\)</span> is.</p>
+<p><em>3.</em> <span class="math notranslate nohighlight">\(T\)</span> is continuous, by 2. If it had a value twice, two different Weibulls with offsets of no more than <span class="math notranslate nohighlight">\(a\)</span> would have the same three moments in the window, and by Theorem 3, 1 both would have the shape 1.</p>
+<p><em>The last part.</em> Given its window the law of each age does not depend on the offset, as in Theorem 3. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="one-window-with-an-end">
+<h2>One window with an end<a class="headerlink" href="#one-window-with-an-end" title="Link to this heading"></a></h2>
+<p>Let all units have the window <span class="math notranslate nohighlight">\((a, b]\)</span>, with <span class="math notranslate nohighlight">\(-\infty \le a &lt; b &lt; \infty\)</span> but in Theorems 7 and 8, where <span class="math notranslate nohighlight">\(b\)</span> can be infinite. Let <span class="math notranslate nohighlight">\(a &lt; m &lt; b\)</span>, and write <span class="math notranslate nohighlight">\(d = b - m\)</span>. For
+<span class="math notranslate nohighlight">\(a \le h &lt; m\)</span> and <span class="math notranslate nohighlight">\(k = (m - h) / d &gt; 0\)</span> let <span class="math notranslate nohighlight">\(P_h\)</span> be the law on <span class="math notranslate nohighlight">\((h, b]\)</span> with the density in proportion to <span class="math notranslate nohighlight">\((x - h)^{k - 1}\)</span>. Then
+<span class="math notranslate nohighlight">\((x - h) / (b - h)\)</span> has the mean <span class="math notranslate nohighlight">\(k / (k + 1)\)</span>, so <span class="math notranslate nohighlight">\(P_h\)</span> has the mean <span class="math notranslate nohighlight">\(m\)</span>, and with <span class="math notranslate nohighlight">\(b - h = (k + 1) d\)</span> its variance and its skewness are</p>
+<div class="math notranslate nohighlight">
+\[V_h = d^2 \frac k{k + 2} = d^2 \frac{m - h}{m - h + 2 d} , \qquad \frac{2 (1 - k)}{k + 3} \sqrt{\frac{k + 2}k} .\]</div>
+<p><span class="math notranslate nohighlight">\(V_h\)</span> strictly falls as <span class="math notranslate nohighlight">\(h\)</span> rises. It is above all below <span class="math notranslate nohighlight">\(d^2\)</span>, so for <span class="math notranslate nohighlight">\(a = -\infty\)</span> let <span class="math notranslate nohighlight">\(V_a = d^2\)</span>. Let <span class="math notranslate nohighlight">\(T\)</span> be the law on <span class="math notranslate nohighlight">\((a, b]\)</span> with the density in proportion to <span class="math notranslate nohighlight">\(e^{c x}\)</span> and with the one <span class="math notranslate nohighlight">\(c\)</span> for which its mean is <span class="math notranslate nohighlight">\(m\)</span>, and <span class="math notranslate nohighlight">\(V_T\)</span> its variance. (The mean
+strictly rises with <span class="math notranslate nohighlight">\(c\)</span>, from <span class="math notranslate nohighlight">\(a\)</span> to <span class="math notranslate nohighlight">\(b\)</span>. For <span class="math notranslate nohighlight">\(a = -\infty\)</span> is <span class="math notranslate nohighlight">\(c = 1 / d\)</span> and <span class="math notranslate nohighlight">\(V_T = d^2\)</span>.)</p>
+<p><strong>Theorem 6.</strong> (How wide the ages can be spread.) <em>Let a Weibull with an offset</em> <span class="math notranslate nohighlight">\(\gamma &lt; b\)</span> <em>have the mean</em> <span class="math notranslate nohighlight">\(m\)</span> <em>given the window, and let</em> <span class="math notranslate nohighlight">\(V\)</span> <em>be its variance.</em></p>
+<ol class="arabic simple">
+<li><p><em>If</em> <span class="math notranslate nohighlight">\(\gamma \ge a\)</span> <em>then</em> <span class="math notranslate nohighlight">\(V &lt; V_\gamma \le V_a\)</span>.</p></li>
+<li><p><em>If</em> <span class="math notranslate nohighlight">\(\gamma \le a\)</span> <em>then</em> <span class="math notranslate nohighlight">\(V &lt; V_T\)</span> <em>for a shape above 1,</em> <span class="math notranslate nohighlight">\(V = V_T\)</span> <em>for a shape of 1, and</em> <span class="math notranslate nohighlight">\(V &gt; V_T\)</span> <em>for one below 1.</em></p></li>
+<li><p><em>In any case</em> <span class="math notranslate nohighlight">\(V &lt; \max(V_a, V_T)\)</span>. <em>This is</em> <span class="math notranslate nohighlight">\(V_a\)</span> <em>if</em> <span class="math notranslate nohighlight">\(m\)</span> <em>is before the middle of the window, and</em> <span class="math notranslate nohighlight">\(V_T\)</span> <em>if it is after it. (For</em> <span class="math notranslate nohighlight">\(a = -\infty\)</span> <em>the two are the same.)</em></p></li>
+</ol>
+<p><em>Proof.</em> <em>Two laws</em> <span class="math notranslate nohighlight">\(F\)</span> <em>and</em> <span class="math notranslate nohighlight">\(G\)</span> <em>on</em> <span class="math notranslate nohighlight">\((s, b]\)</span> <em>with the same mean.</em> Let the slope of <span class="math notranslate nohighlight">\(\log(f / g)\)</span> be above 0 and then below, or have one sign, and not be 0 throughout. Then <span class="math notranslate nohighlight">\(f / g\)</span> rises and then falls, so <span class="math notranslate nohighlight">\(f - g\)</span> takes turns at three
+points at most, and is below 0 at the first of three. As <span class="math notranslate nohighlight">\(F - G\)</span> is 0 at both ends it takes turns at two at most, and is below 0 at the first. As the means are the same it takes turns at two, by Theorem 1, and the variance of <span class="math notranslate nohighlight">\(F\)</span> is below that of <span class="math notranslate nohighlight">\(G\)</span>.</p>
+<p><em>1.</em> The Weibull is a law on <span class="math notranslate nohighlight">\((\gamma, b]\)</span>, as <span class="math notranslate nohighlight">\(P_\gamma\)</span> is. With <span class="math notranslate nohighlight">\(y = x - \gamma\)</span> and <span class="math notranslate nohighlight">\(k = (m - \gamma) / d\)</span> the slope of the log of the ratio of their densities, times <span class="math notranslate nohighlight">\(y\)</span>, is
+<span class="math notranslate nohighlight">\(\beta - k - c \beta y^\beta\)</span>, which strictly falls. So <span class="math notranslate nohighlight">\(V &lt; V_\gamma\)</span>.</p>
+<p><em>2.</em> Here both <span class="math notranslate nohighlight">\(F\)</span> and <span class="math notranslate nohighlight">\(T\)</span> are laws on <span class="math notranslate nohighlight">\((a, b]\)</span>, and the slope of the log of the density of <span class="math notranslate nohighlight">\(F\)</span> is <span class="math notranslate nohighlight">\(r(x) = (\beta - 1) / (x - \gamma) - c \beta (x - \gamma)^{\beta - 1}\)</span>. It strictly falls if <span class="math notranslate nohighlight">\(\beta &gt; 1\)</span>, strictly rises if
+<span class="math notranslate nohighlight">\(\beta &lt; 1\)</span>, and is <span class="math notranslate nohighlight">\(-c\)</span> if <span class="math notranslate nohighlight">\(\beta = 1\)</span>, when <span class="math notranslate nohighlight">\(F\)</span> is a law with the density of <span class="math notranslate nohighlight">\(T\)</span> and the same mean, so <span class="math notranslate nohighlight">\(F = T\)</span>. That of <span class="math notranslate nohighlight">\(T\)</span> does not change. So this is the above with <span class="math notranslate nohighlight">\(G = T\)</span>, or for <span class="math notranslate nohighlight">\(\beta &lt; 1\)</span> with <span class="math notranslate nohighlight">\(F\)</span> and <span class="math notranslate nohighlight">\(T\)</span> in each other’s place.</p>
+<p><em>3.</em> With <span class="math notranslate nohighlight">\(\gamma \ge a\)</span> it is part 1. Let <span class="math notranslate nohighlight">\(\gamma &lt; a\)</span>, so that <span class="math notranslate nohighlight">\(a\)</span> is finite. For <span class="math notranslate nohighlight">\(\beta &gt; 1\)</span> it is part 2. For <span class="math notranslate nohighlight">\(\beta \le 1\)</span> the law <span class="math notranslate nohighlight">\(F\)</span> is compared with <span class="math notranslate nohighlight">\(P_a\)</span>: with <span class="math notranslate nohighlight">\(k = (m - a) / d\)</span> the slope of the log of the ratio, times <span class="math notranslate nohighlight">\(x - a\)</span>, is</p>
+<div class="math notranslate nohighlight">
+\[(1 - k) - (1 - \beta) \frac{x - a}{x - \gamma} - c \beta \frac{x - a}{x - \gamma} (x - \gamma)^\beta ,\]</div>
+<p>which strictly falls, as <span class="math notranslate nohighlight">\((x - a) / (x - \gamma)\)</span> rises. So <span class="math notranslate nohighlight">\(V &lt; V_a\)</span>. Last, the slope of the log of the ratio of the densities of <span class="math notranslate nohighlight">\(P_a\)</span> and <span class="math notranslate nohighlight">\(T\)</span> is <span class="math notranslate nohighlight">\((k - 1) / (x - a) - c\)</span>. It strictly falls if <span class="math notranslate nohighlight">\(k &gt; 1\)</span>, and strictly rises if <span class="math notranslate nohighlight">\(k &lt; 1\)</span>; and for
+<span class="math notranslate nohighlight">\(k = 1\)</span> both laws are even. So <span class="math notranslate nohighlight">\(V_a &lt; V_T\)</span> if <span class="math notranslate nohighlight">\(k &gt; 1\)</span>, which is <span class="math notranslate nohighlight">\(m - a &gt; b - m\)</span>, and <span class="math notranslate nohighlight">\(V_T &lt; V_a\)</span> if <span class="math notranslate nohighlight">\(k &lt; 1\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 7.</strong> (The order of the skewness.) <em>Let</em> <span class="math notranslate nohighlight">\(b \le \infty\)</span>, <em>and let two different laws given the window have the same mean and mean square.</em></p>
+<ol class="arabic simple">
+<li><p><em>If they are Weibulls with offsets</em> <span class="math notranslate nohighlight">\(\gamma_1 &lt; \gamma_2 \le a\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(\beta_1 &gt; \beta_2 &gt; 1\)</span> <em>and the mean cube of the first is below that of the second, or</em> <span class="math notranslate nohighlight">\(\beta_1 &lt; \beta_2 &lt; 1\)</span> <em>and it is above.</em></p></li>
+<li><p><em>If they are Weibulls with offsets</em> <span class="math notranslate nohighlight">\(\gamma_1 &lt; \gamma_2\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(\gamma_2 &gt; a\)</span>, <em>and if not</em> <span class="math notranslate nohighlight">\(\beta_1 &lt; \beta_2 &lt; 1\)</span>, <em>then the mean cube of the first is below that of the second.</em></p></li>
+<li><p><em>If the first is a Weibull with an offset and the second is a Gumbel, whose density goes as</em> <span class="math notranslate nohighlight">\(e^{\kappa x - \mu e^{\kappa x}}\)</span> <em>with</em> <span class="math notranslate nohighlight">\(\kappa, \mu &gt; 0\)</span>, <em>then the mean cube of the first is above that of the second.</em></p></li>
+</ol>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(F_1, F_2\)</span> be the distribution functions, and <span class="math notranslate nohighlight">\(D\)</span>, <span class="math notranslate nohighlight">\(L\)</span> and <span class="math notranslate nohighlight">\(N\)</span> as in the proof of Theorem 3. By Theorem 1 <span class="math notranslate nohighlight">\(D\)</span> takes turns at three points at least.</p>
+<p><em>1.</em> Here <span class="math notranslate nohighlight">\(D\)</span> is 0 at both ends of the window. So if it takes turns at three points, <span class="math notranslate nohighlight">\(L\)</span> does so at four and <span class="math notranslate nohighlight">\(N\)</span> at three, and the signs of the first are: <span class="math notranslate nohighlight">\(D\)</span> above 0, so <span class="math notranslate nohighlight">\(L\)</span> above 0, so <span class="math notranslate nohighlight">\(N\)</span> below 0; or <span class="math notranslate nohighlight">\(D\)</span>, <span class="math notranslate nohighlight">\(L\)</span> below 0 and <span class="math notranslate nohighlight">\(N\)</span> above. By Theorem 2
+<span class="math notranslate nohighlight">\(N\)</span> does not take turns at four, so <span class="math notranslate nohighlight">\(D\)</span> does not at four either. And by part 3 of it the first is so only if <span class="math notranslate nohighlight">\(\beta_1 &gt; \beta_2 &gt; 1\)</span>, and the second only if <span class="math notranslate nohighlight">\(\beta_1 &lt; \beta_2 &lt; 1\)</span>. The rest is Theorem 1, 2, for the second case with the two laws in each other’s place.</p>
+<p><em>2.</em> In the proof of Theorem 3 it was shown that if <span class="math notranslate nohighlight">\(D\)</span> takes turns at four points, or at three with the first below 0 (with <span class="math notranslate nohighlight">\(\gamma_2\)</span> before them), then <span class="math notranslate nohighlight">\(\beta_1 &lt; \beta_2 &lt; 1\)</span>. So it takes turns at three, is above 0 at the first, and Theorem 1, 2 gives the order.</p>
+<p><em>3.</em> Let <span class="math notranslate nohighlight">\(y = x - \gamma\)</span>, <span class="math notranslate nohighlight">\(p = \beta - 1\)</span>, <span class="math notranslate nohighlight">\(l = c \beta\)</span> and <span class="math notranslate nohighlight">\(\mu' = \kappa \mu e^{\kappa \gamma}\)</span>. The slope of <span class="math notranslate nohighlight">\(L\)</span> is <span class="math notranslate nohighlight">\(N = p / y - l y^p - \kappa + \mu' e^{\kappa y}\)</span>, for <span class="math notranslate nohighlight">\(x\)</span> after <span class="math notranslate nohighlight">\(s = \max(a, \gamma)\)</span>. Let <span class="math notranslate nohighlight">\(A = N e^{-\kappa y}\)</span>. Its slope times <span class="math notranslate nohighlight">\(y^2 e^{\kappa y}\)</span> is, with
+<span class="math notranslate nohighlight">\(z = \kappa y\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[Q = z^2 - p (1 + z) + l y^\beta (z - p) .\]</div>
+<p>For <span class="math notranslate nohighlight">\(p \le 0\)</span> this is above 0. For <span class="math notranslate nohighlight">\(p &gt; 0\)</span> and <span class="math notranslate nohighlight">\(z \le p\)</span> it is <span class="math notranslate nohighlight">\(-p + (z - p) (z + l y^\beta) &lt; 0\)</span>, and for <span class="math notranslate nohighlight">\(z &gt; p\)</span> it has the sign of <span class="math notranslate nohighlight">\(z - p / (z - p) + l y^\beta\)</span>, which strictly rises. So <span class="math notranslate nohighlight">\(A\)</span> strictly rises, or it falls and then rises. So <span class="math notranslate nohighlight">\(N\)</span> takes turns
+at three points at most, and is above 0 at the first of three. So <span class="math notranslate nohighlight">\(L\)</span> takes turns at four at most, and is below 0 at the first of four.</p>
+<p>If <span class="math notranslate nohighlight">\(\gamma \le a\)</span> then <span class="math notranslate nohighlight">\(D\)</span> is 0 at both ends. If it takes turns at <span class="math notranslate nohighlight">\(j\)</span> points <span class="math notranslate nohighlight">\(L\)</span> does at <span class="math notranslate nohighlight">\(j + 1\)</span>, with the same sign at the first. So <span class="math notranslate nohighlight">\(j = 3\)</span>, and <span class="math notranslate nohighlight">\(D\)</span> is below 0 at the first. If <span class="math notranslate nohighlight">\(\gamma &gt; a\)</span> then <span class="math notranslate nohighlight">\(D &lt; 0\)</span> from <span class="math notranslate nohighlight">\(a\)</span> to <span class="math notranslate nohighlight">\(\gamma\)</span>, and at <span class="math notranslate nohighlight">\(\gamma\)</span> too. Put <span class="math notranslate nohighlight">\(\gamma\)</span> before the points at which <span class="math notranslate nohighlight">\(D\)</span> takes turns, if it is
+above 0 at the first, and else for those no later than <span class="math notranslate nohighlight">\(\gamma\)</span> (only the first can be). So <span class="math notranslate nohighlight">\(D\)</span> takes turns at <span class="math notranslate nohighlight">\(j \ge 3\)</span> points from <span class="math notranslate nohighlight">\(\gamma\)</span> on, and is below 0 at the first. Then <span class="math notranslate nohighlight">\(L\)</span> does at <span class="math notranslate nohighlight">\(j\)</span>, after <span class="math notranslate nohighlight">\(\gamma\)</span>, and is above 0 at the first. If <span class="math notranslate nohighlight">\(j \ge 4\)</span> it would do so at four with the first above 0. So
+<span class="math notranslate nohighlight">\(j = 3\)</span>, and no point was put before them. So in both cases <span class="math notranslate nohighlight">\(D\)</span> takes turns at three points and no more, and is below 0 at the first. By Theorem 1, 2, with the laws in each other’s place, the mean cube of the first is above. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 8.</strong> (From the start of the window on.) <em>Let</em> <span class="math notranslate nohighlight">\(b \le \infty\)</span>, <em>and let two Weibulls with offsets</em> <span class="math notranslate nohighlight">\(a \le \gamma_1 &lt; \gamma_2\)</span> <em>have the same mean given the window.</em></p>
+<ol class="arabic simple">
+<li><p><em>If</em> <span class="math notranslate nohighlight">\(\beta_1 \le \beta_2\)</span> <em>the variance of the first is above that of the second.</em></p></li>
+<li><p><em>So if the variances are the same</em> <span class="math notranslate nohighlight">\(\beta_1 &gt; \beta_2\)</span>, <em>and the mean cube of the first is below that of the second.</em></p></li>
+</ol>
+<p><em>So with one window for all units there is at most one answer with an offset of</em> <span class="math notranslate nohighlight">\(a\)</span> <em>or more, and with Theorem 3 there are at most two in all, unless one has the shape 1 and an offset of no more than</em> <span class="math notranslate nohighlight">\(a\)</span>. <em>If there are two then one offset is before</em> <span class="math notranslate nohighlight">\(a\)</span> <em>and the other is not, and
+both shapes are below 1.</em></p>
+<p><em>Proof.</em> <em>1. With one shape</em> <span class="math notranslate nohighlight">\(\beta\)</span>. First, <span class="math notranslate nohighlight">\(c_1 &lt; c_2\)</span>. For <span class="math notranslate nohighlight">\(b = \infty\)</span> the mean is <span class="math notranslate nohighlight">\(\gamma_i + c_i^{-1 / \beta} \Gamma(1 + 1 / \beta)\)</span>. For <span class="math notranslate nohighlight">\(b &lt; \infty\)</span> the density of <span class="math notranslate nohighlight">\(v = (X - \gamma_i) / (b - \gamma_i)\)</span> goes as <span class="math notranslate nohighlight">\(v^{\beta - 1} e^{-\theta v^\beta}\)</span> from 0 to 1, with
+<span class="math notranslate nohighlight">\(\theta = \theta_i = c_i (b - \gamma_i)^\beta\)</span>, and its mean <span class="math notranslate nohighlight">\(M(\theta)\)</span> strictly falls in <span class="math notranslate nohighlight">\(\theta\)</span>. As <span class="math notranslate nohighlight">\(b - m = (b - \gamma_i) (1 - M(\theta_i))\)</span> and <span class="math notranslate nohighlight">\(b - \gamma_1 &gt; b - \gamma_2\)</span> is <span class="math notranslate nohighlight">\(M(\theta_1) &gt; M(\theta_2)\)</span>, so <span class="math notranslate nohighlight">\(\theta_1 &lt; \theta_2\)</span> and <span class="math notranslate nohighlight">\(c_1 &lt; c_2\)</span>.</p>
+<p>Take <span class="math notranslate nohighlight">\(N\)</span> and <span class="math notranslate nohighlight">\(A\)</span> of Theorem 2 with <span class="math notranslate nohighlight">\(p_1 = p_2 = p\)</span>. By its proof <span class="math notranslate nohighlight">\(A\)</span> strictly rises if <span class="math notranslate nohighlight">\(p &gt; 0\)</span>, and strictly falls if <span class="math notranslate nohighlight">\(p &lt; 0\)</span>; and it goes to <span class="math notranslate nohighlight">\(l_2 - l_1 &gt; 0\)</span> as <span class="math notranslate nohighlight">\(y \to \infty\)</span>. So for <span class="math notranslate nohighlight">\(p &lt; 0\)</span> is <span class="math notranslate nohighlight">\(N &gt; 0\)</span> throughout, for <span class="math notranslate nohighlight">\(p = 0\)</span> is <span class="math notranslate nohighlight">\(N = l_2 - l_1 &gt; 0\)</span>, and for
+<span class="math notranslate nohighlight">\(p &gt; 0\)</span> is <span class="math notranslate nohighlight">\(N\)</span> above 0, or below and then above. So <span class="math notranslate nohighlight">\(L\)</span> rises, or falls and then rises. So it never takes turns at three points with the first below 0.</p>
+<p>As in the proof of Theorem 3 is <span class="math notranslate nohighlight">\(D &gt; 0\)</span> at <span class="math notranslate nohighlight">\(\gamma_2\)</span> and before it from <span class="math notranslate nohighlight">\(\gamma_1\)</span> on. So where <span class="math notranslate nohighlight">\(D\)</span> takes turns it is above 0 at the first, or it would take turns at one more with <span class="math notranslate nohighlight">\(\gamma_2\)</span> before them. If it took turns at three, above 0 at the first, <span class="math notranslate nohighlight">\(L\)</span> would take turns at three with the first below 0. So <span class="math notranslate nohighlight">\(D\)</span> takes turns
+at two points, by Theorem 1, and no more, and is above 0 at the first. By Theorem 1, 1 the variance of the first law is above.</p>
+<p><em>With</em> <span class="math notranslate nohighlight">\(\beta_1 &lt; \beta_2\)</span>. By Theorem 37 of the page on other measures, as in Theorem 5, the shapes for which a Weibull with the offset <span class="math notranslate nohighlight">\(\gamma_1\)</span> has the mean <span class="math notranslate nohighlight">\(m\)</span> are all those above some number. So there is one with the shape <span class="math notranslate nohighlight">\(\beta_2\)</span>, and its variance is below that of the first law. And by the above it is
+above that of the second.</p>
+<p><em>2.</em> Part 1 gives <span class="math notranslate nohighlight">\(\beta_1 &gt; \beta_2\)</span>, and Theorem 7, 2 the order.</p>
+<p><em>The last part.</em> Two answers with offsets of <span class="math notranslate nohighlight">\(a\)</span> or more would have the same mean cube. By Theorem 3, 1 two with offsets of no more than <span class="math notranslate nohighlight">\(a\)</span> have the shape 1, and by its part 2 two others have shapes below 1. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 9.</strong> (Ages that no offset Weibull has.) <em>Let</em> <span class="math notranslate nohighlight">\(b &lt; \infty\)</span>, <em>and let a Weibull with an offset</em> <span class="math notranslate nohighlight">\(\gamma\)</span> <em>have the mean</em> <span class="math notranslate nohighlight">\(m\)</span> <em>and the variance</em> <span class="math notranslate nohighlight">\(V\)</span> <em>given the window.</em></p>
+<ol class="arabic simple">
+<li><p><em>Let</em> <span class="math notranslate nohighlight">\(V &lt; V_a\)</span>. <em>Then there is one</em> <span class="math notranslate nohighlight">\(h &gt; a\)</span> <em>with</em> <span class="math notranslate nohighlight">\(V_h = V\)</span>: <span class="math notranslate nohighlight">\(h = m - k d\)</span> <em>with</em> <span class="math notranslate nohighlight">\(k = 2 V / (d^2 - V)\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(\gamma \ge a\)</span>, <em>or</em> <span class="math notranslate nohighlight">\(\beta \ge 1\)</span>, <em>then</em> <span class="math notranslate nohighlight">\(\gamma &lt; h\)</span> <em>and the skewness is below that of</em> <span class="math notranslate nohighlight">\(P_h\)</span>.</p></li>
+<li><p><em>Let</em> <span class="math notranslate nohighlight">\(\gamma \le a\)</span>. <em>If a law on</em> <span class="math notranslate nohighlight">\((a, b]\)</span> <em>with a density in proportion to</em> <span class="math notranslate nohighlight">\((x - h)^{-q}\)</span> <em>has this mean and variance, with</em> <span class="math notranslate nohighlight">\(q \ne 0\)</span> <em>and with</em> <span class="math notranslate nohighlight">\(h &lt; a\)</span>, <em>or</em> <span class="math notranslate nohighlight">\(h = a\)</span> <em>and</em> <span class="math notranslate nohighlight">\(q &lt; 1\)</span>, <em>the skewness is below that of this law.</em></p></li>
+</ol>
+<p><em>So with one window for all units, the mean</em> <span class="math notranslate nohighlight">\(m\)</span>, <em>the variance</em> <span class="math notranslate nohighlight">\(V\)</span> <em>and the skewness</em> <span class="math notranslate nohighlight">\(g\)</span> <em>of the ages have no answer in each of these cases:</em></p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(V \ge \max(V_a, V_T)\)</span>;</p></li>
+<li><p><span class="math notranslate nohighlight">\(V &lt; V_T\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(g\)</span> <em>is no more than the skewness of a Gumbel with this mean and variance given the window;</em></p></li>
+<li><p><span class="math notranslate nohighlight">\(V &gt; V_T\)</span>, <em>and</em> <span class="math notranslate nohighlight">\(g\)</span> <em>is below the skewness of the Weibull with the offset</em> <span class="math notranslate nohighlight">\(a\)</span> <em>that has this mean and variance;</em></p></li>
+<li><p><span class="math notranslate nohighlight">\(g\)</span> <em>is no less than each of these: if</em> <span class="math notranslate nohighlight">\(V &lt; V_a\)</span>, <em>the skewness of</em> <span class="math notranslate nohighlight">\(P_h\)</span>, <em>or that of the Weibull with the offset</em> <span class="math notranslate nohighlight">\(x_{(1)}\)</span> <em>and this mean and variance, if there is one (either will do); and if</em> <span class="math notranslate nohighlight">\(V_a \le V &lt; V_T\)</span> <em>or</em> <span class="math notranslate nohighlight">\(V_T &lt; V &lt; V_a\)</span>, <em>that of a law of part 2 that has this mean and variance.</em></p></li>
+</ul>
+<p><em>And there is at most one answer if</em> <span class="math notranslate nohighlight">\(V &lt; V_T\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(V &gt; V_T\)</span> <em>there is none with an offset of no more than</em> <span class="math notranslate nohighlight">\(a\)</span> <em>if</em> <span class="math notranslate nohighlight">\(g\)</span> <em>is no less than the skewness of a law of part 2 with this mean and variance, and none with an offset of</em> <span class="math notranslate nohighlight">\(a\)</span> <em>or more if</em> <span class="math notranslate nohighlight">\(g\)</span> <em>is no less than one of the
+two numbers named for</em> <span class="math notranslate nohighlight">\(V &lt; V_a\)</span>.</p>
+<p><em>Proof.</em> <em>1.</em> <span class="math notranslate nohighlight">\(V_h\)</span> strictly falls in <span class="math notranslate nohighlight">\(h\)</span> from <span class="math notranslate nohighlight">\(V_a\)</span> to 0, and <span class="math notranslate nohighlight">\(k / (k + 2) = V / d^2\)</span> gives <span class="math notranslate nohighlight">\(k\)</span>. If <span class="math notranslate nohighlight">\(\gamma \ge a\)</span> then <span class="math notranslate nohighlight">\(V &lt; V_\gamma\)</span> by Theorem 6, so <span class="math notranslate nohighlight">\(\gamma &lt; h\)</span>; else <span class="math notranslate nohighlight">\(\gamma &lt; a &lt; h\)</span>. Compare the Weibull, as the law 1, with <span class="math notranslate nohighlight">\(P_h\)</span>, as the law 2: the slope of the log of the ratio of their densities
+after <span class="math notranslate nohighlight">\(h\)</span> is <span class="math notranslate nohighlight">\(N\)</span> of Theorem 2 with <span class="math notranslate nohighlight">\(\gamma_2 = h\)</span>, <span class="math notranslate nohighlight">\(p_2 = k - 1\)</span> and <span class="math notranslate nohighlight">\(l_2 = 0\)</span>. With <span class="math notranslate nohighlight">\(t = y / (y + g)\)</span> as there</p>
+<div class="math notranslate nohighlight">
+\[Q = p_2 (1 + p_1 t) - p_1 (1 + p_1) t^2 = (1 + p_1 t) \left( p_2 - p_1 (1 + p_1) \frac{t^2}{1 + p_1 t} \right) ,\]</div>
+<p>and <span class="math notranslate nohighlight">\(t^2 / (1 + p_1 t)\)</span> strictly rises. If <span class="math notranslate nohighlight">\(p_1 \ge 0\)</span> the last factor falls, or does not change, so <span class="math notranslate nohighlight">\(A\)</span> rises and then falls, or goes one way: it never takes turns at three points with the first above 0. If <span class="math notranslate nohighlight">\(p_1 &lt; 0\)</span> then <span class="math notranslate nohighlight">\(\gamma \ge a\)</span>. The density of the Weibull given the window goes as that of the power law with
+<span class="math notranslate nohighlight">\((x - \gamma)^{\beta - 1}\)</span> times <span class="math notranslate nohighlight">\(e^{-c (x - \gamma)^\beta}\)</span>, which falls; so its mean <span class="math notranslate nohighlight">\(m\)</span> is below that of this power law, and <span class="math notranslate nohighlight">\(\beta &gt; (m - \gamma) / d &gt; (m - h) / d = k\)</span>. So <span class="math notranslate nohighlight">\(p_2 &lt; p_1 &lt; 0\)</span>. The last factor rises, and at <span class="math notranslate nohighlight">\(t = 1\)</span> it is <span class="math notranslate nohighlight">\(p_2 - p_1 &lt; 0\)</span>. So <span class="math notranslate nohighlight">\(Q &lt; 0\)</span>, and <span class="math notranslate nohighlight">\(A\)</span> strictly falls. So in no case does <span class="math notranslate nohighlight">\(N\)</span> take
+turns at three points with the first above 0. In the proof of Theorem 3 it was shown that <span class="math notranslate nohighlight">\(N\)</span> does so if <span class="math notranslate nohighlight">\(D\)</span> takes turns at four points, or at three with the first below 0. So it takes turns at three, is above 0 at the first, and by Theorem 1, 2 the mean cube of the Weibull is below.</p>
+<p><em>2.</em> Both laws are on all of <span class="math notranslate nohighlight">\((a, b]\)</span>, and <span class="math notranslate nohighlight">\(D\)</span> is 0 at both ends. With <span class="math notranslate nohighlight">\(y = x - \gamma\)</span> and <span class="math notranslate nohighlight">\(g' = \gamma - h\)</span> the slope of the log of the ratio of the densities, times <span class="math notranslate nohighlight">\(y\)</span>, is</p>
+<div class="math notranslate nohighlight">
+\[\varphi(y) = p - l y^\beta + \frac{q \, y}{y + g'} , \qquad y + g' = x - h &gt; 0 .\]</div>
+<p>It is not 0 throughout. The ages of the law with <span class="math notranslate nohighlight">\(q\)</span> have a density whose log has a slope <span class="math notranslate nohighlight">\(-q / (x - h)\)</span> that rises if <span class="math notranslate nohighlight">\(q &gt; 0\)</span> and falls if <span class="math notranslate nohighlight">\(q &lt; 0\)</span>, so by the proof of Theorem 6 <span class="math notranslate nohighlight">\(V &gt; V_T\)</span> in the first case and <span class="math notranslate nohighlight">\(V &lt; V_T\)</span> in the second. So by Theorem 6, 2 is <span class="math notranslate nohighlight">\(\beta &lt; 1\)</span> if <span class="math notranslate nohighlight">\(q &gt; 0\)</span> and <span class="math notranslate nohighlight">\(\beta &gt; 1\)</span> if <span class="math notranslate nohighlight">\(q &lt; 0\)</span>. If <span class="math notranslate nohighlight">\(q g' \le 0\)</span> then <span class="math notranslate nohighlight">\(\varphi\)</span> strictly
+falls. Else its slope is <span class="math notranslate nohighlight">\(\frac{q g'}{(y + g')^2} - l \beta y^{\beta - 1}\)</span>, with <span class="math notranslate nohighlight">\(q g' &gt; 0\)</span>. For <span class="math notranslate nohighlight">\(q &lt; 0\)</span> both of its terms fall, so <span class="math notranslate nohighlight">\(\varphi\)</span> rises and then falls. For <span class="math notranslate nohighlight">\(q &gt; 0\)</span> it has the sign of</p>
+<div class="math notranslate nohighlight">
+\[\log \frac{q g'}{l \beta} + (1 - \beta) \log y - 2 \log (y + g') ,\]</div>
+<p>which rises and then falls, and is below 0 next to <span class="math notranslate nohighlight">\(y = 0\)</span>. So <span class="math notranslate nohighlight">\(\varphi\)</span> falls, rises and falls, from <span class="math notranslate nohighlight">\(p &lt; 0\)</span> at <span class="math notranslate nohighlight">\(y = 0\)</span>. So in each case <span class="math notranslate nohighlight">\(\varphi\)</span> takes turns at three points at most, and is below 0 at the first of three. So <span class="math notranslate nohighlight">\(D\)</span>, as it takes turns at three by Theorem 1, does so at no more, and is above 0 at the first. By Theorem 1, 2 the mean cube of the
+Weibull is below.</p>
+<p><em>The list.</em> The first is Theorem 6, 3, and the second Theorem 7, 3. In the third <span class="math notranslate nohighlight">\(\gamma \le a\)</span> goes with <span class="math notranslate nohighlight">\(\beta &lt; 1\)</span> by Theorem 6, 2, and Theorem 7, 1 says that the mean cube is no less than that with the offset <span class="math notranslate nohighlight">\(a\)</span>; for <span class="math notranslate nohighlight">\(\gamma &gt; a\)</span> Theorem 8, 2 does. For the last let there be an answer, with the offset <span class="math notranslate nohighlight">\(\gamma &lt; x_{(1)}\)</span>. If <span class="math notranslate nohighlight">\(\gamma \ge a\)</span> or <span class="math notranslate nohighlight">\(\beta \ge 1\)</span>, and
+<span class="math notranslate nohighlight">\(V &lt; V_a\)</span>, its skewness is below that of <span class="math notranslate nohighlight">\(P_h\)</span> by part 1; and below that of the Weibull with the offset <span class="math notranslate nohighlight">\(x_{(1)}\)</span>, if that has the mean and the variance, by Theorem 7, 2, as <span class="math notranslate nohighlight">\(\beta_1 &lt; \beta_2 &lt; 1\)</span> is ruled out by Theorem 8, 2 for <span class="math notranslate nohighlight">\(\gamma \ge a\)</span>, and by <span class="math notranslate nohighlight">\(\beta \ge 1\)</span> else. If <span class="math notranslate nohighlight">\(\gamma \ge a\)</span> then <span class="math notranslate nohighlight">\(V &lt; V_a\)</span>, by Theorem 6, 1. What is left is <span class="math notranslate nohighlight">\(\gamma &lt; a\)</span> with <span class="math notranslate nohighlight">\(\beta &lt; 1\)</span>, so that <span class="math notranslate nohighlight">\(V_T &lt; V &lt; V_a\)</span> by Theorem 6, or
+with <span class="math notranslate nohighlight">\(\beta \ge 1\)</span> and <span class="math notranslate nohighlight">\(V_a \le V \le V_T\)</span>. With <span class="math notranslate nohighlight">\(\beta = 1\)</span> the law is <span class="math notranslate nohighlight">\(T\)</span> with <span class="math notranslate nohighlight">\(c &lt; 0\)</span>, so its mean is before the middle of the window and <span class="math notranslate nohighlight">\(V = V_T &lt; V_a\)</span>, which is not
+left. So it is part 2.</p>
+<p><em>How many.</em> By Theorem 8 two answers have both shapes below 1 and one offset before <span class="math notranslate nohighlight">\(a\)</span>, or one has the shape 1 and an offset of no more than <span class="math notranslate nohighlight">\(a\)</span>. By Theorem 6, 2 is <span class="math notranslate nohighlight">\(V \ge V_T\)</span> in both. If <span class="math notranslate nohighlight">\(V &gt; V_T\)</span> an answer with <span class="math notranslate nohighlight">\(\gamma \le a\)</span> has a shape below 1, so part 2 bounds its skewness; and one with
+<span class="math notranslate nohighlight">\(\gamma \ge a\)</span> was bounded above. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>What the package does.</em> With one late entry for all units it reads off Theorem 4 whether there is an answer, and looks for that before the entry between two offsets with the skewness on either side, by Theorem 5; that after it is the one of Theorem 4, 4. With another single
+window it does the same up to the start of the window, and, if what it found has a shape below 1 or if it found none, from there on, where the skewness rises by Theorem 8. If none is found it says that there is none where Theorem 9 does. With more than one window it looks along all offsets, to a million standard deviations before the mean: at the starts of the windows, or at six of them if there are more, at some offsets
+between each two, and where the skewness turns next to that of the ages. An answer is taken if its mean, spread and skewness are those of the ages to <span class="math notranslate nohighlight">\(10^{-6}\)</span> standard deviations. If there is more than one the fit gives the one with the highest likelihood, and names the others. Ages with the
+moments of an Exponential, where no offset can be told, are refused.</p>
+<p><strong>Not proven:</strong> with more than one window, how many answers there can be, and that the look finds them all. With one window that has an end, that there is an answer wherever Theorem 9 does not say that there is none (so it was in each of the samples tried), and that there is a Gumbel, a Weibull with the offset <span class="math notranslate nohighlight">\(a\)</span> and a law of its part 2 for each mean and variance that its list is used for (without one the package says nothing by that line of it).</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="mixture_highest_peak.html" class="btn btn-neutral float-left" title="The Highest Peak of a Mixture of Weibulls" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="multistate.html" class="btn btn-neutral float-right" title="Proofs: Competing Risks and Multi-State Models" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

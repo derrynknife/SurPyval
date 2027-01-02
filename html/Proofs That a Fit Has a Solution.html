@@ -1,0 +1,736 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>When a Fit Has a Solution: the Mathematics &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="The Variance of Aalen’s Additive Model With Weights" href="proofs/aalen_weights.html" />
+    <link rel="prev" title="When a Fit Has a Solution" href="When%20a%20Fit%20Has%20a%20Solution.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">When a Fit Has a Solution: the Mathematics</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-proofs-for-other-models">The proofs for other models</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="proofs/aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="proofs/weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">When a Fit Has a Solution: the Mathematics</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Proofs That a Fit Has a Solution.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="when-a-fit-has-a-solution-the-mathematics">
+<h1>When a Fit Has a Solution: the Mathematics<a class="headerlink" href="#when-a-fit-has-a-solution-the-mathematics" title="Link to this heading"></a></h1>
+<p><strong>Checked by Lean in part.</strong> In Lean: Lemmas 1 and 2; Theorems 1, 2, 3 and 5. In Lean
+with limits: Theorem 4 (left out: that a start better than every flat law exists is
+inside the proof of <cite>looked_best_iff</cite> and has no theorem of its own); Theorem 6 (left
+out: that each slope is computed to within <cite>ρ</cite> is the premise, as on the page: it is
+about rounding). Everything else is worked out here, and Lean has not checked it, also
+where this page calls it proven. <a class="reference internal" href="What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the difference is.</p>
+<p><a class="reference internal" href="When%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution</span></a> says which data have a solution, model by
+model. This page works out why, for the location and scale families, and the
+pages in <code class="docutils literal notranslate"><span class="pre">docs/proofs</span></code> do so for the other models. (SurPyval’s answers call this
+page by the name of its file, “Proofs That a Fit Has a Solution”.)</p>
+<p>Every case is written out, so that anyone can follow it with pencil and paper, and
+it can still be wrong. No number of random samples shows that it is right: samples
+are used to look for mistakes, here and in the code that uses it.</p>
+<p>Four statements are wanted for each model and fitting method:</p>
+<ol class="arabic simple">
+<li><p><strong>Existence.</strong> The condition on the data under which there is a best answer,
+and why there is none without it.</p></li>
+<li><p><strong>Uniqueness.</strong> There is one best answer, and no lower peak to be stopped at.
+Not every model has this.</p></li>
+<li><p><strong>Convergence.</strong> A search that climbs gets to the best answer. The argument has
+to say from which starts, and which kind of search.</p></li>
+<li><p><strong>The fit in hand.</strong> A computer rounds, and stops after finitely many steps.
+So whether the numbers it returned are the best answer is a question for each
+fit, and needs an argument of its own.</p></li>
+</ol>
+<p>This page has them for the location and scale families, on any mix of
+failures, running units, units found failed and intervals, without truncation:
+the first in Theorems 2 and 3, the second in Theorem 1, the third in Theorem 4
+and the last in Theorems 5 and 6. Theorem 4 is about one kind of climb, from any
+start, or, where every unit was only found failed or still running, from a start
+better than the same chance of failure at every age. SurPyval’s own searches are
+not shown to be of that kind, and nothing rests on it: each fit is held to
+Theorems 5 and 6, or to one for its own way of fitting, however it was found, on the
+one assumption about computed slopes that is named there.</p>
+<section id="the-families-and-the-data">
+<h2>The families and the data<a class="headerlink" href="#the-families-and-the-data" title="Link to this heading"></a></h2>
+<p>Write <span class="math notranslate nohighlight">\(y\)</span> for the log of the age (Weibull, LogNormal, LogLogistic) or for
+the age itself (Normal, Logistic, Gumbel, GumbelLEV). In each family</p>
+<div class="math notranslate nohighlight">
+\[y = \mu + \sigma W , \qquad \sigma &gt; 0 ,\]</div>
+<p>where <span class="math notranslate nohighlight">\(W\)</span> has a density <span class="math notranslate nohighlight">\(\varphi\)</span> that does not depend on the
+parameters. Let <span class="math notranslate nohighlight">\(\Phi\)</span> be its distribution function and
+<span class="math notranslate nohighlight">\(h = \log \varphi\)</span>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 50.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Family</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(h(w)\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>LogNormal, Normal</p></td>
+<td><p><span class="math notranslate nohighlight">\(-w^2 / 2 - \log \sqrt{2 \pi}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>LogLogistic, Logistic</p></td>
+<td><p><span class="math notranslate nohighlight">\(w - 2 \log(1 + e^w)\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull, Gumbel</p></td>
+<td><p><span class="math notranslate nohighlight">\(w - e^w\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>GumbelLEV</p></td>
+<td><p><span class="math notranslate nohighlight">\(-w - e^{-w}\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>In all four <span class="math notranslate nohighlight">\(\varphi\)</span> is above 0 everywhere, and <span class="math notranslate nohighlight">\(h''\)</span> is continuous
+and below 0 everywhere: <span class="math notranslate nohighlight">\(h\)</span> is <em>strictly concave</em>. Nothing else is used of
+them below.</p>
+<p>Change the parameters to</p>
+<div class="math notranslate nohighlight">
+\[a = \mu / \sigma , \qquad b = 1 / \sigma &gt; 0 , \qquad
+\text{so that} \quad W = b y - a .\]</div>
+<p>This is one-to-one and smooth both ways, so a highest point in
+<span class="math notranslate nohighlight">\((a, b)\)</span> is one in <span class="math notranslate nohighlight">\((\mu, \sigma)\)</span>, or in the Weibull’s
+<span class="math notranslate nohighlight">\((\alpha, \beta)\)</span>, and the other way round.</p>
+<p>There are finitely many rows. Row <span class="math notranslate nohighlight">\(i\)</span>, with the count or weight
+<span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>, says that its unit failed in the range from <span class="math notranslate nohighlight">\(l_i\)</span> to
+<span class="math notranslate nohighlight">\(r_i\)</span>, on the scale of <span class="math notranslate nohighlight">\(y\)</span>, with
+<span class="math notranslate nohighlight">\(-\infty \le l_i &lt; r_i \le \infty\)</span>, or is an exact failure, with the finite
+time <span class="math notranslate nohighlight">\(l_i = r_i = y_i\)</span>. A row that allows every time says nothing and is left
+out. (So is a unit still running at age 0, where <span class="math notranslate nohighlight">\(y\)</span> is the log age:
+<span class="math notranslate nohighlight">\(l_i = -\infty\)</span> and <span class="math notranslate nohighlight">\(r_i = \infty\)</span>.) A DiscreteWeibull’s failure at
+the count <span class="math notranslate nohighlight">\(k\)</span> is the range from <span class="math notranslate nohighlight">\(\log(k - 1)\)</span> to <span class="math notranslate nohighlight">\(\log k\)</span>.
+Some row is left. The log-likelihood is, but for a constant,</p>
+<div class="math notranslate nohighlight">
+\[\ell(a, b) = \sum_{\text{exact}} n_i \left[ \log b + h(b y_i - a) \right]
++ \sum_{\text{ranges}} n_i \log \left[ \Phi(b r_i - a) - \Phi(b l_i - a)
+\right] .\]</div>
+<p>It is finite and continuous for every <span class="math notranslate nohighlight">\(a\)</span> and every <span class="math notranslate nohighlight">\(b &gt; 0\)</span>.</p>
+</section>
+<section id="two-lemmas">
+<h2>Two lemmas<a class="headerlink" href="#two-lemmas" title="Link to this heading"></a></h2>
+<p><strong>Lemma 1.</strong> <em>For</em> <span class="math notranslate nohighlight">\(p &lt; q\)</span> <em>let</em>
+<span class="math notranslate nohighlight">\(g(p, q) = \log \int_p^q \varphi(w) \, dw\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(g\)</span> <em>is concave
+in</em> <span class="math notranslate nohighlight">\((p, q)\)</span>. <em>At the point halfway between</em> <span class="math notranslate nohighlight">\((p_0, q_0)\)</span> <em>and</em>
+<span class="math notranslate nohighlight">\((p_1, q_1)\)</span> <em>it is the mean of its values at the two only if</em>
+<span class="math notranslate nohighlight">\(p_0 = p_1\)</span> <em>and</em> <span class="math notranslate nohighlight">\(q_0 = q_1\)</span>. <em>The same holds where</em> <span class="math notranslate nohighlight">\(p\)</span> <em>is</em>
+<span class="math notranslate nohighlight">\(-\infty\)</span> <em>in both, or</em> <span class="math notranslate nohighlight">\(q\)</span> <em>is</em> <span class="math notranslate nohighlight">\(\infty\)</span> <em>in both.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(I_0\)</span> and <span class="math notranslate nohighlight">\(I_1\)</span> be the two integrals. Let <span class="math notranslate nohighlight">\(T\)</span> map
+the first interval onto the second, rising, such that</p>
+<div class="math notranslate nohighlight">
+\[\frac{1}{I_0} \int_{p_0}^{w} \varphi = \frac{1}{I_1} \int_{p_1}^{T(w)}
+\varphi , \qquad \text{so} \qquad T'(w) = \frac{I_1}{I_0} \,
+\frac{\varphi(w)}{\varphi(T(w))} .\]</div>
+<p>Then <span class="math notranslate nohighlight">\(S(w) = (w + T(w)) / 2\)</span> maps the first interval onto the one halfway.
+There <span class="math notranslate nohighlight">\(S' = (1 + T') / 2 \ge \sqrt{T'}\)</span>, and
+<span class="math notranslate nohighlight">\(\varphi(S) \ge \sqrt{\varphi(w) \, \varphi(T(w))}\)</span>, as <span class="math notranslate nohighlight">\(h\)</span> is
+concave. The integral over the interval halfway is therefore</p>
+<div class="math notranslate nohighlight">
+\[\int \varphi(S(w)) \, S'(w) \, dw \;\ge\; \int \sqrt{\varphi(w) \,
+\varphi(T(w))} \sqrt{\frac{I_1}{I_0} \frac{\varphi(w)}{\varphi(T(w))}} \, dw
+= \sqrt{\frac{I_1}{I_0}} \int_{p_0}^{q_0} \varphi = \sqrt{I_0 I_1} .\]</div>
+<p>So <span class="math notranslate nohighlight">\(g\)</span> halfway is at least the mean of its two values, and a continuous
+function for which this holds is concave. If the two sides are equal, so are
+the two continuous functions under the integrals, at every <span class="math notranslate nohighlight">\(w\)</span>. As
+<span class="math notranslate nohighlight">\(h\)</span> is strictly concave, <span class="math notranslate nohighlight">\(\varphi(S) = \sqrt{\varphi(w)
+\varphi(T(w))}\)</span> needs <span class="math notranslate nohighlight">\(T(w) = w\)</span>. Then the two intervals are the same.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Lemma 2.</strong> <em>There are</em> <span class="math notranslate nohighlight">\(A, B &gt; 0\)</span> <em>with</em>
+<span class="math notranslate nohighlight">\(\varphi(w) \le A e^{-B |w|}\)</span> <em>for every</em> <span class="math notranslate nohighlight">\(w\)</span>. <em>So an interval whose
+points all have</em> <span class="math notranslate nohighlight">\(|w| \ge D\)</span> <em>has a chance of at most</em>
+<span class="math notranslate nohighlight">\((2 A / B) e^{-B D}\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(h\)</span> is concave, and <span class="math notranslate nohighlight">\(e^h\)</span> has a finite integral over the
+whole line. So <span class="math notranslate nohighlight">\(h\)</span> falls somewhere on the right and rises somewhere on the
+left, and it lies below its tangent at each of those points. The two tangents
+are lines that go to <span class="math notranslate nohighlight">\(-\infty\)</span> to the right and to the left.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="concavity-and-uniqueness">
+<h2>Concavity and uniqueness<a class="headerlink" href="#concavity-and-uniqueness" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is concave on</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. <em>It is strictly
+concave if some row is an exact failure, or if the finite ends of the ranges are
+not all the same time. Then it has at most one highest point, no other peak,
+and no other point at which its slope is zero.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\log b\)</span> is concave. <span class="math notranslate nohighlight">\(b y_i - a\)</span>, <span class="math notranslate nohighlight">\(b l_i - a\)</span> and
+<span class="math notranslate nohighlight">\(b r_i - a\)</span> are linear in <span class="math notranslate nohighlight">\((a, b)\)</span>. A concave function of linear
+functions is concave (for the ranges, Lemma 1), and so is a sum.</p>
+<p>Suppose that at the point halfway between <span class="math notranslate nohighlight">\((a, b)\)</span> and <span class="math notranslate nohighlight">\((a', b')\)</span>
+the value is the mean of the two. Then this is so for every row. An exact
+failure gives <span class="math notranslate nohighlight">\(b = b'\)</span> from <span class="math notranslate nohighlight">\(\log b\)</span>, and then
+<span class="math notranslate nohighlight">\(b y_i - a = b' y_i - a'\)</span> from <span class="math notranslate nohighlight">\(h\)</span>, so <span class="math notranslate nohighlight">\(a = a'\)</span>. A range gives
+<span class="math notranslate nohighlight">\(b e - a = b' e - a'\)</span> at each of its finite ends <span class="math notranslate nohighlight">\(e\)</span>, by Lemma 1. Two
+such ends at different times give <span class="math notranslate nohighlight">\(b = b'\)</span> and <span class="math notranslate nohighlight">\(a = a'\)</span>. So the two
+points are the same one, which is strict concavity.</p>
+<p>A strictly concave function is below its tangent plane at every other point.
+Where its slope is zero that plane is level, so the point is the highest, and
+the only one. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="existence">
+<h2>Existence<a class="headerlink" href="#existence" title="Link to this heading"></a></h2>
+<p>A finite time <span class="math notranslate nohighlight">\(t\)</span> <em>explains every row</em> if <span class="math notranslate nohighlight">\(l_i \le t \le r_i\)</span> for all
+<span class="math notranslate nohighlight">\(i\)</span>.</p>
+<p><strong>Theorem 2.</strong> <em>Suppose that some row is an exact failure or a range with two
+finite ends. Then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has a highest point if and only if no single
+time explains every row. There is only one.</em></p>
+<p>(Only one: a range with two finite ends has ends at two times, so Theorem 1
+applies in either case.)</p>
+<p><em>Proof that there is none if a time</em> <span class="math notranslate nohighlight">\(t\)</span> <em>explains every row.</em> From any
+<span class="math notranslate nohighlight">\((a, b)\)</span> go to <span class="math notranslate nohighlight">\((a + s t, \, b + s)\)</span>, with <span class="math notranslate nohighlight">\(s &gt; 0\)</span>. An end
+<span class="math notranslate nohighlight">\(e\)</span> of a range moves from <span class="math notranslate nohighlight">\(b e - a\)</span> to
+<span class="math notranslate nohighlight">\((b e - a) + s (e - t)\)</span>. As <span class="math notranslate nohighlight">\(l_i \le t \le r_i\)</span>, lower ends do not
+rise and upper ends do not fall: no range loses any chance. A range with two
+finite ends has an end that is not <span class="math notranslate nohighlight">\(t\)</span>, and gains. An exact failure is at
+<span class="math notranslate nohighlight">\(t\)</span>, so <span class="math notranslate nohighlight">\(b y_i - a\)</span> stays as it is, and <span class="math notranslate nohighlight">\(\log b\)</span> rises. So
+<span class="math notranslate nohighlight">\(\ell\)</span> is higher at the new point. No point is the highest.</p>
+<p><em>Proof that there is one if no time does.</em> Take any sequence of points
+<span class="math notranslate nohighlight">\((a_k, b_k)\)</span> with <span class="math notranslate nohighlight">\(b_k &gt; 0\)</span> that leaves every closed and bounded set
+of the plane that lies in <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. It is enough to show that <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span> along a part
+of it. For then the points at which <span class="math notranslate nohighlight">\(\ell\)</span> is at least its value at some
+fixed point form a closed and bounded set, and on such a set a continuous
+function has a highest value.</p>
+<p>Let <span class="math notranslate nohighlight">\(N\)</span> be the weight of the exact failures and <span class="math notranslate nohighlight">\(M\)</span> the largest
+value of <span class="math notranslate nohighlight">\(\varphi\)</span>. An exact failure adds at most
+<span class="math notranslate nohighlight">\(n_i (\log b_k + \log M)\)</span>, a range at most 0. Go to a part of the sequence
+on which <span class="math notranslate nohighlight">\(b_k\)</span> tends to some <span class="math notranslate nohighlight">\(b\)</span> from 0 to <span class="math notranslate nohighlight">\(\infty\)</span>, and
+<span class="math notranslate nohighlight">\(m_k = a_k / b_k\)</span> to some <span class="math notranslate nohighlight">\(m\)</span> from <span class="math notranslate nohighlight">\(-\infty\)</span> to
+<span class="math notranslate nohighlight">\(\infty\)</span>, both ends included. There are three ways out.</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(b = 0\)</span>. <em>The law flattens.</em> An exact failure adds at most
+<span class="math notranslate nohighlight">\(n_i (\log b_k + \log M) \to -\infty\)</span>. A range with two finite ends has
+a chance of at most <span class="math notranslate nohighlight">\(M b_k (r_i - l_i) \to 0\)</span>. There is one or the
+other, and no row adds anything that grows.</p></li>
+<li><p><span class="math notranslate nohighlight">\(0 &lt; b &lt; \infty\)</span>. <em>The law moves away.</em> Then
+<span class="math notranslate nohighlight">\(|a_k| \to \infty\)</span>. For an exact failure
+<span class="math notranslate nohighlight">\(|b_k y_i - a_k| \to \infty\)</span>, and for a range with two finite ends both
+go to infinity on the same side. By Lemma 2 its density or its chance goes to
+0. No other row grows.</p></li>
+<li><p><span class="math notranslate nohighlight">\(b = \infty\)</span>. <em>The law gathers at the time</em> <span class="math notranslate nohighlight">\(m\)</span>. Some row’s range
+does not hold <span class="math notranslate nohighlight">\(m\)</span>: if <span class="math notranslate nohighlight">\(m\)</span> is finite, because no time explains every
+row, and if not, because the exact failure or the range with two finite ends
+does not. So there is a <span class="math notranslate nohighlight">\(\delta &gt; 0\)</span> such that, from some <span class="math notranslate nohighlight">\(k\)</span> on,
+every time in that range is at least <span class="math notranslate nohighlight">\(\delta\)</span> from <span class="math notranslate nohighlight">\(m_k\)</span>. As
+<span class="math notranslate nohighlight">\(W = b_k (y - m_k)\)</span>, every <span class="math notranslate nohighlight">\(w\)</span> in it has
+<span class="math notranslate nohighlight">\(|w| \ge b_k \delta\)</span>. By Lemma 2 this row adds at most
+<span class="math notranslate nohighlight">\(n_i (C + \log^+ b_k - B \delta b_k)\)</span>, with a constant <span class="math notranslate nohighlight">\(C\)</span>. All the
+others add at most <span class="math notranslate nohighlight">\(N (\log b_k + |\log M|)\)</span>. A line beats a logarithm:
+the sum goes to <span class="math notranslate nohighlight">\(-\infty\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p></li>
+</ul>
+<p><strong>Theorem 3.</strong> <em>Suppose that every row is a unit found failed</em>
+(<span class="math notranslate nohighlight">\(l_i = -\infty\)</span>) <em>or a unit still running</em> (<span class="math notranslate nohighlight">\(r_i = \infty\)</span>). <em>Let</em>
+<span class="math notranslate nohighlight">\(\bar u\)</span> <em>be the mean</em> <span class="math notranslate nohighlight">\(y\)</span> <em>of the first and</em> <span class="math notranslate nohighlight">\(\bar v\)</span> <em>that of
+the second, by weight. Then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>has a single highest point if and
+only if no single time explains every row and</em> <span class="math notranslate nohighlight">\(\bar u &gt; \bar v\)</span>.</p>
+<p>(With rows of one kind only, some time explains every row, and the means are not
+needed.)</p>
+<p><em>Proof.</em> If a time <span class="math notranslate nohighlight">\(t\)</span> explains every row, the step in the proof of Theorem
+2 loses nothing, and gains where some end is not <span class="math notranslate nohighlight">\(t\)</span>: then no point is the
+highest. If every end is <span class="math notranslate nohighlight">\(t\)</span>, then <span class="math notranslate nohighlight">\(\ell\)</span> depends on
+<span class="math notranslate nohighlight">\(b t - a\)</span> alone: either no point is the highest (only one kind of row), or
+a whole line of them is.</p>
+<p>Now let no time explain every row. Then there are rows of both kinds, and a unit
+found failed at an earlier time than one was still running. With <span class="math notranslate nohighlight">\(n_F\)</span> and
+<span class="math notranslate nohighlight">\(n_R\)</span> the weights of the two kinds and <span class="math notranslate nohighlight">\(n = n_F + n_R\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\ell(a, b) = \sum_F n_i \log \Phi(b u_i - a)
++ \sum_R n_i \log \left[ 1 - \Phi(b v_i - a) \right] ,\]</div>
+<p>which is finite, smooth and, by the proof of Theorem 1, strictly concave for
+<em>every</em> <span class="math notranslate nohighlight">\(a\)</span> and <span class="math notranslate nohighlight">\(b\)</span>, also where <span class="math notranslate nohighlight">\(b \le 0\)</span>. On the line
+<span class="math notranslate nohighlight">\(b = 0\)</span>, where all ages have the same chance of failure, it is highest at
+the <span class="math notranslate nohighlight">\(a_0\)</span> with <span class="math notranslate nohighlight">\(\Phi(-a_0) = n_F / n\)</span>. There the slope in <span class="math notranslate nohighlight">\(a\)</span>
+is 0, and the slope in <span class="math notranslate nohighlight">\(b\)</span> is</p>
+<div class="math notranslate nohighlight">
+\[\sum_F n_i u_i \, \frac{\varphi(-a_0)}{n_F / n}
+- \sum_R n_i v_i \, \frac{\varphi(-a_0)}{n_R / n}
+= n \, \varphi(-a_0) \, (\bar u - \bar v) .\]</div>
+<p><em>If</em> <span class="math notranslate nohighlight">\(\bar u \le \bar v\)</span>: a strictly concave function is below its tangent
+plane, so for <span class="math notranslate nohighlight">\(b &gt; 0\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell(a, b) &lt; \ell(a_0, 0) + b \, n \, \varphi(-a_0) \, (\bar u - \bar v)
+\le \ell(a_0, 0) ,\]</div>
+<p>while <span class="math notranslate nohighlight">\(\ell(a_0, b) \to \ell(a_0, 0)\)</span> as <span class="math notranslate nohighlight">\(b \to 0\)</span>. The flat law is
+approached and never reached. There is no highest point.</p>
+<p><em>If</em> <span class="math notranslate nohighlight">\(\bar u &gt; \bar v\)</span>: look at <span class="math notranslate nohighlight">\(b \ge 0\)</span>, the line
+<span class="math notranslate nohighlight">\(b = 0\)</span> included. No row adds more than 0. Along a sequence that leaves
+every bounded part, either <span class="math notranslate nohighlight">\(b_k\)</span> stays bounded and
+<span class="math notranslate nohighlight">\(|a_k| \to \infty\)</span>, and one of the two kinds of row has a chance that
+goes to 0; or <span class="math notranslate nohighlight">\(b_k \to \infty\)</span>, and the third case of Theorem 2 holds
+(<span class="math notranslate nohighlight">\(m = \infty\)</span> is not in the range of a unit found failed, nor
+<span class="math notranslate nohighlight">\(-\infty\)</span> in that of a running one). So <span class="math notranslate nohighlight">\(\ell \to -\infty\)</span>, and it
+has a highest point on <span class="math notranslate nohighlight">\(b \ge 0\)</span>. It is not on the line <span class="math notranslate nohighlight">\(b = 0\)</span>: the
+best point there is <span class="math notranslate nohighlight">\((a_0, 0)\)</span>, from which <span class="math notranslate nohighlight">\(\ell\)</span> rises into
+<span class="math notranslate nohighlight">\(b &gt; 0\)</span>. So it has <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. By Theorem 1 it is the only one.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="convergence">
+<h2>Convergence<a class="headerlink" href="#convergence" title="Link to this heading"></a></h2>
+<p>A <em>climb</em> goes from a point <span class="math notranslate nohighlight">\(\theta\)</span> to
+<span class="math notranslate nohighlight">\(\theta + s P \nabla \ell(\theta)\)</span>. <span class="math notranslate nohighlight">\(P\)</span> is a symmetric matrix, which
+may change from step to step, with all its eigenvalues between two fixed numbers
+<span class="math notranslate nohighlight">\(0 &lt; \lambda \le \Lambda\)</span> (the unit matrix, or what a Newton or
+quasi-Newton method puts there while it stays within such bounds). The step <span class="math notranslate nohighlight">\(s\)</span> starts at 1 and is halved until
+<span class="math notranslate nohighlight">\(b &gt; 0\)</span> and <span class="math notranslate nohighlight">\(\ell\)</span> has gone up by at least a quarter of
+<span class="math notranslate nohighlight">\(s \, \nabla \ell^{\mathsf T} P \nabla \ell\)</span>.</p>
+<p><strong>Theorem 4.</strong> <em>Where Theorem 2 gives a highest point, a climb converges to it
+from any start with</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. <em>Where Theorem 3 does, a climb converges to
+it from any start that is better than every flat law, that is, above</em>
+<span class="math notranslate nohighlight">\(\ell(a_0, 0)\)</span>. <em>So does a climb in other parameters of the law, if they are
+one-to-one with</em> <span class="math notranslate nohighlight">\((a, b)\)</span> <em>and smooth both ways.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(K\)</span> be the points at which <span class="math notranslate nohighlight">\(\ell\)</span> is at least its value
+at the start. It is closed and bounded, and all of it has <span class="math notranslate nohighlight">\(b &gt; 0\)</span>: for
+Theorem 2 its proof says so, and for Theorem 3 the points with <span class="math notranslate nohighlight">\(b \ge 0\)</span>
+that are as good as the start are a closed and bounded set, which the line
+<span class="math notranslate nohighlight">\(b = 0\)</span> does not meet. (There is such a start: a short way from
+<span class="math notranslate nohighlight">\((a_0, 0)\)</span> into <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, as the slope there is positive.) Every step
+goes up, so the climb stays in <span class="math notranslate nohighlight">\(K\)</span>. Let <span class="math notranslate nohighlight">\(d &gt; 0\)</span> be such that all points within
+<span class="math notranslate nohighlight">\(d\)</span> of <span class="math notranslate nohighlight">\(K\)</span> still have <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, <span class="math notranslate nohighlight">\(L\)</span> the largest curvature
+of <span class="math notranslate nohighlight">\(\ell\)</span> within <span class="math notranslate nohighlight">\(d\)</span> of <span class="math notranslate nohighlight">\(K\)</span>, and <span class="math notranslate nohighlight">\(G\)</span> its steepest slope on
+<span class="math notranslate nohighlight">\(K\)</span>. For <span class="math notranslate nohighlight">\(s \Lambda G \le d\)</span> the whole step is within <span class="math notranslate nohighlight">\(d\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[\ell(\theta + s P \nabla \ell) - \ell(\theta) \;\ge\;
+s \nabla \ell^{\mathsf T} P \nabla \ell
+- \frac{L s^2}{2} |P \nabla \ell|^2 \;\ge\;
+s \nabla \ell^{\mathsf T} P \nabla \ell \left( 1 - \frac{L s \Lambda}{2}
+\right) .\]</div>
+<p>So every <span class="math notranslate nohighlight">\(s\)</span> below <span class="math notranslate nohighlight">\(1 / (L \Lambda)\)</span> and <span class="math notranslate nohighlight">\(d / (\Lambda G)\)</span> is
+accepted, and the halving stops at some <span class="math notranslate nohighlight">\(s \ge s^*\)</span>, with one
+<span class="math notranslate nohighlight">\(s^* &gt; 0\)</span> for the whole climb. Each step then gains at least
+<span class="math notranslate nohighlight">\(s^* \lambda |\nabla \ell|^2 / 4\)</span>. The gains add up to a finite number, as
+<span class="math notranslate nohighlight">\(\ell\)</span> has a highest value. So <span class="math notranslate nohighlight">\(\nabla \ell \to 0\)</span>. Every point that
+the climb gathers at is in <span class="math notranslate nohighlight">\(K\)</span> and has a slope of zero, and by Theorem 1
+only one point has. A sequence in a closed and bounded set that can gather at
+one point only converges to it.</p>
+<p>The proof uses only that <span class="math notranslate nohighlight">\(K\)</span> is closed and bounded and that one point has a
+slope of zero. Both carry over to other smooth parameters, with the open set that
+they range over in the place of <span class="math notranslate nohighlight">\(b &gt; 0\)</span>.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+</section>
+<section id="the-fit-in-hand">
+<h2>The fit in hand<a class="headerlink" href="#the-fit-in-hand" title="Link to this heading"></a></h2>
+<p>Theorem 4 is about exact arithmetic without end. A search on a computer stops
+after some steps, on rounded numbers. What it returned is therefore proven
+afterwards, whatever way it was found.</p>
+<p><strong>Theorem 5.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>be concave, and let</em>
+<span class="math notranslate nohighlight">\(\theta_0, \theta_1, \theta_2\)</span> <em>be points whose slopes</em> <span class="math notranslate nohighlight">\(g_j\)</span> <em>have 0
+in the triangle that they span:</em> <span class="math notranslate nohighlight">\(\sum_j c_j g_j = 0\)</span> <em>with</em>
+<span class="math notranslate nohighlight">\(c_j \ge 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\sum_j c_j = 1\)</span>. <em>Then for every</em> <span class="math notranslate nohighlight">\(\theta\)</span>
+<em>with</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell(\theta) \le \sum_j c_j \left[ \ell(\theta_j)
+- g_j^{\mathsf T} \theta_j \right] .\]</div>
+<p><em>Proof.</em> Each tangent plane is a ceiling:
+<span class="math notranslate nohighlight">\(\ell(\theta) \le \ell(\theta_j) + g_j^{\mathsf T} (\theta - \theta_j)\)</span>.
+Add them up with the weights <span class="math notranslate nohighlight">\(c_j\)</span>. The terms in <span class="math notranslate nohighlight">\(\theta\)</span> cancel.
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>SurPyval takes the points close around the fit <span class="math notranslate nohighlight">\(\theta_0'\)</span>, all with
+<span class="math notranslate nohighlight">\(b &gt; 0\)</span>, and does not subtract log-likelihoods, which on many rows would
+leave few digits. By concavity
+<span class="math notranslate nohighlight">\(\ell(\theta_j) \le \ell(\theta_0') + g_0'^{\mathsf T} (\theta_j -
+\theta_0')\)</span>, with <span class="math notranslate nohighlight">\(g_0'\)</span> the slope at the fit. Put into Theorem 5, this
+gives for every <span class="math notranslate nohighlight">\(\theta\)</span> with <span class="math notranslate nohighlight">\(b &gt; 0\)</span></p>
+<div class="math notranslate nohighlight">
+\[\ell(\theta) - \ell(\theta_0') \;\le\; \sum_j c_j \, (g_0' - g_j)^{\mathsf T}
+(\theta_j - \theta_0') .\]</div>
+<p>The right side needs slopes only.</p>
+<p><strong>What rounding can do.</strong> The slopes are computed, so they are not quite those of
+<span class="math notranslate nohighlight">\(\ell\)</span>, and slopes that cancel as computed need not cancel. Write
+<span class="math notranslate nohighlight">\(\theta = \theta_0' + S p\)</span>, with a matrix <span class="math notranslate nohighlight">\(S\)</span> that can be inverted. The
+code takes one for which <span class="math notranslate nohighlight">\(S S^{\mathsf T}\)</span> is the covariance of the fit, so
+that <span class="math notranslate nohighlight">\(p\)</span> counts standard errors; the proof holds for any. The slopes become
+<span class="math notranslate nohighlight">\(S^{\mathsf T} \nabla \ell\)</span>. With <span class="math notranslate nohighlight">\(d\)</span> parameters the code takes
+<span class="math notranslate nohighlight">\(d + 1\)</span> points <span class="math notranslate nohighlight">\(p_j = \hat g_0 + \eta \, e_j\)</span>. The <span class="math notranslate nohighlight">\(e_j\)</span> are the
+corners of a regular simplex, each of length 1, <span class="math notranslate nohighlight">\(\eta\)</span> is <span class="math notranslate nohighlight">\(10^{-4}\)</span>,
+or <span class="math notranslate nohighlight">\(10^{-5}\)</span> or <span class="math notranslate nohighlight">\(5 \cdot 10^{-4}\)</span> where the points fail the check below, and
+<span class="math notranslate nohighlight">\(\hat g_0\)</span> is the computed slope at the fit. It accepts the points only if
+the computed slopes there satisfy
+<span class="math notranslate nohighlight">\(|\hat g_j + \eta e_j| &lt; \eta / (2 d)\)</span>.</p>
+<p><strong>Theorem 6.</strong> <em>Let every computed slope be within</em> <span class="math notranslate nohighlight">\(\rho &lt; \eta / (2 d)\)</span>
+<em>of the true one, in these units. Then</em> <span class="math notranslate nohighlight">\(\ell\)</span> <em>is nowhere more than</em></p>
+<div class="math notranslate nohighlight">
+\[\max_j \; \left( |\hat g_0 - \hat g_j| + 2 \rho \right) \, |p_j|\]</div>
+<p><em>above its value at the fit.</em></p>
+<p><em>Proof.</em> A closed convex set contains the ball of radius <span class="math notranslate nohighlight">\(r\)</span> around 0 if
+and only if, for every direction <span class="math notranslate nohighlight">\(u\)</span> of length 1, some point <span class="math notranslate nohighlight">\(x\)</span> of
+it has <span class="math notranslate nohighlight">\(u^{\mathsf T} x \ge r\)</span>. The simplex with the corners
+<span class="math notranslate nohighlight">\(-e_j\)</span> contains the ball of radius <span class="math notranslate nohighlight">\(1 / d\)</span>. So for every <span class="math notranslate nohighlight">\(u\)</span>
+some <span class="math notranslate nohighlight">\(j\)</span> has <span class="math notranslate nohighlight">\(-u^{\mathsf T} \eta e_j \ge \eta / d\)</span>, and then
+<span class="math notranslate nohighlight">\(u^{\mathsf T} g_j &gt; \eta / d - \eta / (2 d) - \rho &gt; 0\)</span> for the true slope
+<span class="math notranslate nohighlight">\(g_j\)</span>. So 0 is a mix <span class="math notranslate nohighlight">\(\sum_j c_j g_j\)</span> of the true slopes, with
+<span class="math notranslate nohighlight">\(c_j \ge 0\)</span> and <span class="math notranslate nohighlight">\(\sum_j c_j = 1\)</span>. The bound above holds with those
+<span class="math notranslate nohighlight">\(c_j\)</span>, and a mix of numbers is at most the largest of them:</p>
+<div class="math notranslate nohighlight">
+\[\sum_j c_j \, (g_0 - g_j)^{\mathsf T} p_j \le \max_j |g_0 - g_j| \, |p_j|
+\le \max_j \left( |\hat g_0 - \hat g_j| + 2 \rho \right) |p_j| .
+\quad \blacksquare\]</div>
+<p><strong>Corollary.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(B\)</span> <em>be that number and</em>
+<span class="math notranslate nohighlight">\(r = \eta / d - \max_j |\hat g_j + \eta e_j| - \rho\)</span>, <em>which is above 0. Then</em>
+<span class="math notranslate nohighlight">\(\ell\)</span> <em>is lower than at the fit wherever</em> <span class="math notranslate nohighlight">\(|p| &gt; B / r\)</span>.</p>
+<p><em>Proof.</em> The proof above shows that for every <span class="math notranslate nohighlight">\(u\)</span> of length 1 some <span class="math notranslate nohighlight">\(j\)</span>
+has <span class="math notranslate nohighlight">\(u^{\mathsf T} g_j \ge r\)</span>. Take <span class="math notranslate nohighlight">\(u = -p / |p|\)</span>. The tangent plane at
+that <span class="math notranslate nohighlight">\(\theta_j\)</span> is at most <span class="math notranslate nohighlight">\(B\)</span> above the fit at <span class="math notranslate nohighlight">\(p = 0\)</span>, and has
+fallen by <span class="math notranslate nohighlight">\(r |p| &gt; B\)</span> at <span class="math notranslate nohighlight">\(p\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So where that ball lies in the parameter space, <span class="math notranslate nohighlight">\(\ell\)</span> has a highest point,
+and it is in the ball. The code checks this as well, for a simplex that holds the
+ball. For other models whose log-likelihood is concave, and with slopes computed as
+well as assumed here, it shows that there is a highest point even where no condition
+on the data is proven.</p>
+<p>The number of Theorem 6, with <span class="math notranslate nohighlight">\(\rho = \eta / (4 d)\)</span>, is reported as
+<code class="docutils literal notranslate"><span class="pre">model.maximum_gap</span></code> (raised to the last digit that the log-likelihood itself is
+held to, where that is more). Where it is at most <span class="math notranslate nohighlight">\(10^{-6}\)</span> the fit is
+<code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code>.</p>
+<p><em>What is assumed, and not proven:</em> that each slope is computed to within
+<span class="math notranslate nohighlight">\(\eta / (4 d)\)</span>. For two parameters that is about <span class="math notranslate nohighlight">\(10^{-5}\)</span> standard
+errors, and <span class="math notranslate nohighlight">\(10^{-6}\)</span> where the closest points were needed. A slope is a sum
+over the rows. With terms of some 15 correct digits its rounding is of the order of
+<span class="math notranslate nohighlight">\(10^{-15} \sqrt n\)</span> standard errors for <span class="math notranslate nohighlight">\(n\)</span> rows. It is more where large
+terms cancel, where a narrow interval has a chance that is a small difference of
+two large ones, and where a parameter is so many standard errors from 0 that the
+points themselves are rounded. The check on the slopes above notices errors that
+differ from point to point. An error that is the same at them all it cannot notice.</p>
+</section>
+<section id="what-the-code-does-with-the-conditions">
+<h2>What the code does with the conditions<a class="headerlink" href="#what-the-code-does-with-the-conditions" title="Link to this heading"></a></h2>
+<p>Before a search, Theorems 2 and 3 are applied to the ages as given, with one
+addition: ages are held to about 16 digits, so two that differ by less than one
+part in <span class="math notranslate nohighlight">\(10^{12}\)</span> count as the same age (for the Normal, Logistic and
+Gumbels, ages that differ in their last digits only). So do the ends of two ranges
+that differ by less than that part of the narrower one’s width, and two means that
+differ by as little count as equal. A refusal is the theorem’s answer for the ages
+rounded so. Failures at 1 and at <span class="math notranslate nohighlight">\(1 + 5 \cdot 10^{-13}\)</span>, taken as exact
+numbers, do have a best Weibull, and are refused.</p>
+</section>
+<section id="what-is-not-proven-here">
+<h2>What is not proven here<a class="headerlink" href="#what-is-not-proven-here" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Truncation, covariates, offsets, limited failure populations, zero inflation,
+a known hazard ratio, a parameter held at a value, and the other families and
+models. The other page says what is known of each.</p></li>
+<li><p>For many of them Theorem 1 is false: the likelihood can have several peaks, so
+that no climb is sure to find the highest, and Theorem 4 fails with it. There
+the first and the last of the four statements are what can be had: a condition
+on the data, and a ceiling over every parameter value for the fit in hand.</p></li>
+</ul>
+<p>How many peaks can there be? <a class="reference internal" href="proofs/number_of_peaks.html"><span class="doc">How Many Peaks a Likelihood Can Have</span></a> proves that for most
+models the number is limited for data of a given size, whatever the data, and
+names a model for which three units can give infinitely many.</p>
+</section>
+<section id="the-proofs-for-other-models">
+<h2>The proofs for other models<a class="headerlink" href="#the-proofs-for-other-models" title="Link to this heading"></a></h2>
+<p>Each page has the theorems of one group of models, and says what is not proven.</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="proofs/aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="proofs/weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="When%20a%20Fit%20Has%20a%20Solution.html" class="btn btn-neutral float-left" title="When a Fit Has a Solution" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="proofs/aalen_weights.html" class="btn btn-neutral float-right" title="The Variance of Aalen’s Additive Model With Weights" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

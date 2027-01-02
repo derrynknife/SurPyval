@@ -1,0 +1,568 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>What Is Proven &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Choosing a Model" href="Choosing%20a%20Model.html" />
+    <link rel="prev" title="Quickstart" href="Quickstart.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">What Is Proven</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#why-that-matters">Why that matters</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#proven">Proven</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#solved-and-not-proven">Solved, and not proven</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-this-does-not-say">What this does not say</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#where-to-read-more">Where to read more</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">What Is Proven</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/What Is Proven.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="what-is-proven">
+<h1>What Is Proven<a class="headerlink" href="#what-is-proven" title="Link to this heading"></a></h1>
+<p><em>In short.</em> For many models SurPyval does not search for the best fit. It works the
+answer out, and says how much better any other parameters could be for your data. For
+some of these models the mathematics is <strong>proven</strong>: every step of it has been checked by
+<a class="reference external" href="https://lean-lang.org">Lean</a>, a program that accepts a proof only if nothing is
+missing. Only that is called proven on this page.</p>
+<section id="why-that-matters">
+<h2>Why that matters<a class="headerlink" href="#why-that-matters" title="Link to this heading"></a></h2>
+<p>A fit asks for the parameters that are best by some measure, most often the
+likelihood. The usual way to find them is a search: start somewhere, and climb until
+no step gains anything. A search can go wrong without a sign of it. It can stop too
+soon. It can stop on a peak that is not the highest. And on some data there is no best
+answer at all, so that what comes back is only the place where the search gave up.</p>
+<p>So a SurPyval model says what is known of its own fit:</p>
+<ul class="simple">
+<li><p><strong>Whether it is the best.</strong> <code class="docutils literal notranslate"><span class="pre">model.maximum</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code> only where it was worked
+out, for this fit, how much better any other parameters could be: by at most a
+millionth in the log-likelihood (times the mean weight, if units have weights; for each
+cause, if a model is fitted a cause at a time; and for <code class="docutils literal notranslate"><span class="pre">how=&quot;MPS&quot;</span></code> in the log of the
+product of the spacings). The number is <code class="docutils literal notranslate"><span class="pre">model.maximum_gap</span></code>.</p></li>
+<li><p><strong>Whether there is a best answer.</strong> Data that are known to have none are refused with the
+reason, or fitted with a warning. With an offset, and for a mixture, there often is none
+(a Weibull or a LogNormal with a failure at a known age, say). Then nothing warns:
+<code class="docutils literal notranslate"><span class="pre">model.maximum</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;local</span> <span class="pre">maximum&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">model.maximum_exists</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
+<li><p><strong>What is not known.</strong> Any other word in <code class="docutils literal notranslate"><span class="pre">model.maximum</span></code> means that the fit was not
+shown to be the best (<code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">applicable&quot;</span></code>: it does not maximise a likelihood or a
+product of spacings). <code class="docutils literal notranslate"><span class="pre">model.maximum_check()</span></code> tries harder on request.</p></li>
+</ul>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">surv</span>
+
+<span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="mf">17.88</span><span class="p">,</span> <span class="mf">28.92</span><span class="p">,</span> <span class="mi">33</span><span class="p">,</span> <span class="mf">41.52</span><span class="p">,</span> <span class="mf">42.12</span><span class="p">,</span> <span class="mf">45.6</span><span class="p">,</span> <span class="mf">48.4</span><span class="p">,</span> <span class="mf">51.84</span><span class="p">,</span>
+     <span class="mf">51.96</span><span class="p">,</span> <span class="mf">54.12</span><span class="p">,</span> <span class="mf">55.56</span><span class="p">,</span> <span class="mf">67.8</span><span class="p">,</span> <span class="mf">68.64</span><span class="p">,</span> <span class="mf">68.64</span><span class="p">,</span> <span class="mf">68.88</span><span class="p">,</span> <span class="mf">84.12</span><span class="p">,</span>
+     <span class="mf">93.12</span><span class="p">,</span> <span class="mf">98.64</span><span class="p">,</span> <span class="mf">105.12</span><span class="p">,</span> <span class="mf">105.84</span><span class="p">,</span> <span class="mf">127.92</span><span class="p">,</span> <span class="mf">128.04</span><span class="p">,</span> <span class="mf">173.4</span><span class="p">]</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">maximum</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">maximum_gap</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>verified
+2.5244686138778964e-14
+</pre></div>
+</div>
+</div>
+</div>
+<p>One failure at 100, and a unit still running at 40, have no best Weibull. The higher
+the shape, the likelier the data, without end:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">textwrap</span>
+
+<span class="k">try</span><span class="p">:</span>
+    <span class="n">surv</span><span class="o">.</span><span class="n">Weibull</span><span class="o">.</span><span class="n">fit</span><span class="p">([</span><span class="mi">100</span><span class="p">,</span> <span class="mi">40</span><span class="p">],</span> <span class="n">c</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+<span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">why</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">textwrap</span><span class="o">.</span><span class="n">fill</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">why</span><span class="p">),</span> <span class="mi">80</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>The Weibull likelihood has no maximum on this data: a single failure time (100)
+is consistent with every observation, so a distribution ever more concentrated
+there explains the data ever better, and the fit would run off to a degenerate
+spike. Provide observations that disagree about when the failures happened, or
+fix beta with `fixed={'beta': ...}`.
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="proven">
+<h2>Proven<a class="headerlink" href="#proven" title="Link to this heading"></a></h2>
+<p>Checked by Lean, for any data of the kind named:</p>
+<table class="wrap-cells docutils align-default">
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 34.0%" />
+<col style="width: 42.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>Data</p></th>
+<th class="head"><p>What is proven</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Weibull, LogNormal, LogLogistic, DiscreteWeibull, Normal, Logistic, Gumbel,
+GumbelLEV</p></td>
+<td><p>Any censoring, any weights</p></td>
+<td><p>Which data have a best answer; that there is only one, and no lower peak; that a
+climb with halved steps gets to it; and how much better any other parameters can be
+than those of a fit in hand, however it was found. That is how a fit that was
+searched for is <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code>; those that are solved each have a rule of their own.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull</p></td>
+<td><p>Failures and units still running, watched from the start or from a later age</p></td>
+<td><p>Which data have a best answer; that there is only one; that a search between two ends
+comes near it, and Newton’s steps go to it from there; and how far off a shape can
+still be (watched from the start, also how much likelihood that is). SurPyval’s last
+steps are a quicker kind, not all covered. The answer does not rest on them: the last
+look says how far off the shape is.</p></td>
+</tr>
+<tr class="row-even"><td><p>Gompertz</p></td>
+<td><p>The same</p></td>
+<td><p>Which data have a best answer; that there is only one; how far off a shape can still
+be; and that Newton’s steps go to the best from a near one. How a near one is found
+is not covered, nor SurPyval’s quicker last steps.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Logistic, LogLogistic</p></td>
+<td><p>Any censoring</p></td>
+<td><p>That the method ends at the best answer; and how far off it can still be when it
+stops</p></td>
+</tr>
+<tr class="row-even"><td><p>Their regressions: <code class="docutils literal notranslate"><span class="pre">AFT(LogLogistic)</span></code>, <code class="docutils literal notranslate"><span class="pre">LogisticPO</span></code>, <code class="docutils literal notranslate"><span class="pre">PO(LogLogistic)</span></code></p></td>
+<td><p>Any censoring, any weights; covariates that are not combinations of one another</p></td>
+<td><p>Which data have a best answer; that there is only one; that the method ends at it;
+and how far off it can still be when it stops</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">WeibullPH</span></code>, <code class="docutils literal notranslate"><span class="pre">WeibullAFT</span></code></p></td>
+<td><p>Any censoring, any weights, with at least one failure at a known age or between two
+ages; covariates that are not combinations of one another</p></td>
+<td><p>That there is only one best answer; that the method ends at it; and how far off it
+can still be when it stops. For <code class="docutils literal notranslate"><span class="pre">WeibullPH</span></code> also which data have one, without such
+a failure too.</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull with <code class="docutils literal notranslate"><span class="pre">solve=True</span></code></p></td>
+<td><p>Any censoring, any truncation</p></td>
+<td><p>The limits that no likelihood on a piece of the shapes can pass, by which the best
+of several peaks is known</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull</p></td>
+<td><p>Any censoring, any truncation</p></td>
+<td><p>Which data have a best answer: comparisons of the ages say that there is one, or
+that there is none, and for all other data there is one exactly if some Weibull is as
+likely as a number that is worked out from the data. A fit that is proves that there
+is one; that none is, is left to a search that Lean has not checked
+(<a class="reference internal" href="proofs/truncated.html"><span class="doc">Proofs for Fits to Truncated Data</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull</p></td>
+<td><p>Any censoring, any truncation</p></td>
+<td><p>When there is more than one peak; what two equally high peaks must satisfy; and,
+for two groups that were each inspected once, exactly which data have two
+(<a class="reference internal" href="proofs/equal_peaks.html"><span class="doc">When a Weibull Has Two Peaks, and When They Are Equally High</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull, Gumbel, GumbelLEV</p></td>
+<td><p>Any censoring, any truncation</p></td>
+<td><p>The rules by which the exact number of peaks is counted
+(<a class="reference internal" href="proofs/turning_count.html"><span class="doc">Counting the Peaks by Going Round Them</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull with an offset</p></td>
+<td><p>Any censoring without truncation; or failures and units still running, entered late
+or not</p></td>
+<td><p>That there is no best one of every shape if the first failure is at a known age. The
+rule by which all peaks of the likelihood are found, and how high each can be; and so
+how much better than the fit any other offset, scale and shape can be, with a shape
+(beta) of 1 or more. Where the first failure is known by an age alone the same holds
+over every shape</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull with an offset</p></td>
+<td><p>Any censoring, any truncation</p></td>
+<td><p>How much better than the fit any other offset, scale and shape can be, with a shape
+(beta) of 1 or more; or which limit is better than all of them. Some data seen through
+windows are not settled, and the check says so. Where the first failure is at a known
+age there is no best one of every shape</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull, by product of spacings, <code class="docutils literal notranslate"><span class="pre">how=&quot;MPS&quot;</span></code></p></td>
+<td><p>Any censoring</p></td>
+<td><p>Which data have exactly one best answer, and that it is then the only peak; and that a
+climb with halved steps ends at it (where one failure at most is at a known age and no
+unit failed in an interval, from a start better than every flat law). How far off a
+fit can still be is worked out by a rule of its own that Lean has not checked. In
+windows: that the product is the likelihood of other rows, and so what is proven of
+those</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull with an offset, by product of spacings</p></td>
+<td><p>Any censoring, without truncation</p></td>
+<td><p>Which data have a best answer, where some unit is known to have failed between two
+ages that are both later than the first age by which one had; and the rule for how
+much better than the fit any other offset, scale and shape can be</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull with an offset, by product of spacings</p></td>
+<td><p>Any censoring, any truncation</p></td>
+<td><p>How much better than the fit any other offset, scale and shape can be, with a shape
+(beta) of 1 or more; or which limit is better than all of them. Some data seen through
+windows are not settled, and the check says so. If several units failed at the first
+age, and none is known to have failed before it, there is no best one</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull, by moments, <code class="docutils literal notranslate"><span class="pre">how=&quot;MOM&quot;</span></code></p></td>
+<td><p>Failures at known ages, without truncation</p></td>
+<td><p>Which data have an answer, and that there is only one; and that the five steps of the
+method find its shape</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull, Exponential and Rayleigh, by moments</p></td>
+<td><p>Failures at known ages, seen through windows, one for all or one for each</p></td>
+<td><p>Which data have an answer, and that there is only one. For a Weibull this asks that
+the starts and the ends of the windows rise together, as late entries alone do; with
+other windows some data are known to have an answer, and that there is only one is
+not known</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull, Exponential, Rayleigh, Gamma and LogNormal with an offset, by moments</p></td>
+<td><p>Failures at known ages, without truncation</p></td>
+<td><p>Which data have an answer, and that there is only one; and its offset, which has to be
+before the first failure</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull with an offset, by moments</p></td>
+<td><p>Failures at known ages, with one late entry for all</p></td>
+<td><p>Which data have an answer, how many there are (two at most), and when every offset fits
+equally well</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull with an offset, by moments</p></td>
+<td><p>Failures at known ages, with one window for all that has an end</p></td>
+<td><p>That there are two answers at most, and both only with shapes below 1. Limits of how wide
+the ages can be spread and how far skewed: past any of them there is no answer. Not that
+there is one for all other data</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull, by least squares, <code class="docutils literal notranslate"><span class="pre">how=&quot;MSE&quot;</span></code></p></td>
+<td><p>Any plotted points at two ages or more, without truncation</p></td>
+<td><p>Which plots have a best answer, and the rule for how much nearer the points than the
+fit any other Weibull can be</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull with an offset, by least squares</p></td>
+<td><p>Any plotted points, without truncation</p></td>
+<td><p>How much nearer the points than the fit any other offset, scale and shape can be; or
+that there is no best one, and what the Weibulls come nearer to. The check says
+that it does not know where a law that jumps is as near as any Weibull, as with intervals
+that all overlap, and where the work allowed runs out, as it can with ages that
+span many powers of ten</p></td>
+</tr>
+<tr class="row-even"><td><p>Weibull with an offset, by least squares</p></td>
+<td><p>Units seen through windows, one for all or one for each, where they settle the
+non-parametric curve, with any censoring</p></td>
+<td><p>How much nearer the points than the fit any other offset, scale and shape can be; or
+that there is no best one, and what the Weibulls come nearer to. The check says that it
+does not know where a simpler law is as near as any Weibull, where the work allowed runs
+out, and where the sum of squares worked out a second time is another</p></td>
+</tr>
+<tr class="row-odd"><td><p>Weibull, Gumbel, GumbelLEV, Exponential and Rayleigh, by least squares</p></td>
+<td><p>Units seen through windows, one for all or one for each, where they settle the
+non-parametric curve, with any censoring</p></td>
+<td><p>Which plots have a best answer, and the rule for how much nearer the points than the
+fit any other member can be</p></td>
+</tr>
+<tr class="row-even"><td><p>Normal, LogNormal, Logistic and LogLogistic, by least squares</p></td>
+<td><p>Units seen through windows, as above</p></td>
+<td><p>Which plots have a best answer. Not that the fit is it</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gompertz with <code class="docutils literal notranslate"><span class="pre">solve=True</span></code></p></td>
+<td><p>Any censoring, any truncation</p></td>
+<td><p>The same limits, over a strip of shapes and for hazards that fall steeply</p></td>
+</tr>
+<tr class="row-even"><td><p>Exponential, Rayleigh</p></td>
+<td><p>Any censoring, any truncation</p></td>
+<td><p>That there is one peak at most</p></td>
+</tr>
+<tr class="row-odd"><td><p>LogNormal</p></td>
+<td><p>Failures and units still running, entered late</p></td>
+<td><p>Which data have a best answer</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">KaplanMeier</span></code></p></td>
+<td><p>Failures and units still running, entered late or not</p></td>
+<td><p>Which data have a best answer, and that the curve is then the most likely of all
+distributions</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Turnbull</span></code> with <code class="docutils literal notranslate"><span class="pre">turnbull_estimator=&quot;Kaplan-Meier&quot;</span></code> (not the default)</p></td>
+<td><p>Any censoring</p></td>
+<td><p>That there is a best answer; how much more likely any other curve can be; and that
+the steps of the EM algorithm bring the likelihood to the best</p></td>
+</tr>
+<tr class="row-even"><td><p>Aalen-Johansen (competing risks)</p></td>
+<td><p>Failures of known causes and units still running, entered late or not</p></td>
+<td><p>Which data have a best answer, and that the incidences are then the most likely</p></td>
+</tr>
+<tr class="row-odd"><td><p>Probability plot, <code class="docutils literal notranslate"><span class="pre">how=&quot;MPP&quot;</span></code>, without an offset</p></td>
+<td><p>Points that rise with age</p></td>
+<td><p>That one line is the best by least squares, and that it rises</p></td>
+</tr>
+<tr class="row-even"><td><p>Probability plot, <code class="docutils literal notranslate"><span class="pre">how=&quot;MPP&quot;</span></code>, of a Weibull, LogNormal or LogLogistic with an
+offset</p></td>
+<td><p>Points that rise with age, at three different ages or more</p></td>
+<td><p>Which plots have a best offset, the one with the highest correlation; the rule for how
+much higher that of any other offset can be than the fit’s; and the rule by which a
+plot is known to have no best offset</p></td>
+</tr>
+</tbody>
+</table>
+<p><em>Any censoring</em> is any mix of failures at known ages, units still running, units found
+failed, and failures between two ages. <em>Any truncation</em> is any late entry and any end of
+the time watched, of each unit’s own.</p>
+</section>
+<section id="solved-and-not-proven">
+<h2>Solved, and not proven<a class="headerlink" href="#solved-and-not-proven" title="Link to this heading"></a></h2>
+<p>These too are worked out without a general search. The mathematics is written out in
+full, and <strong>Lean has not checked it</strong>. These fits say how much better any other parameters
+could be:</p>
+<ul class="simple">
+<li><p>Gumbel, on failures and units still running, entered late or not; and GumbelLEV, on
+failures and units found failed: which data have a best answer, and that there is only
+one, is proven, and the rule for the fit is not (without truncation);</p></li>
+<li><p>Normal and LogNormal, on any censoring (the same is proven of them), or on failures seen
+through any windows, or on failures and units still running that entered late;</p></li>
+<li><p>Gamma, on failures and units still running;</p></li>
+<li><p>Uniform, on any censoring and any truncation;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fit(...,</span> <span class="pre">solve=True)</span></code> for a Gumbel and a GumbelLEV; and, without truncation, for an
+ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the
+simpler laws that the family comes near to. Else the fit is that of the search, and says
+so. Every <code class="docutils literal notranslate"><span class="pre">solve=True</span></code> gives up after about half a minute;</p></li>
+<li><p>fits by product spacing, <code class="docutils literal notranslate"><span class="pre">how=&quot;MPS&quot;</span></code>, for a Weibull, Gumbel, GumbelLEV, Normal,
+LogNormal, Logistic and LogLogistic (for the Weibull the table says what is proven).</p></li>
+</ul>
+<p>These do not say it:</p>
+<ul class="simple">
+<li><p>fits by moments, <code class="docutils literal notranslate"><span class="pre">how=&quot;MOM&quot;</span></code>, for a LogLogistic (a Weibull’s are proven);</p></li>
+<li><p>most likelihood-ratio bounds of a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic
+and LogLogistic and of the regressions above, on data without truncation and with a unit
+known to have failed at an age or between two (<a class="reference internal" href="proofs/direct_lr_bounds.html"><span class="doc">Likelihood-Ratio Bounds Without a Search</span></a>). Other
+bounds are searched for, and <a class="reference internal" href="Trusting%20a%20Bound.html"><span class="doc">How Far to Trust a Confidence Bound</span></a> says how to check one.</p></li>
+</ul>
+<p>All other fits are searched for. Many of them are looked at afterwards in the same way,
+and say <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code> where nothing can be better. For some of these the argument is not
+written out yet, and <code class="docutils literal notranslate"><span class="pre">model.maximum_check()</span></code> says which. <a class="reference internal" href="Proof%20Record.html"><span class="doc">Proof Record</span></a> says of every
+model what is proven, with the names of the Lean theorems; what is worked out and not
+checked by Lean; what is only argued; and what is open.</p>
+</section>
+<section id="what-this-does-not-say">
+<h2>What this does not say<a class="headerlink" href="#what-this-does-not-say" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>It does not say that the model is right.</strong> The best Weibull for your data is the best
+<em>Weibull</em>. Whether a Weibull describes them is another question: see
+<a class="reference internal" href="Model%20Diagnostics.html"><span class="doc">Model Diagnostics</span></a>.</p></li>
+<li><p><strong>The best answer is not the true one.</strong> With few failures the best parameters can be far
+from those of the units still to come. The bounds show how far, at the level you ask for.</p></li>
+<li><p><strong>Some data are refused that may have a best answer</strong>, by a rule of thumb.
+<a class="reference internal" href="When%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution</span></a> says where.</p></li>
+<li><p><strong>Lean has checked the mathematics, and not the program.</strong> That SurPyval works out the
+numbers which the theorems speak of was read and tested. The theorems are about exact
+numbers, and a computer rounds: the margin for it that goes into <code class="docutils literal notranslate"><span class="pre">&quot;verified&quot;</span></code> is an
+estimate, but for the fits whose numbers are enclosed, which <a class="reference internal" href="Proof%20Record.html"><span class="doc">Proof Record</span></a> names.</p></li>
+<li><p><strong>What Lean has not checked can be wrong.</strong> It has not been published or peer reviewed
+either. A mistake found in it is worth an
+<a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">issue</a>.</p></li>
+</ul>
+</section>
+<section id="where-to-read-more">
+<h2>Where to read more<a class="headerlink" href="#where-to-read-more" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference external" href="https://github.com/derrynknife/SurPyval/tree/main/docs/proofs/lean">The Lean proofs</a>:
+what each one says in plain words, and how to check them yourself.</p></li>
+<li><p><a class="reference external" href="https://github.com/derrynknife/SurPyval/blob/main/SOLVED_MODELS.md">SOLVED_MODELS.md</a>:
+each solved model with its Lean theorems on one sheet.</p></li>
+<li><p><a class="reference internal" href="When%20a%20Fit%20Has%20a%20Solution.html"><span class="doc">When a Fit Has a Solution</span></a>: for each model, which data have a best answer.</p></li>
+<li><p><a class="reference internal" href="Proof%20Record.html"><span class="doc">Proof Record</span></a>: every model, kind of data and way to fit.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Quickstart.html" class="btn btn-neutral float-left" title="Quickstart" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Choosing%20a%20Model.html" class="btn btn-neutral float-right" title="Choosing a Model" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

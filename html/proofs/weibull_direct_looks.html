@@ -1,0 +1,560 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Weibull Shape Without a Search &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The Weibull Regression Without a Search" href="weibull_direct_regressions.html" />
+    <link rel="prev" title="The Weibull Shape With Late Entry" href="weibull_direct_late.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">The Weibull Shape Without a Search</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-equation">The equation</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#no-formula-with-roots">No formula with roots</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-fixed-number-of-passes">A fixed number of passes</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-answer-as-a-sum">The answer as a sum</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-answer-as-a-product">The answer as a product</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#earlier-work">Earlier work</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#rounding">Rounding</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">The Weibull Shape Without a Search</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/weibull_direct_looks.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="the-weibull-shape-without-a-search">
+<h1>The Weibull Shape Without a Search<a class="headerlink" href="#the-weibull-shape-without-a-search" title="Link to this heading"></a></h1>
+<p><strong>Checked by Lean in part.</strong> In Lean: Theorems 6 and 7. In Lean with limits: Lemma 1
+(left out: (a)). Everything else is worked out here, and Lean has not checked it, also
+where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the difference is.</p>
+<p><em>In plain words.</em> The best Weibull for failures at known ages, with or without units still running, is found by solving one equation for the shape. Can the answer be written down instead?</p>
+<ul class="simple">
+<li><p><strong>Not with</strong> <span class="math notranslate nohighlight">\(+, -, \times, /\)</span> <strong>and roots.</strong> With failures at three different ages or more no such formula in the logs of the ages gives the best shape, whatever constants are in it (Theorems 1 and 2).</p></li>
+<li><p><strong>As a sum, yes.</strong> The best shape is a convergent sum, whose terms are made of weighted power sums of the log ages. From the right one of some places known beforehand twenty terms are enough for <em>every</em> complete sample (Theorem 4), and for a complete sample there is a sum that converges from any
+place, though it is no way to work (Theorem 5).</p></li>
+<li><p><strong>As a product, faster.</strong> From such a place each further factor doubles or triples the number of right digits, for all data (Theorem 6). From a plain start it can jump to and fro without end, as was found by computation. If two ends are kept it cannot, and the number of looks has a bound (Theorem 7).</p></li>
+<li><p><strong>And a search is not needed.</strong> One exponential for each age, a number of passes over the data that is known before the first, and a formula: but for the rounding of the computer the result is within <span class="math notranslate nohighlight">\(10^{-15}\)</span> of the best shape, in
+parts of itself, for <em>every</em> complete sample (Theorem 3). There is no condition on the data and nothing to wait for.</p></li>
+</ul>
+<section id="the-equation">
+<h2>The equation<a class="headerlink" href="#the-equation" title="Link to this heading"></a></h2>
+<p>At the log ages <span class="math notranslate nohighlight">\(y_1 &lt; \dots &lt; y_k\)</span>, <span class="math notranslate nohighlight">\(k \ge 2\)</span>, there are <span class="math notranslate nohighlight">\(n_i\)</span> units, a whole number above 0, <span class="math notranslate nohighlight">\(r_i \ge 0\)</span> of them failed there and the others still running. <span class="math notranslate nohighlight">\(N = \sum n_i\)</span>,
+<span class="math notranslate nohighlight">\(r = \sum r_i \ge 1\)</span>, and <span class="math notranslate nohighlight">\(u_i = y_i - \sum r_l y_l / r\)</span>, the log age less the mean one of the failures. <span class="math notranslate nohighlight">\(M = \max u_i\)</span>. We ask that <span class="math notranslate nohighlight">\(M &gt; 0\)</span>: some unit is
+older than the mean of the failures. (If not, all failures are at the greatest age, and there is no best shape.) With the scale at its best the slope of the log-likelihood in the shape <span class="math notranslate nohighlight">\(b\)</span> is <span class="math notranslate nohighlight">\(- r \, G(b)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[G(b) = K'(b) - \frac1b , \qquad K(b) = \log \sum_i n_i e^{b u_i} ,\]</div>
+<p>so the best shape <span class="math notranslate nohighlight">\(b^*\)</span> is the root of <span class="math notranslate nohighlight">\(G\)</span>, which is that of</p>
+<div class="math notranslate nohighlight">
+\[\sum_i n_i (b u_i - 1) e^{b u_i} = 0 . \qquad (1)\]</div>
+<p>The scale is then <span class="math notranslate nohighlight">\((\sum n_i x_i^{b} / r)^{1/b}\)</span>.</p>
+<p><strong>Lemma 1.</strong> <em>(a)</em> <span class="math notranslate nohighlight">\(G\)</span> <em>has one root</em> <span class="math notranslate nohighlight">\(b^* &gt; 0\)</span>, <em>and rises by at least</em> <span class="math notranslate nohighlight">\(1/b - 1/b'\)</span> <em>from</em> <span class="math notranslate nohighlight">\(b\)</span> <em>to</em> <span class="math notranslate nohighlight">\(b' &gt; b\)</span>. <em>(b) For every</em> <span class="math notranslate nohighlight">\(b &gt; 0\)</span></p>
+<div class="math notranslate nohighlight">
+\[\left| \frac{b}{b^*} - 1 \right| \le | b K'(b) - 1 | .\]</div>
+<p><em>(c) With</em> <span class="math notranslate nohighlight">\(n_M\)</span> <em>units at the greatest age, and</em> <span class="math notranslate nohighlight">\(W\)</span> <em>Lambert’s function,</em> <span class="math notranslate nohighlight">\(W e^{W} = x\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[1 &lt; b^* M \le B := 1 + W \left( \frac{N - n_M}{e \, n_M} \right) .\]</div>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(K''\)</span> is the variance of <span class="math notranslate nohighlight">\(u\)</span> under the weights <span class="math notranslate nohighlight">\(n_i e^{b u_i}\)</span>, above 0, so <span class="math notranslate nohighlight">\(G' &gt; 1 / b^2\)</span>. <span class="math notranslate nohighlight">\(G \to - \infty\)</span> as <span class="math notranslate nohighlight">\(b \to 0\)</span>, and <span class="math notranslate nohighlight">\(G \to M &gt; 0\)</span> as <span class="math notranslate nohighlight">\(b \to \infty\)</span>.</p>
+<ol class="loweralpha simple" start="2">
+<li><p>By (a) <span class="math notranslate nohighlight">\(|G(b)| = |G(b) - G(b^*)| \ge |1 / b^* - 1 / b|\)</span>. Multiply by <span class="math notranslate nohighlight">\(b\)</span>.</p></li>
+</ol>
+<p>(c) <span class="math notranslate nohighlight">\(1 / b^* = K'(b^*)\)</span> is a weighted mean of the <span class="math notranslate nohighlight">\(u_i\)</span>, which are not all <span class="math notranslate nohighlight">\(M\)</span>. So it is below <span class="math notranslate nohighlight">\(M\)</span>. Let <span class="math notranslate nohighlight">\(V = b^* M\)</span> and <span class="math notranslate nohighlight">\(v_i = b^* u_i\)</span>. By (1)
+<span class="math notranslate nohighlight">\(n_M (V - 1) e^V = \sum_{u_i &lt; M} n_i (1 - v_i) e^{v_i} \le N - n_M\)</span>, as <span class="math notranslate nohighlight">\((1 - v) e^v \le 1\)</span>. Divide by <span class="math notranslate nohighlight">\(e \, n_M\)</span>: <span class="math notranslate nohighlight">\((V - 1) e^{V - 1} \le (N - n_M) / (e \, n_M)\)</span>, and <span class="math notranslate nohighlight">\(W\)</span> rises. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><span class="math notranslate nohighlight">\(B\)</span> is 2.1 for ten ages, one unit at each, 5.4 for a thousand and 11.5 for a million.</p>
+</section>
+<section id="no-formula-with-roots">
+<h2>No formula with roots<a class="headerlink" href="#no-formula-with-roots" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>If the log ages are algebraic numbers, for instance fractions,</em> <span class="math notranslate nohighlight">\(b^*\)</span> <em>is transcendental. So no expression in the log ages made with</em> <span class="math notranslate nohighlight">\(+, -, \times, /\)</span>, <em>roots and algebraic constants gives it on any
+such sample.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(b^*\)</span> be algebraic. Then so are the numbers <span class="math notranslate nohighlight">\(b^* u_i\)</span>, and they are all different. By the theorem of Lindemann and Weierstrass their exponentials are linearly independent over the algebraic numbers. The factors
+<span class="math notranslate nohighlight">\(n_i (b^* u_i - 1)\)</span> in (1) are algebraic, so they are all 0, and <span class="math notranslate nohighlight">\(b^* u_i = 1\)</span> for every <span class="math notranslate nohighlight">\(i\)</span>. But there are two different ones. An expression of the kind named is an algebraic number at algebraic log ages. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>This leaves formulas with other constants. For two ages there is one. (1) has there one unknown but for a factor, and with one failure at each <span class="math notranslate nohighlight">\(b^* = 2.39936 / (y_2 - y_1)\)</span>, where the number is <span class="math notranslate nohighlight">\(2 a\)</span> with
+<span class="math notranslate nohighlight">\(a \tanh a = 1\)</span>. For three ages there is none:</p>
+<p><strong>Lemma 2.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(f_1, \dots, f_p\)</span> <em>be algebraic functions of</em> <span class="math notranslate nohighlight">\(t\)</span>, <em>analytic on an interval, and no difference</em> <span class="math notranslate nohighlight">\(f_i - f_l\)</span>, <span class="math notranslate nohighlight">\(i \ne l\)</span>, <em>constant. If</em> <span class="math notranslate nohighlight">\(\sum a_i e^{f_i} = 0\)</span> <em>on the interval with algebraic functions</em> <span class="math notranslate nohighlight">\(a_i\)</span>, <em>analytic there, then every</em> <span class="math notranslate nohighlight">\(a_i = 0\)</span>.</p>
+<p><em>Proof.</em> If not, take such a sum, for any functions of this kind, with the fewest terms that are not 0. Divide it by its first one: it is <span class="math notranslate nohighlight">\(1 + \sum_{i \ge 2} c_i e^{g_i} = 0\)</span> on a shorter interval, with <span class="math notranslate nohighlight">\(g_i = f_i - f_1\)</span> and algebraic <span class="math notranslate nohighlight">\(c_i\)</span>, none 0. There
+is a second term, as 1 is not 0. The slope is <span class="math notranslate nohighlight">\(\sum_{i \ge 2} (c_i' + c_i g_i') e^{g_i} = 0\)</span>, which has fewer terms, and the differences of its exponents are not constant either. So <span class="math notranslate nohighlight">\(c_2' = - c_2 g_2'\)</span>, and <span class="math notranslate nohighlight">\(c_2 e^{g_2}\)</span> is constant. Then <span class="math notranslate nohighlight">\(e^{g_2}\)</span> is an algebraic function. But <span class="math notranslate nohighlight">\(g_2\)</span> is algebraic and not
+constant, so carried on in the complex plane it is infinite at some point, perhaps at infinity. There it is a series in a root <span class="math notranslate nohighlight">\(\tau\)</span> of the distance with finitely many negative powers and at least one, and
+<span class="math notranslate nohighlight">\(e^{g_2}\)</span> has in <span class="math notranslate nohighlight">\(\tau\)</span> infinitely many. An algebraic function has finitely many. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Theorem 2.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(k \ge 3\)</span>. <em>On no open set of the</em> <span class="math notranslate nohighlight">\((y_1, \dots, y_k)\)</span>, <em>with the counts held, is</em> <span class="math notranslate nohighlight">\(b^*\)</span> <em>an algebraic function of them. So no expression in the log ages made with</em> <span class="math notranslate nohighlight">\(+, -, \times, /\)</span>, <em>roots and constants of any kind gives the best shape for all samples of an open set.</em></p>
+<p><em>Proof.</em> Suppose it is one: <span class="math notranslate nohighlight">\(A(y, b^*(y)) = 0\)</span> for a polynomial <span class="math notranslate nohighlight">\(A \ne 0\)</span>, which we may take to have no factor in the <span class="math notranslate nohighlight">\(y\)</span> alone. Hold all log ages but one at values in the open set at which <span class="math notranslate nohighlight">\(A\)</span> is not 0 as a polynomial in the last two unknowns. Call the moving one <span class="math notranslate nohighlight">\(t\)</span>, and its number <span class="math notranslate nohighlight">\(m\)</span>.
+<span class="math notranslate nohighlight">\(b(t) = b^*\)</span> is analytic, by Lemma 1 (a) and the theorem on implicit functions, and algebraic. So are the <span class="math notranslate nohighlight">\(f_i = b \, u_i\)</span>. Their differences are <span class="math notranslate nohighlight">\(b \, (y_i - y_l)\)</span>. In (1) put the terms together whose exponents differ by a constant. By Lemma 2 each group adds up to 0 by itself. A term that is alone in its group
+has <span class="math notranslate nohighlight">\(b \, u_i = 1\)</span>. The mean of the failures, <span class="math notranslate nohighlight">\(\bar y\)</span>, moves with <span class="math notranslate nohighlight">\(t\)</span> at the rate <span class="math notranslate nohighlight">\(r_m / r\)</span>.</p>
+<p><em>1. b is constant.</em> All ages but <span class="math notranslate nohighlight">\(t\)</span> are in one group, and <span class="math notranslate nohighlight">\(t\)</span> is alone. So <span class="math notranslate nohighlight">\(u_m = t - \bar y\)</span> is constant, and it moves at the rate <span class="math notranslate nohighlight">\(1 - r_m / r\)</span>. Then <span class="math notranslate nohighlight">\(r_m = r\)</span>, and <span class="math notranslate nohighlight">\(u_m = 0\)</span>, not <span class="math notranslate nohighlight">\(1 / b\)</span>.</p>
+<p><em>2.</em> <span class="math notranslate nohighlight">\(b = c / (t - y_j)\)</span> <em>for some</em> <span class="math notranslate nohighlight">\(j\)</span> <em>and a constant</em> <span class="math notranslate nohighlight">\(c \ne 0\)</span>. The ages <span class="math notranslate nohighlight">\(t\)</span> and <span class="math notranslate nohighlight">\(y_j\)</span> are one group. For any other <span class="math notranslate nohighlight">\(i\)</span>, of which there is one at least, <span class="math notranslate nohighlight">\(b (y_i - y_l)\)</span> is not constant for <span class="math notranslate nohighlight">\(l \ne i\)</span>: for <span class="math notranslate nohighlight">\(l \ne m\)</span> it is a constant over <span class="math notranslate nohighlight">\(t - y_j\)</span>, and
+<span class="math notranslate nohighlight">\(b (y_i - t) = - c + c (y_i - y_j) / (t - y_j)\)</span>. So <span class="math notranslate nohighlight">\(i\)</span> is alone, and <span class="math notranslate nohighlight">\(u_i = 1 / b\)</span>. Two such <span class="math notranslate nohighlight">\(i\)</span> would have the same <span class="math notranslate nohighlight">\(u_i\)</span>, so there is one, and <span class="math notranslate nohighlight">\(k = 3\)</span>. Then <span class="math notranslate nohighlight">\(t - y_j = c (y_i - \bar y)\)</span> for all <span class="math notranslate nohighlight">\(t\)</span>; both sides are linear in <span class="math notranslate nohighlight">\(t\)</span>. At <span class="math notranslate nohighlight">\(t = y_j\)</span> it says
+<span class="math notranslate nohighlight">\(y_i = \bar y\)</span>, where the other two ages are both <span class="math notranslate nohighlight">\(y_j\)</span>: <span class="math notranslate nohighlight">\((r_m + r_j)(y_i - y_j) = 0\)</span>. So all failures are at <span class="math notranslate nohighlight">\(y_i\)</span>, and <span class="math notranslate nohighlight">\(u_i = 0\)</span>, not <span class="math notranslate nohighlight">\(1 / b\)</span>.</p>
+<p><em>3. Neither.</em> Then no difference is constant, as <span class="math notranslate nohighlight">\(b (y_i - y_l)\)</span> is constant only in case 1, or in case 2 with one of the two being <span class="math notranslate nohighlight">\(t\)</span>. Every term is alone, and all <span class="math notranslate nohighlight">\(u_i\)</span> are <span class="math notranslate nohighlight">\(1 / b\)</span>. But they differ. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>What this does not say.</strong> Formulas with <span class="math notranslate nohighlight">\(\exp\)</span> and <span class="math notranslate nohighlight">\(\log\)</span>, of the log ages or of what is made of them, are <strong>not excluded</strong>, and nor are those in the ages and their logs together. Nothing here shows that there is one. Theorems 3 and 4 are as near as this page comes: they have one exponential for each age.</p>
+</section>
+<section id="a-fixed-number-of-passes">
+<h2>A fixed number of passes<a class="headerlink" href="#a-fixed-number-of-passes" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(q = 8\)</span> and <span class="math notranslate nohighlight">\(d = 16\)</span>. The numbers <span class="math notranslate nohighlight">\(b_j = j / (q M)\)</span>, <span class="math notranslate nohighlight">\(j = q, q + 1, \dots, J = \lceil q B \rceil\)</span>, go from below <span class="math notranslate nohighlight">\(b^*\)</span> to it or beyond, by Lemma 1 (c).</p>
+<ol class="arabic">
+<li><p><em>One exponential for each age:</em> <span class="math notranslate nohighlight">\(w_i = e^{u_i / (q M)}\)</span>. The weights at <span class="math notranslate nohighlight">\(b_j\)</span> are the powers <span class="math notranslate nohighlight">\(w_i^j\)</span>, by multiplications.</p></li>
+<li><p><em>The place.</em> Find <span class="math notranslate nohighlight">\(j &lt; J\)</span> with <span class="math notranslate nohighlight">\(G(b_j) \le 0 \le G(b_{j+1})\)</span>. As <span class="math notranslate nohighlight">\(G\)</span> rises, halving does it, in at most <span class="math notranslate nohighlight">\(\lceil \log_2 (J - q) \rceil\)</span> looks at the sign of <span class="math notranslate nohighlight">\(\sum n_i (b_l u_i - 1) w_i^l\)</span>.</p></li>
+<li><p><em>The sums.</em> With <span class="math notranslate nohighlight">\(v_i = b_j u_i\)</span>: <span class="math notranslate nohighlight">\(m_l = \sum_i n_i w_i^j v_i^l\)</span> for <span class="math notranslate nohighlight">\(l = 0, \dots, d + 1\)</span>.</p></li>
+<li><p><em>The answer.</em> <span class="math notranslate nohighlight">\(\hat b = (1 + \delta) b_j\)</span>, with <span class="math notranslate nohighlight">\(\delta\)</span> a root in <span class="math notranslate nohighlight">\([0, 1/j]\)</span> of the polynomial</p>
+<div class="math notranslate nohighlight">
+\[P(\delta) = \sum_{l = 0}^{d} \frac{\delta^l}{l!} \left[ (1 + \delta) \, m_{l + 1} - m_l \right] ,\]</div>
+<p>or <span class="math notranslate nohighlight">\(\delta = 1/j\)</span> if there is none. The data are not needed for it.</p>
+</li>
+</ol>
+<p>The number of passes depends on <span class="math notranslate nohighlight">\(N / n_M\)</span> alone, through <span class="math notranslate nohighlight">\(B\)</span>: with one unit at the greatest age, one for the exponentials, at most 6 looks for a thousand units and at most 7 for a million, a few multiplications for the powers, and 18 sums.</p>
+<p><strong>Theorem 3.</strong> <em>For all data with</em> <span class="math notranslate nohighlight">\(M &gt; 0\)</span></p>
+<div class="math notranslate nohighlight">
+\[\left| \frac{\hat b}{b^*} - 1 \right| \le 9 \cdot 10^{-16} \, \frac{N}{r} + 2 \cdot 10^{-30} \, B ,\]</div>
+<p><em>but for rounding. For a complete sample</em> <span class="math notranslate nohighlight">\(N / r = 1\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(G(b_q) &lt; 0\)</span>, as <span class="math notranslate nohighlight">\(b_q = 1 / M &lt; b^*\)</span>, and <span class="math notranslate nohighlight">\(G(b_J) \ge 0\)</span>, so there is a <span class="math notranslate nohighlight">\(j\)</span>. For <span class="math notranslate nohighlight">\(0 \le \delta \le 1/j\)</span> and <span class="math notranslate nohighlight">\(b = (1 + \delta) b_j\)</span> let</p>
+<div class="math notranslate nohighlight">
+\[\Phi(\delta) = \sum_i n_i \left( (1 + \delta) v_i - 1 \right) e^{(1 + \delta) v_i} , \qquad D(\delta) = \sum_i n_i e^{(1 + \delta) v_i} .\]</div>
+<p>Then <span class="math notranslate nohighlight">\(b K'(b) - 1 = \Phi / D\)</span>, and by Lemma 1 (b) this bounds the error. <span class="math notranslate nohighlight">\(P\)</span> is <span class="math notranslate nohighlight">\(\Phi\)</span> with <span class="math notranslate nohighlight">\(e^{\delta v}\)</span> cut after the power <span class="math notranslate nohighlight">\(d\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[\Phi(\delta) - P(\delta) = \sum_i n_i \left( (1 + \delta) v_i - 1 \right) e^{v_i} \, \rho(\delta v_i) , \qquad \rho(x) = \sum_{l &gt; d} \frac{x^l}{l!} , \quad |\rho(x)| \le \frac{|x|^{p}}{p!} \max(1, e^x) ,\]</div>
+<p>with <span class="math notranslate nohighlight">\(p = d + 1 = 17\)</span>. So <span class="math notranslate nohighlight">\(P(0) = \Phi(0) \le 0\)</span>. If <span class="math notranslate nohighlight">\(P\)</span> has a root <span class="math notranslate nohighlight">\(\delta\)</span> in <span class="math notranslate nohighlight">\([0, 1/j]\)</span>, <span class="math notranslate nohighlight">\(|\Phi(\delta)|\)</span> is the size of this difference. If not, <span class="math notranslate nohighlight">\(P &lt; 0\)</span> at <span class="math notranslate nohighlight">\(1/j\)</span>, where <span class="math notranslate nohighlight">\(\Phi \ge 0\)</span>, and <span class="math notranslate nohighlight">\(\Phi\)</span> is there at most the difference. So it is left to bound the difference over <span class="math notranslate nohighlight">\(D\)</span>.</p>
+<p><em>Units with</em> <span class="math notranslate nohighlight">\(v_i = - s &lt; 0\)</span>. Each has at most</p>
+<div class="math notranslate nohighlight">
+\[e^{-s} \left( 1 + (1 + \delta) s \right) \frac{(\delta s)^p}{p!} \le \delta^p \left[ \frac{1}{p!} \left( \frac{p}{e} \right)^p + \frac{1 + \delta}{p!} \left( \frac{p + 1}{e} \right)^{p + 1} \right] \le \delta^p \left[
+\frac{1}{\sqrt{2 \pi p}} + (1 + \delta) \sqrt{\frac{p + 1}{2 \pi}} \right] ,\]</div>
+<p>as <span class="math notranslate nohighlight">\(s^a e^{-s}\)</span> is highest at <span class="math notranslate nohighlight">\(s = a\)</span>, and <span class="math notranslate nohighlight">\(a! \ge \sqrt{2 \pi a} \, (a / e)^a\)</span>. With <span class="math notranslate nohighlight">\(\delta \le 1/8\)</span> that is at most <span class="math notranslate nohighlight">\(8^{-17} \cdot 2.01 &lt; 9 \cdot 10^{-16}\)</span>. There are at most <span class="math notranslate nohighlight">\(N\)</span> of them. The mean of <span class="math notranslate nohighlight">\(v\)</span> over the failures is 0, so by Jensen’s inequality <span class="math notranslate nohighlight">\(D \ge \sum r_i e^{(1 + \delta) v_i} \ge r\)</span>.</p>
+<p><em>Units with</em> <span class="math notranslate nohighlight">\(v_i \ge 0\)</span>. <span class="math notranslate nohighlight">\(\delta v_i \le \delta b_j M = \delta j / q \le 1/8\)</span>, so <span class="math notranslate nohighlight">\(|\rho| \le 8^{-17} e^{1/8} / 17!\)</span>. And <span class="math notranslate nohighlight">\(|(1 + \delta) v_i - 1| \le \max(1, b M)\)</span>, with <span class="math notranslate nohighlight">\(b \le b_{j+1} \le b^* + 1 / (q M)\)</span>, so at most <span class="math notranslate nohighlight">\(B + \frac18 \le \frac98 B\)</span>. The sum of their <span class="math notranslate nohighlight">\(n_i e^{v_i}\)</span> is at most <span class="math notranslate nohighlight">\(D\)</span>. That is at most <span class="math notranslate nohighlight">\(2 \cdot 10^{-30} B\)</span> in all. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>The numbers 8 and 16.</em> Any others do: the error is of the order of <span class="math notranslate nohighlight">\(q^{-(d + 1)}\)</span>. With 16 and 12 it is below <span class="math notranslate nohighlight">\(4 \cdot 10^{-16} N / r\)</span>, with one look more and four sums fewer.</p>
+<p><em>What it is good for.</em> It is not a faster way. Newton’s steps from a good start mostly need four to six exponentials for each age and few sums, and take less time. What it has is that the work is known beforehand, that every sample is covered, and that, but for rounding, the result needs no test.</p>
+</section>
+<section id="the-answer-as-a-sum">
+<h2>The answer as a sum<a class="headerlink" href="#the-answer-as-a-sum" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(\nu = N / r\)</span>, which is 1 for a complete sample. Take now <span class="math notranslate nohighlight">\(b_j = j / (Q M)\)</span> with a whole number <span class="math notranslate nohighlight">\(Q \ge 64 \nu\)</span>, and <span class="math notranslate nohighlight">\(j \ge Q\)</span> with <span class="math notranslate nohighlight">\(G(b_j) \le 0 \le G(b_{j+1})\)</span>, found by halving as before. With <span class="math notranslate nohighlight">\(v_i = b_j u_i\)</span> let</p>
+<div class="math notranslate nohighlight">
+\[M_l = \frac{\sum_i n_i e^{v_i} v_i^l}{\sum_i n_i e^{v_i}} , \qquad X = \frac{1 - M_1}{M_2} , \qquad c_l = \frac{1}{l \, M_2} \left[ \frac{M_{l+1}}{(l-1)!} + \frac{M_l}{(l-2)!} \right] \; (l \ge 2) .\]</div>
+<p><strong>Theorem 4.</strong> <em>The best shape is</em></p>
+<div class="math notranslate nohighlight">
+\[b^* = b_j \left( 1 + X + a_2 X^2 + a_3 X^3 + \dots \right) , \qquad a_2 = - c_2 , \quad a_3 = 2 c_2^2 - c_3 , \quad \dots ,\]</div>
+<p><em>where</em> <span class="math notranslate nohighlight">\(\sum a_l X^l\)</span>, <span class="math notranslate nohighlight">\(a_1 = 1\)</span>, <em>is the inverse of the power series</em> <span class="math notranslate nohighlight">\(\delta + c_2 \delta^2 + c_3 \delta^3 + \dots\)</span> <em>The sum converges for all data with</em> <span class="math notranslate nohighlight">\(M &gt; 0\)</span>, <em>and what is left after</em> <span class="math notranslate nohighlight">\(L\)</span> <em>terms with</em> <span class="math notranslate nohighlight">\(X\)</span>, <em>in parts of</em> <span class="math notranslate nohighlight">\(b_j\)</span>, <em>is at most</em>
+<span class="math notranslate nohighlight">\(0.21 \cdot 0.19^{L + 1}\)</span>: <em>less than</em> <span class="math notranslate nohighlight">\(2 \cdot 10^{-16}\)</span> <em>for</em> <span class="math notranslate nohighlight">\(L = 20\)</span>.</p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(E\)</span> be the mean under the weights <span class="math notranslate nohighlight">\(n_i e^{v_i}\)</span>, and <span class="math notranslate nohighlight">\(\varphi(\delta) = E[((1 + \delta) v - 1) e^{\delta v}]\)</span>, an entire function. By (1) <span class="math notranslate nohighlight">\(b^* = (1 + \delta^*) b_j\)</span> with <span class="math notranslate nohighlight">\(\varphi(\delta^*) = 0\)</span>. Its slope is</p>
+<div class="math notranslate nohighlight">
+\[\varphi'(\delta) = (1 + \delta) \, E[v^2 e^{\delta v}] ,\]</div>
+<p>so <span class="math notranslate nohighlight">\(\psi(\delta) := (\varphi(\delta) - \varphi(0)) / M_2 = \delta + c_2 \delta^2 + \dots\)</span>, and <span class="math notranslate nohighlight">\(\psi(\delta^*) = (1 - M_1) / M_2 = X\)</span>.</p>
+<p><em>Two bounds that hold for all data.</em> Let <span class="math notranslate nohighlight">\(V = b_j M = j / Q \ge 1\)</span>. Then <span class="math notranslate nohighlight">\(v_i \le V\)</span>, and <span class="math notranslate nohighlight">\(0 \le \delta^* \le 1 / j = 1 / (Q V)\)</span>. For any <span class="math notranslate nohighlight">\(b &gt; 0\)</span>, with <span class="math notranslate nohighlight">\(\omega_i = b u_i\)</span>, the sum of <span class="math notranslate nohighlight">\(n_i e^{\omega_i}\)</span> is at least <span class="math notranslate nohighlight">\(r\)</span>, as in Theorem 3. So under its weights a function <span class="math notranslate nohighlight">\(g(-\omega) \ge 0\)</span> of the units with
+<span class="math notranslate nohighlight">\(\omega &lt; 0\)</span> has a mean of at most <span class="math notranslate nohighlight">\(\nu \sup_{s &gt; 0} e^{-s} g(s)\)</span>.</p>
+<p><em>i.</em> <span class="math notranslate nohighlight">\(M_2 \ge 0.91\)</span>. For <span class="math notranslate nohighlight">\(b\)</span> from <span class="math notranslate nohighlight">\(b_j\)</span> to <span class="math notranslate nohighlight">\(b^*\)</span> let <span class="math notranslate nohighlight">\(m = b K'(b)\)</span>, the mean of <span class="math notranslate nohighlight">\(\omega\)</span>; it is at most 1. In <span class="math notranslate nohighlight">\(\delta\)</span> it has the slope <span class="math notranslate nohighlight">\((m + \text{Var} \, \omega) / (1 + \delta) \le 1 + E \omega^2\)</span>. The units below 0 add at most <span class="math notranslate nohighlight">\(\nu (2/e)^2 &lt; 0.542 \nu\)</span> to the last. Those above add at most <span class="math notranslate nohighlight">\(b^* M \le V + 1/Q\)</span> times
+the mean of the positive part of <span class="math notranslate nohighlight">\(\omega\)</span>, which is <span class="math notranslate nohighlight">\(m\)</span> and that of the negative part, at most <span class="math notranslate nohighlight">\(1 + \nu / e\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[1 - M_1 \le \frac{1}{Q V} \left[ 1 + 0.542 \nu + (V + \tfrac1Q)(1 + 0.368 \nu) \right] \le \frac{1 + 0.542 + 1.016 \cdot 1.368}{64} &lt; 0.046 ,\]</div>
+<p>as <span class="math notranslate nohighlight">\(V, \nu \ge 1\)</span>. And <span class="math notranslate nohighlight">\(M_2 \ge M_1^2 &gt; 0.91\)</span>.</p>
+<p><em>ii.</em> For complex <span class="math notranslate nohighlight">\(\delta\)</span> with <span class="math notranslate nohighlight">\(|\delta| \le t\)</span>, <span class="math notranslate nohighlight">\(t \le 1 / (6 \nu V)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[|\psi'(\delta) - 1| \le \frac{1}{M_2} E \left[ v^2 \left( (1 + t) e^{t |v|} - 1 \right) \right] =: \eta(t) .\]</div>
+<p>For the units with <span class="math notranslate nohighlight">\(v \ge 0\)</span> the bracket is at most <span class="math notranslate nohighlight">\((1 + t) e^{t V} - 1 \le \frac76 e^{1/6} - 1 &lt; 0.379\)</span>, and so is their part of <span class="math notranslate nohighlight">\(\eta\)</span>. For <span class="math notranslate nohighlight">\(v = - s\)</span> it is at most <span class="math notranslate nohighlight">\(t (1 + s) e^{t s}\)</span>. With <span class="math notranslate nohighlight">\(t \le \frac16\)</span> their part is at most</p>
+<div class="math notranslate nohighlight">
+\[\frac{\nu t}{0.91} \left[ \sup_s s^2 e^{- \frac56 s} + \sup_s s^3 e^{- \frac56 s} \right] \le \frac{\nu t}{0.91} \left[ \left( \frac{12}{5 e} \right)^2 + \left( \frac{18}{5 e} \right)^3 \right] &lt; \frac{3.11}{6 \cdot 0.91} &lt; 0.570 .\]</div>
+<p>So <span class="math notranslate nohighlight">\(\eta &lt; 0.949\)</span> at <span class="math notranslate nohighlight">\(t = \rho := 1 / (6 \nu V)\)</span>. <span class="math notranslate nohighlight">\(\eta\)</span> is convex in <span class="math notranslate nohighlight">\(t\)</span> and at <span class="math notranslate nohighlight">\(t = 0\)</span> it is 0, so <span class="math notranslate nohighlight">\(\eta(t) \le \eta(\rho) \, t / \rho\)</span>, and</p>
+<div class="math notranslate nohighlight">
+\[|\psi(\delta) - \delta| \le \int_0^{|\delta|} \eta(t) \, dt \le \tfrac12 \eta(\rho) \frac{|\delta|^2}{\rho} &lt; 0.475 \, \frac{|\delta|^2}{\rho} . \qquad (2)\]</div>
+<p><em>The sum.</em> On the circle <span class="math notranslate nohighlight">\(|\delta| = \rho\)</span> <span class="math notranslate nohighlight">\(|\psi - \delta| &lt; 0.475 \rho\)</span>. So for <span class="math notranslate nohighlight">\(|x| &lt; R := 0.525 \rho\)</span> the equation <span class="math notranslate nohighlight">\(\psi(\delta) = x\)</span> has as many roots in the disc as <span class="math notranslate nohighlight">\(\delta = x\)</span>, one (Rouché), and it is analytic in <span class="math notranslate nohighlight">\(x\)</span>: it is <span class="math notranslate nohighlight">\(\sum a_l x^l\)</span>, and <span class="math notranslate nohighlight">\(|a_l| \le \rho / R^l\)</span> by Cauchy’s bound.</p>
+<p><span class="math notranslate nohighlight">\(\delta^* \le 1 / (64 \nu V) = \frac{6}{64} \rho\)</span>, inside the disc. By (2) <span class="math notranslate nohighlight">\(X = \psi(\delta^*) \le \frac{6}{64} \rho \, (1 + 0.475 \cdot \frac{6}{64}) &lt; 0.0980 \rho &lt; 0.19 R\)</span>. So the sum converges at <span class="math notranslate nohighlight">\(X\)</span>, to the one root in the disc, which is <span class="math notranslate nohighlight">\(\delta^*\)</span>. What is left after <span class="math notranslate nohighlight">\(L\)</span> terms is at most
+<span class="math notranslate nohighlight">\(\rho \sum_{l &gt; L} 0.19^l \le \frac16 \cdot 0.19^{L+1} / 0.81\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>In words.</em> With <span class="math notranslate nohighlight">\(X\)</span> alone this is one step of Newton’s, and each further term adds a power to what is left. The place is chosen so that the whole sum converges, at a rate that is the same for all data. The looks for the place are as in Theorem 3, on a grid eight times as fine: at most three more of them for a complete sample. The numbers 64 and 20 are
+what the proof needs, and are more than most samples do.</p>
+<p><em>An example, for a pocket calculator.</em> Failures at 12, 25, 31, 47 and 60. The mean of the logs is 3.4164524 and <span class="math notranslate nohighlight">\(M = \log 60 - 3.4164524 = 0.6778922\)</span>. The best shape is between the places <span class="math notranslate nohighlight">\(j = 64\)</span> and <span class="math notranslate nohighlight">\(j = 110\)</span>, as <span class="math notranslate nohighlight">\(64 B = 109.9\)</span>. Halving finds <span class="math notranslate nohighlight">\(j = 97\)</span>: the sum in (1) is below 0 there and
+above 0 at 98. So <span class="math notranslate nohighlight">\(b_j = 97 / (64 M) = 2.2357906\)</span>, and</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>age</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(u\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(v = b_j u\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(e^v\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>12</p></td>
+<td><p>-0.931546</p></td>
+<td><p>-2.082741</p></td>
+<td><p>0.124588</p></td>
+</tr>
+<tr class="row-odd"><td><p>25</p></td>
+<td><p>-0.197577</p></td>
+<td><p>-0.441740</p></td>
+<td><p>0.642917</p></td>
+</tr>
+<tr class="row-even"><td><p>31</p></td>
+<td><p>0.017535</p></td>
+<td><p>0.039204</p></td>
+<td><p>1.039983</p></td>
+</tr>
+<tr class="row-odd"><td><p>47</p></td>
+<td><p>0.433695</p></td>
+<td><p>0.969652</p></td>
+<td><p>2.637026</p></td>
+</tr>
+<tr class="row-even"><td><p>60</p></td>
+<td><p>0.677892</p></td>
+<td><p>1.515625</p></td>
+<td><p>4.552265</p></td>
+</tr>
+</tbody>
+</table>
+<p>The weights add up to 8.996779, and the means under them are <span class="math notranslate nohighlight">\(M_1 = 0.9952238\)</span>, <span class="math notranslate nohighlight">\(M_2 = 1.5120951\)</span>, <span class="math notranslate nohighlight">\(M_3 = 1.8975940\)</span>, <span class="math notranslate nohighlight">\(M_4 = 3.1923862\)</span>. Then</p>
+<div class="math notranslate nohighlight">
+\[X = \frac{1 - M_1}{M_2} = 0.00315868 , \quad c_2 = \frac{M_3 + M_2}{2 M_2} = 1.127472 , \quad c_3 = \frac{M_4 / 2 + M_3}{3 M_2} = 0.770187 ,\]</div>
+<p><span class="math notranslate nohighlight">\(a_2 = -1.127472\)</span> and <span class="math notranslate nohighlight">\(a_3 = 1.772198\)</span>. The sum gives, term by term,</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>up to</p></th>
+<th class="head"><p>shape</p></th>
+<th class="head"><p>off by, in parts of itself</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>2.2357906</p></td>
+<td><p><span class="math notranslate nohighlight">\(3 \cdot 10^{-3}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p><span class="math notranslate nohighlight">\(X\)</span></p></td>
+<td><p>2.2428527</p></td>
+<td><p><span class="math notranslate nohighlight">\(1 \cdot 10^{-5}\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p><span class="math notranslate nohighlight">\(X^2\)</span></p></td>
+<td><p>2.2428276</p></td>
+<td><p><span class="math notranslate nohighlight">\(6 \cdot 10^{-8}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p><span class="math notranslate nohighlight">\(X^3\)</span></p></td>
+<td><p>2.2428277239</p></td>
+<td><p><span class="math notranslate nohighlight">\(3 \cdot 10^{-10}\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>The best shape is 2.2428277232, and the scale <span class="math notranslate nohighlight">\((\sum x_i^b / 5)^{1/b} = 39.63706\)</span>.</p>
+<p><strong>Theorem 5.</strong> (From any place.) <em>Let the sample be complete and</em> <span class="math notranslate nohighlight">\(b_0 &gt; 0\)</span> <em>any number. Let</em> <span class="math notranslate nohighlight">\(h(s) = \log ( b K'(b) )\)</span> <em>at</em> <span class="math notranslate nohighlight">\(b = b_0 e^s\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(s(y)\)</span> <em>be its inverse. For</em> <span class="math notranslate nohighlight">\(a &gt; 0\)</span> <em>put</em></p>
+<div class="math notranslate nohighlight">
+\[w(t) = - \frac1a \log (1 - g t) , \qquad g = 1 - e^{-a} , \qquad \log \frac{b^*}{b_0} = \sum_{l \ge 1} \beta_l , \quad \sum_l \beta_l t^l = s \left( h(0) (1 - w(t)) \right) .\]</div>
+<p><em>There is an</em> <span class="math notranslate nohighlight">\(a_0\)</span> <em>that depends on the data and</em> <span class="math notranslate nohighlight">\(b_0\)</span>, <em>such that the sum converges for all</em> <span class="math notranslate nohighlight">\(a &gt; a_0\)</span>, <em>each time geometrically. Every</em> <span class="math notranslate nohighlight">\(\beta_l\)</span> <em>is a finite expression in</em> <span class="math notranslate nohighlight">\(a\)</span>, <span class="math notranslate nohighlight">\(b_0\)</span>, <span class="math notranslate nohighlight">\(h(0)\)</span> <em>and the sums</em> <span class="math notranslate nohighlight">\(\sum n_i e^{b_0 u_i} u_i^p\)</span>, <span class="math notranslate nohighlight">\(p \le l + 1\)</span>.</p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(\sum n_i u_i = 0\)</span> for a complete sample, so <span class="math notranslate nohighlight">\(K'(0) = 0\)</span>, and as <span class="math notranslate nohighlight">\(K'' &gt; 0\)</span>, <span class="math notranslate nohighlight">\(K' &gt; 0\)</span> for <span class="math notranslate nohighlight">\(b &gt; 0\)</span>. So <span class="math notranslate nohighlight">\(h\)</span> is real analytic, and <span class="math notranslate nohighlight">\(h' = 1 + b K'' / K' &gt; 0\)</span>. By Lemma 1 there is an <span class="math notranslate nohighlight">\(s^*\)</span> with <span class="math notranslate nohighlight">\(h(s^*) = 0\)</span>. So the inverse is analytic in a neighbourhood, in the complex plane, of the closed segment between
+<span class="math notranslate nohighlight">\(h(0)\)</span> and 0, and <span class="math notranslate nohighlight">\(s(0) = s^* = \log (b^* / b_0)\)</span>, <span class="math notranslate nohighlight">\(s(h(0)) = 0\)</span>.</p>
+<p><span class="math notranslate nohighlight">\(w(0) = 0\)</span>, <span class="math notranslate nohighlight">\(w(1) = 1\)</span>. For <span class="math notranslate nohighlight">\(|t| \le 1\)</span> the number <span class="math notranslate nohighlight">\(z = 1 - g t\)</span> has <span class="math notranslate nohighlight">\(e^{-a} \le |z| &lt; 2\)</span> and <span class="math notranslate nohighlight">\(|\arg z| &lt; \pi / 2\)</span>. So <span class="math notranslate nohighlight">\(- \log 2 / a &lt; \text{Re} \, w \le 1\)</span> and <span class="math notranslate nohighlight">\(|\text{Im} \, w| &lt; \pi / (2 a)\)</span>. For a large enough <span class="math notranslate nohighlight">\(a\)</span> all <span class="math notranslate nohighlight">\(h(0)(1 - w(t))\)</span> are in that neighbourhood, and as it is open and the disc closed this is true on a somewhat larger disc. So
+<span class="math notranslate nohighlight">\(s(h(0)(1 - w(t)))\)</span> is analytic there, its power series converges geometrically at <span class="math notranslate nohighlight">\(t = 1\)</span>, and its value there is <span class="math notranslate nohighlight">\(s(0)\)</span>. The first <span class="math notranslate nohighlight">\(l\)</span> terms of the series of <span class="math notranslate nohighlight">\(s\)</span> about <span class="math notranslate nohighlight">\(h(0)\)</span> need the first <span class="math notranslate nohighlight">\(l\)</span> of <span class="math notranslate nohighlight">\(h\)</span> about 0, which need the slopes of <span class="math notranslate nohighlight">\(K\)</span> at <span class="math notranslate nohighlight">\(b_0\)</span> up to the order <span class="math notranslate nohighlight">\(l + 1\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>It says that there is such a sum, and is not a way to work.</em> <span class="math notranslate nohighlight">\(a_0\)</span> is not known beforehand, and the larger <span class="math notranslate nohighlight">\(a\)</span> is, the nearer <span class="math notranslate nohighlight">\(g\)</span> is to 1 and the slower the sum, very soon hopelessly. How large <span class="math notranslate nohighlight">\(a_0\)</span> is depends on how far from the real line <span class="math notranslate nohighlight">\(h'\)</span> has its zeros and <span class="math notranslate nohighlight">\(K'\)</span> its zeros and poles. <strong>Not proven:</strong> a bound for it from the data. With units still running <span class="math notranslate nohighlight">\(K'\)</span> can be below 0 at small <span class="math notranslate nohighlight">\(b\)</span>, and the theorem holds for the <span class="math notranslate nohighlight">\(b_0\)</span> with <span class="math notranslate nohighlight">\(K'(b_0) &gt; 0\)</span>, by the same proof.</p>
+</section>
+<section id="the-answer-as-a-product">
+<h2>The answer as a product<a class="headerlink" href="#the-answer-as-a-product" title="Link to this heading"></a></h2>
+<p>In <span class="math notranslate nohighlight">\(s = \log b\)</span> a step is a factor on <span class="math notranslate nohighlight">\(b\)</span>. Let <span class="math notranslate nohighlight">\(m = K'(b)\)</span>, and where <span class="math notranslate nohighlight">\(m &gt; 0\)</span></p>
+<div class="math notranslate nohighlight">
+\[h = \log (b m) , \qquad h' = 1 + g , \quad g = \frac{b K''}{m} , \qquad h'' = g + \frac{b^2 K'''}{m} - g^2 ,\]</div>
+<p>the slopes in <span class="math notranslate nohighlight">\(s\)</span>. The best shape is where <span class="math notranslate nohighlight">\(h = 0\)</span>. Newton’s step and Halley’s are the factors</p>
+<div class="math notranslate nohighlight">
+\[F = \left( \frac{1}{b m} \right)^{1 / (1 + g)} , \qquad F = \exp \left( - \frac{2 h h'}{2 h'^2 - h h''} \right) ,\]</div>
+<p>and with either <span class="math notranslate nohighlight">\(b^* = b_0 F_1 F_2 F_3 \cdots\)</span> where the product converges. After any factor Lemma 1 (b) says how far it is: <span class="math notranslate nohighlight">\(| b / b^* - 1 | \le | b m - 1 |\)</span>.</p>
+<p><strong>Theorem 6.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(b_0 = b_j\)</span> <em>be the place of Theorem 4 on a grid with</em> <span class="math notranslate nohighlight">\(Q \ge 128 \nu\)</span>. <em>Then both products converge to</em> <span class="math notranslate nohighlight">\(b^*\)</span>, <em>for all data with</em> <span class="math notranslate nohighlight">\(M &gt; 0\)</span>. <em>After one, two, three and four factors</em> <span class="math notranslate nohighlight">\(| \log (b / b^*) |\)</span> <em>is at most</em></p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(7 \cdot 10^{-4}\)</span>, <span class="math notranslate nohighlight">\(6 \cdot 10^{-6}\)</span>, <span class="math notranslate nohighlight">\(4 \cdot 10^{-10}\)</span> <em>and</em> <span class="math notranslate nohighlight">\(2 \cdot 10^{-18}\)</span> <em>with Newton’s factors, and</em></p></li>
+<li><p><span class="math notranslate nohighlight">\(2 \cdot 10^{-3}\)</span>, <span class="math notranslate nohighlight">\(2 \cdot 10^{-5}\)</span>, <span class="math notranslate nohighlight">\(2 \cdot 10^{-11}\)</span> <em>and</em> <span class="math notranslate nohighlight">\(10^{-28}\)</span> <em>with Halley’s.</em></p></li>
+</ul>
+<p><em>Proof.</em> Let now <span class="math notranslate nohighlight">\(E\)</span> be the mean under the weights at <span class="math notranslate nohighlight">\(b^*\)</span>, <span class="math notranslate nohighlight">\(w_i = b^* u_i\)</span>, <span class="math notranslate nohighlight">\(V = b^* M &gt; 1\)</span> and <span class="math notranslate nohighlight">\(\rho = 1 / (6 \nu V)\)</span>. At <span class="math notranslate nohighlight">\(b = (1 + \delta) b^*\)</span></p>
+<div class="math notranslate nohighlight">
+\[b m = 1 + \frac{\Phi(\delta)}{A(\delta)} , \qquad \Phi = E[((1 + \delta) w - 1) e^{\delta w}] , \quad A = E[e^{\delta w}] .\]</div>
+<p><span class="math notranslate nohighlight">\(E w = 1\)</span>, so <span class="math notranslate nohighlight">\(\Phi(0) = 0\)</span>, and <span class="math notranslate nohighlight">\(\mu := E w^2 \ge 1\)</span>. Take complex <span class="math notranslate nohighlight">\(\delta\)</span> and write <span class="math notranslate nohighlight">\(\kappa = |\delta| / \rho \le \frac12\)</span>.</p>
+<p><em>i. Four bounds.</em> Step ii of Theorem 4, with <span class="math notranslate nohighlight">\(\mu \ge 1\)</span> in the place of 0.91, gives <span class="math notranslate nohighlight">\(\eta(\rho) &lt; 0.379 + 0.519 = 0.898\)</span>, so <span class="math notranslate nohighlight">\(|\Phi / \mu - \delta| \le 0.449 \kappa |\delta|\)</span>. In the same way <span class="math notranslate nohighlight">\(|A - 1| \le E[e^{|\delta| |w|} - 1]\)</span>, which is convex in <span class="math notranslate nohighlight">\(|\delta|\)</span> and at <span class="math notranslate nohighlight">\(\rho\)</span> at most
+<span class="math notranslate nohighlight">\(e^{1/6} - 1 + \nu \rho \, \sup_s s e^{-5s/6} &lt; 0.182 + 0.074\)</span>; so <span class="math notranslate nohighlight">\(|A - 1| \le 0.256 \kappa\)</span>. By step i there, <span class="math notranslate nohighlight">\(\mu \le 0.542 \nu + V (1 + 0.368 \nu) \le 1.91 \nu V\)</span>, so <span class="math notranslate nohighlight">\(\mu \rho &lt; 0.319\)</span>. With <span class="math notranslate nohighlight">\(x = \Phi / A\)</span> these give <span class="math notranslate nohighlight">\(|x| \le 1.405 \, \mu |\delta| \le 0.449 \kappa &lt; 0.225\)</span>.</p>
+<p><em>ii. h is nearly</em> <span class="math notranslate nohighlight">\(\mu s\)</span>. <span class="math notranslate nohighlight">\(|x / \mu - \delta| \le |\Phi / \mu - \delta| / |A| + |\delta| \, |1 / A - 1| \le (0.449 + 0.256) \kappa |\delta| / 0.872 \le 0.809 \kappa |\delta|\)</span>, and <span class="math notranslate nohighlight">\(|\log (1 + x) - x| \le |x|^2 / (2 (1 - |x|)) \le 0.408 \, \mu \kappa |\delta|\)</span>. So <span class="math notranslate nohighlight">\(h = \log(1 + x)\)</span> is analytic there, and
+<span class="math notranslate nohighlight">\(|h / \mu - \delta| \le 1.217 \kappa |\delta|\)</span>. Let <span class="math notranslate nohighlight">\(s = \log (b / b^*)\)</span>, so <span class="math notranslate nohighlight">\(\delta = e^s - 1\)</span>. For <span class="math notranslate nohighlight">\(|s| \le 0.48 \rho\)</span>, which is at most 0.08, <span class="math notranslate nohighlight">\(|\delta| \le 1.0412 |s|\)</span> and <span class="math notranslate nohighlight">\(|\delta - s| \le 0.53 |s|^2 \le 0.089 |s|^2 / \rho\)</span>. So</p>
+<div class="math notranslate nohighlight">
+\[f(s) := \frac{h}{\mu} = s + s^2 q(s) , \qquad |q| \le \frac{1.41}{\rho} \quad \text{for } |s| \le 0.48 \rho .\]</div>
+<p>Neither factor changes when <span class="math notranslate nohighlight">\(h\)</span> is divided by <span class="math notranslate nohighlight">\(\mu\)</span>. Measure <span class="math notranslate nohighlight">\(s\)</span> in units of <span class="math notranslate nohighlight">\(\rho\)</span> from here on, and let <span class="math notranslate nohighlight">\(\theta = |s|\)</span>.</p>
+<p><em>iii. Newton’s factor</em> takes <span class="math notranslate nohighlight">\(s\)</span> to <span class="math notranslate nohighlight">\(s - f / f' = s^2 (q + s q') / f'\)</span>, with <span class="math notranslate nohighlight">\(f' = 1 + s (2 q + s q')\)</span> and, by Cauchy’s bound, <span class="math notranslate nohighlight">\(|q'| \le 1.41 / (0.48 - \theta)\)</span>. For <span class="math notranslate nohighlight">\(\theta \le 0.05\)</span> <span class="math notranslate nohighlight">\(\theta / (0.48 - \theta) &lt; 0.117\)</span>, so the new <span class="math notranslate nohighlight">\(\theta\)</span> is at most <span class="math notranslate nohighlight">\(1.41 \cdot 1.117 \, \theta^2 / (1 - 1.41 \cdot 0.05 \cdot 2.117) &lt; 1.86 \, \theta^2\)</span>.</p>
+<p><em>iv. Halley’s factor</em> is Newton’s step for <span class="math notranslate nohighlight">\(f_2 = f / \sqrt{f'}\)</span>. For <span class="math notranslate nohighlight">\(\theta \le 0.16\)</span> <span class="math notranslate nohighlight">\(|f' - 1| \le 1.41 \cdot 0.16 \cdot 2.5 = 0.564\)</span>, so <span class="math notranslate nohighlight">\(f_2\)</span> is analytic there, and <span class="math notranslate nohighlight">\(|1 / \sqrt{f'} - 1| \le 0.436^{-1/2} - 1 &lt; 0.515\)</span>. So <span class="math notranslate nohighlight">\(|f_2 - s| \le |f - s| \cdot 1.515 + 0.16 \cdot 0.515 \le 0.138\)</span>. With <span class="math notranslate nohighlight">\(f = s + q_0 s^2 + \dots\)</span> is <span class="math notranslate nohighlight">\(f_2 = (s + q_0 s^2)(1 - q_0 s) + \dots\)</span>, which has no term in
+<span class="math notranslate nohighlight">\(s^2\)</span>. So by Schwarz’s lemma <span class="math notranslate nohighlight">\(f_2 = s + s^3 p(s)\)</span>, <span class="math notranslate nohighlight">\(|p| \le 0.138 / 0.16^3 &lt; 33.7\)</span>. The step takes <span class="math notranslate nohighlight">\(s\)</span> to <span class="math notranslate nohighlight">\(s^3 (2 p + s p') / f_2'\)</span>, <span class="math notranslate nohighlight">\(f_2' = 1 + s^2 (3 p + s p')\)</span>, <span class="math notranslate nohighlight">\(|p'| \le 33.7 / (0.16 - \theta)\)</span>. For <span class="math notranslate nohighlight">\(\theta \le 0.0473\)</span> <span class="math notranslate nohighlight">\(\theta / (0.16 - \theta) &lt; 0.42\)</span>, and the new <span class="math notranslate nohighlight">\(\theta\)</span> is at most
+<span class="math notranslate nohighlight">\(33.7 \cdot 2.42 \, \theta^3 / (1 - 0.0473^2 \cdot 33.7 \cdot 3.42) &lt; 110 \, \theta^3\)</span>. For <span class="math notranslate nohighlight">\(\theta \le 0.012\)</span> it is at most <span class="math notranslate nohighlight">\(72 \, \theta^3\)</span>, in the same way.</p>
+<p><em>v. The start.</em> <span class="math notranslate nohighlight">\(b_j \le b^* \le (1 + 1/j) b_j\)</span>, <span class="math notranslate nohighlight">\(j \ge 128 \nu \, b_j M\)</span>, and <span class="math notranslate nohighlight">\(V \le (1 + \frac{1}{128}) b_j M\)</span>. So at the start <span class="math notranslate nohighlight">\(\theta \le 6 \nu V / j \le \frac{6}{128} (1 + \frac{1}{128}) &lt; 0.0473\)</span>. Newton’s factors give 0.0042, <span class="math notranslate nohighlight">\(3.3 \cdot 10^{-5}\)</span>, <span class="math notranslate nohighlight">\(2.1 \cdot 10^{-9}\)</span> and <span class="math notranslate nohighlight">\(8.3 \cdot 10^{-18}\)</span>, and Halley’s 0.0117, <span class="math notranslate nohighlight">\(1.16 \cdot 10^{-4}\)</span>, <span class="math notranslate nohighlight">\(1.2 \cdot 10^{-10}\)</span> and <span class="math notranslate nohighlight">\(10^{-28}\)</span>.
+<span class="math notranslate nohighlight">\(|\log (b / b^*)| = \rho \theta \le \theta / 6\)</span>. From then on each new <span class="math notranslate nohighlight">\(\theta\)</span> is less than a hundredth of the last. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For the example above, from <span class="math notranslate nohighlight">\(b_j = 2.2357906\)</span>, one factor of Newton’s gives 2.2428248 and two 2.24282772322; one of Halley’s gives 2.2428277215. The best shape is 2.24282772322.</p>
+<p><strong>A start that is not safe.</strong> On most data the product converges from the plain start <span class="math notranslate nohighlight">\(b_0 = \min \{ 1.28255 / \text{sd}(u) , \; (1 + \log (N / n_M)) / M \}\)</span> too, which needs no grid. <em>Not on all.</em> Take 10,000 failures: one at the log age -10, 9,998 at 0 and one at 0.1, that is the ages 0.000045, 1 and 1.105. In units of <span class="math notranslate nohighlight">\(1 / M\)</span>
+Newton’s factors give 1.295, 81.7, 1.00, 88.3, 1.00, 88.3 and so on, and Halley’s 1.295, 41.0, 1.00, 56.2, 1.00, 56.2 (by computation, to 50 digits). With 400 failures, one at <span class="math notranslate nohighlight">\(e^{-1}\)</span>, 398 at 1 and one at <span class="math notranslate nohighlight">\(e^{0.05}\)</span>, Newton’s go to and fro between 1.018 and 14.2, and Halley’s converge.
+Below <span class="math notranslate nohighlight">\(b^*\)</span> <span class="math notranslate nohighlight">\(m\)</span> is close to the level of the many, above it to <span class="math notranslate nohighlight">\(M\)</span>, and in both places <span class="math notranslate nohighlight">\(h' \approx 1\)</span>: a step goes to one over the level it is at, and that is far on the other side each time.</p>
+<p><strong>Theorem 7.</strong> (Any start, with two ends.) <em>Keep two numbers</em> <span class="math notranslate nohighlight">\(l &lt; b^* \le c\)</span>, <em>at first</em> <span class="math notranslate nohighlight">\(l = 1 / M\)</span> <em>and</em> <span class="math notranslate nohighlight">\(c = B / M\)</span>. <em>Start at any</em> <span class="math notranslate nohighlight">\(b\)</span> <em>between them. At each look put</em> <span class="math notranslate nohighlight">\(b\)</span> <em>in the place of</em> <span class="math notranslate nohighlight">\(l\)</span> <em>if</em> <span class="math notranslate nohighlight">\(b m \le 1\)</span>, <em>and else in that of</em> <span class="math notranslate nohighlight">\(c\)</span>. <em>If</em> <span class="math notranslate nohighlight">\(|b m - 1| \le 1 / (128 \nu B)\)</span>, <em>go on with the factors alone,
+Newton’s or Halley’s. If not, the next</em> <span class="math notranslate nohighlight">\(b\)</span> <em>is that of a factor if</em> <span class="math notranslate nohighlight">\(m &gt; 0\)</span>, <em>if it is between</em> <span class="math notranslate nohighlight">\(l\)</span> <em>and</em> <span class="math notranslate nohighlight">\(c\)</span>, <em>and if</em> <span class="math notranslate nohighlight">\(|b m - 1|\)</span> <em>is at most half of what it was at the last look at which a factor was taken, if there was one; and else it is</em> <span class="math notranslate nohighlight">\(\sqrt{l c}\)</span>. <em>For all data with</em> <span class="math notranslate nohighlight">\(M &gt; 0\)</span> <em>the factors go on alone after at most</em></p>
+<div class="math notranslate nohighlight">
+\[3 + \log_2 (128 \, \nu B^2) + \log_2 \max (1, \; 384 \, \nu^2 B^3 \log B)\]</div>
+<p><em>looks, and then the bounds of Theorem 6 hold for them.</em></p>
+<p><em>Proof.</em> <span class="math notranslate nohighlight">\(b m - 1\)</span> has the sign of <span class="math notranslate nohighlight">\(G\)</span>, which rises, so <span class="math notranslate nohighlight">\(l\)</span> and <span class="math notranslate nohighlight">\(c\)</span> stay on their sides, and all <span class="math notranslate nohighlight">\(b\)</span> are between them. Let <span class="math notranslate nohighlight">\(\varepsilon = 1 / (128 \nu B)\)</span>, and count the looks with <span class="math notranslate nohighlight">\(|b m - 1| &gt; \varepsilon\)</span>.</p>
+<p><em>Those followed by a factor.</em> At the first, <span class="math notranslate nohighlight">\(0 &lt; b m \le b M \le B\)</span>, so <span class="math notranslate nohighlight">\(|b m - 1| \le B\)</span>. It is at least halved from each to the next. So there are at most <span class="math notranslate nohighlight">\(1 + \log_2 (B / \varepsilon)\)</span>.</p>
+<p><em>Those followed by a mean.</em> The look at <span class="math notranslate nohighlight">\(\sqrt{l c}\)</span> moves one end there, so <span class="math notranslate nohighlight">\(\log (c / l)\)</span> is at least halved. It was <span class="math notranslate nohighlight">\(\log B\)</span> at first. With <span class="math notranslate nohighlight">\(v = b u\)</span> the slope of <span class="math notranslate nohighlight">\(b m\)</span> in <span class="math notranslate nohighlight">\(\log b\)</span> is <span class="math notranslate nohighlight">\(b m + \text{Var} \, v \le B + 0.542 \nu + B (B + 0.368 \nu) \le 3 \nu B^2\)</span>, by the bounds of step i of Theorem 4, which hold for every <span class="math notranslate nohighlight">\(b\)</span>, with
+<span class="math notranslate nohighlight">\(b m \le b M \le B\)</span>. So after <span class="math notranslate nohighlight">\(k\)</span> means <span class="math notranslate nohighlight">\(|b m - 1| \le 3 \nu B^2 \, 2^{-k} \log B\)</span>. This is above <span class="math notranslate nohighlight">\(\varepsilon\)</span> only for <span class="math notranslate nohighlight">\(k &lt; \log_2 (3 \nu B^2 \log B / \varepsilon)\)</span>, so there are at most <span class="math notranslate nohighlight">\(1 + \log_2 (3 \nu B^2 \log B / \varepsilon)\)</span> if that logarithm is not below 0, and at most one else. With the look that ends it this is the number.</p>
+<p><em>Then</em> <span class="math notranslate nohighlight">\(|b / b^* - 1| \le \varepsilon\)</span> by Lemma 1 (b), so <span class="math notranslate nohighlight">\(|\log (b / b^*)| \le 1 / (127 \nu B)\)</span>. In the units of Theorem 6 that is <span class="math notranslate nohighlight">\(\theta \le 6 \nu V / (127 \nu B) \le 6 / 127 &lt; 0.0473\)</span>, as <span class="math notranslate nohighlight">\(V \le B\)</span>, and steps iii to v of its proof go on from there. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For a thousand complete failures at different ages the number is 31, and 37 for a million. By computation, 500 samples of ten kinds needed at most six looks in all with Newton’s factors and four with Halley’s, until <span class="math notranslate nohighlight">\(|b m - 1|\)</span> was below <span class="math notranslate nohighlight">\(10^{-25}\)</span>.</p>
+<p><em>Units still running.</em> There <span class="math notranslate nohighlight">\(m\)</span> can be 0 or below at a small <span class="math notranslate nohighlight">\(b\)</span>, where <span class="math notranslate nohighlight">\(h\)</span> is not defined. That is always below <span class="math notranslate nohighlight">\(b^*\)</span>, as <span class="math notranslate nohighlight">\(m\)</span> rises and is <span class="math notranslate nohighlight">\(1 / b^*\)</span> there. Theorem 7 takes the mean then; at the places of Theorem 6 it does not happen. Nor is <span class="math notranslate nohighlight">\(m\)</span> below 0 at any place at or above <span class="math notranslate nohighlight">\(b^*\)</span>, as <span class="math notranslate nohighlight">\(B / M\)</span>; but a factor from there can lead to one where it is, and then the mean is taken.</p>
+<p><em>Steps that go one way,</em> from above <span class="math notranslate nohighlight">\(b^*\)</span> down to it, are a product as well, with every factor between 0 and 1.</p>
+<p><em>Weibull data without scatter.</em> If the sums are means over the law of a Weibull itself, with the shape <span class="math notranslate nohighlight">\(\beta\)</span>, <span class="math notranslate nohighlight">\(b m = T(b / \beta)\)</span> with <span class="math notranslate nohighlight">\(T(z) = z \, (\psi(1 + z) + \gamma)\)</span>, <span class="math notranslate nohighlight">\(\psi\)</span> the digamma function and <span class="math notranslate nohighlight">\(\gamma\)</span> Euler’s number, and <span class="math notranslate nohighlight">\(T(1) = 1\)</span>. So one factor, <span class="math notranslate nohighlight">\(1 / T^{-1}(b m)\)</span>, is enough for them from any <span class="math notranslate nohighlight">\(b\)</span>.</p>
+</section>
+<section id="earlier-work">
+<h2>Earlier work<a class="headerlink" href="#earlier-work" title="Link to this heading"></a></h2>
+<p>This is what we have read ourselves. It is not a survey, and much more has been written about this equation.</p>
+<ul class="simple">
+<li><p><em>An error limit from one look, and a way that ends from any start, are known for complete data.</em> Mao and Li (2009, <a class="reference external" href="https://arxiv.org/abs/0906.4823">arXiv:0906.4823</a>) show that the slope of <span class="math notranslate nohighlight">\(G\)</span> is between <span class="math notranslate nohighlight">\(1 / b^2\)</span> and <span class="math notranslate nohighlight">\(1 / b^2 + \log^2 (x_{\max} / x_{\min})\)</span> (their Theorem A). So one look at any shape gives two ends with the best shape between them, and going to
+the middle at least halves the distance each time (their Theorem B). Lemma 1 (b) and Theorem 7 are of this kind. What they add is units still running, a limit in parts of <span class="math notranslate nohighlight">\(b\)</span> without the range of the ages in it, and a number of looks that is known beforehand.</p></li>
+<li><p><em>The step</em> <span class="math notranslate nohighlight">\(b \to 1 / m(b)\)</span>. Kernane and Raizah (2009, <a class="reference external" href="https://arxiv.org/abs/0902.0117">arXiv:0902.0117</a>) use it for complete data, for units still running at one age, and for units taken away at failures. They prove that it stands still at one place only, the best shape, and not that it gets there. It need not: with failures at 1, 1.05, 1.1 and 10, and 52 units taken away at 1.1, the best shape is 1.790799, the slope of the step there is -3.91, and from a
+start 0.1 % above or below it a few steps lead to a shape below 0.</p></li>
+<li><p><em>Steps that go one way from any start</em> are known for complete data. Li, Zhou, Lange and Tian (2022, <a class="reference external" href="https://arxiv.org/abs/2212.00797">arXiv:2212.00797</a>, 1.2.2 of the supplement) put in the place of the slope a bound that it never passes, and solve a quadratic equation at each step.</p></li>
+</ul>
+<p>For late entry see “Earlier work” in <code class="docutils literal notranslate"><span class="pre">weibull_direct_late</span></code>.</p>
+</section>
+<section id="rounding">
+<h2>Rounding<a class="headerlink" href="#rounding" title="Link to this heading"></a></h2>
+<p><strong>Not proven:</strong> the effect of rounding. The power <span class="math notranslate nohighlight">\(w^j\)</span> has about <span class="math notranslate nohighlight">\(j\)</span> times the relative error of <span class="math notranslate nohighlight">\(w\)</span>, a few units in the 15th digit, and it differs from age to age. And nothing here is about units found failed, intervals or late entry.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="weibull_direct_late.html" class="btn btn-neutral float-left" title="The Weibull Shape With Late Entry" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="weibull_direct_regressions.html" class="btn btn-neutral float-right" title="The Weibull Regression Without a Search" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

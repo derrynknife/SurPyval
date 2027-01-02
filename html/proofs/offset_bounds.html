@@ -1,0 +1,412 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Likelihood-Ratio Bounds of a Model With an Offset &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share" href="offsets_mixtures.html" />
+    <link rel="prev" title="How Many Peaks a Likelihood Can Have" href="number_of_peaks.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equal_peaks.html">When a Weibull Has Two Peaks, and When They Are Equally High</a></li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Likelihood-Ratio Bounds of a Model With an Offset</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-unknowns">The unknowns</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-is-to-be-shown">What is to be shown</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-floor-at-one-offset">A floor at one offset</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-floor-on-a-cell-of-offsets">A floor on a cell of offsets</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-time-that-an-offset-can-be-past">A time that an offset can be past</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-unit-that-failed-between-two-times">A unit that failed between two times</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#a-path-to-the-end">A path to the end</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#an-end-that-no-member-reaches">An end that no member reaches</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-the-code-does">What the code does</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">Likelihood-Ratio Bounds of a Model With an Offset</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/offset_bounds.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="likelihood-ratio-bounds-of-a-model-with-an-offset">
+<h1>Likelihood-Ratio Bounds of a Model With an Offset<a class="headerlink" href="#likelihood-ratio-bounds-of-a-model-with-an-offset" title="Link to this heading"></a></h1>
+<p><strong>Not checked by Lean.</strong> What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what the
+difference is.</p>
+<p><em>In plain words.</em> A likelihood-ratio bound is the furthest that a quantity goes among the members of a family that fit nearly as well as the best one. With an offset those members are no longer a convex set. But at each offset they are one, and for what is bounded here one number is left there once the quantity is held. So the question whether any member goes further than the end that was found is a question about a line, the offsets, and a line can be covered: this page shows a floor under what a member loses on each piece of it (Theorem 2). Two offsets that no member has are the ends of the line (Theorem 1). And a path of members from the estimate to the end shows that the end is of the same piece of the set as the estimate (Theorem 3). A bound is given only where all three were worked out, with every rounding counted. How the end was found does not matter.</p>
+<p><em>What is known already.</em> That the log-likelihood at one offset is concave: Burridge (1981) and Pratt (1981), as in <a class="reference internal" href="direct_lr_bounds.html"><span class="doc">Likelihood-Ratio Bounds Without a Search</span></a>. The coordinates and the ranges are those of the proof that an offset’s fit is the highest (<a class="reference internal" href="offsets_mixtures.html"><span class="doc">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</span></a>, Theorem 18).</p>
+<section id="the-unknowns">
+<h2>The unknowns<a class="headerlink" href="#the-unknowns" title="Link to this heading"></a></h2>
+<p>The law of <span class="math notranslate nohighlight">\(z\)</span> has the density <span class="math notranslate nohighlight">\(f_0\)</span> on the whole line, with <span class="math notranslate nohighlight">\(F_0\)</span> the chance to be below and <span class="math notranslate nohighlight">\(S_0 = 1 - F_0\)</span>: <span class="math notranslate nohighlight">\(e^{z - e^z}\)</span> for the Weibull, the normal density for the LogNormal and <span class="math notranslate nohighlight">\(e^z / (1 + e^z)^2\)</span> for the LogLogistic. Each is above 0 and highest at 0, and <span class="math notranslate nohighlight">\(\log f_0\)</span>, <span class="math notranslate nohighlight">\(\log F_0\)</span> and <span class="math notranslate nohighlight">\(\log S_0\)</span> have a second derivative below 0 everywhere. Unit <span class="math notranslate nohighlight">\(i\)</span> has the time <span class="math notranslate nohighlight">\(x_i\)</span> and the count <span class="math notranslate nohighlight">\(n_i &gt; 0\)</span>. With an offset <span class="math notranslate nohighlight">\(\gamma\)</span> below the first failure <span class="math notranslate nohighlight">\(x_{(1)}\)</span>, a location <span class="math notranslate nohighlight">\(m\)</span> (the log of the scale, for a Weibull and a LogLogistic) and a shape <span class="math notranslate nohighlight">\(b &gt; 0\)</span> (one over <span class="math notranslate nohighlight">\(\sigma\)</span>, for a LogNormal), its standard value is</p>
+<div class="math notranslate nohighlight">
+\[z_i = b (\log (x_i - \gamma) - m) .\]</div>
+<p>Minus the log-likelihood <span class="math notranslate nohighlight">\(L\)</span> is the sum of <span class="math notranslate nohighlight">\(n_i\)</span> times</p>
+<ul class="simple">
+<li><p><em>failed at a known time:</em> <span class="math notranslate nohighlight">\(\log (x_i - \gamma) - \log b - \log f_0(z_i)\)</span>;</p></li>
+<li><p><em>still running:</em> <span class="math notranslate nohighlight">\(- \log S_0(z_i)\)</span>, and 0 for one whose time is not after the offset;</p></li>
+<li><p><em>found failed</em>, at a time that is not before the first failure: <span class="math notranslate nohighlight">\(- \log F_0(z_i)\)</span>;</p></li>
+<li><p><em>failed between two times</em> <span class="math notranslate nohighlight">\(x_i &lt; x_i'\)</span>: <span class="math notranslate nohighlight">\(- \log P_i\)</span>, <span class="math notranslate nohighlight">\(P_i = F_0(z_i + D_i) - F_0(z_i)\)</span>, with <span class="math notranslate nohighlight">\(z_i\)</span> for the first time and <span class="math notranslate nohighlight">\(D_i &gt; 0\)</span> how far the standard value of the second is above it. The offset is before the first time.</p></li>
+</ul>
+<p>There is a failure at a known time, no truncation, and nothing is held. <span class="math notranslate nohighlight">\(N\)</span> is the number of failures at a known time.</p>
+<p>Fix the offset. Then <span class="math notranslate nohighlight">\(z_i\)</span> is linear in <span class="math notranslate nohighlight">\((a, b)\)</span>, <span class="math notranslate nohighlight">\(a = - b m\)</span>, so <span class="math notranslate nohighlight">\(L\)</span> is convex there, and strictly, as soon as two times differ or one failure is known, by <span class="math notranslate nohighlight">\(- N \log b\)</span>. The map from <span class="math notranslate nohighlight">\((\gamma, a, b)\)</span> to the parameters is continuous both ways.</p>
+<p>Let <span class="math notranslate nohighlight">\(\hat\theta\)</span> be the fit, <span class="math notranslate nohighlight">\(l\)</span> the level (the height of the fit that the searches measure from, and half the chi-squared value of the bound), and</p>
+<div class="math notranslate nohighlight">
+\[R = \{ \theta : L(\theta) \le l \} , \qquad L(\hat\theta) &lt; l .\]</div>
+<p><span class="math notranslate nohighlight">\(R\)</span> need not be in one piece: a Weibull’s <span class="math notranslate nohighlight">\(L\)</span> falls without end as <span class="math notranslate nohighlight">\(\gamma\)</span> goes to the first failure with <span class="math notranslate nohighlight">\(b &lt; 1\)</span>. <strong>The bound</strong> on a quantity <span class="math notranslate nohighlight">\(\psi\)</span> is its furthest value on <span class="math notranslate nohighlight">\(C\)</span>, the piece of <span class="math notranslate nohighlight">\(R\)</span> that holds <span class="math notranslate nohighlight">\(\hat\theta\)</span>. (As <span class="math notranslate nohighlight">\(C\)</span> is connected, <span class="math notranslate nohighlight">\(\psi(C)\)</span> is an interval: its end is where the profile of <span class="math notranslate nohighlight">\(L\)</span> over <span class="math notranslate nohighlight">\(C\)</span>, on the way out from the estimate, first passes the level.)</p>
+</section>
+<section id="what-is-to-be-shown">
+<h2>What is to be shown<a class="headerlink" href="#what-is-to-be-shown" title="Link to this heading"></a></h2>
+<p><strong>Proposition 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(\gamma_1 &lt; \hat\gamma &lt; \gamma_2\)</span> <em>be two offsets, let</em> <span class="math notranslate nohighlight">\(\psi\)</span> <em>be defined and continuous at every member of the family whose offset is between them, and let</em> <span class="math notranslate nohighlight">\(v &gt; \psi(\hat\theta)\)</span>. <em>Suppose that</em></p>
+<ol class="arabic simple">
+<li><p><span class="math notranslate nohighlight">\(L &gt; l\)</span> <em>wherever the offset is</em> <span class="math notranslate nohighlight">\(\gamma_1\)</span> <em>or</em> <span class="math notranslate nohighlight">\(\gamma_2\)</span>;</p></li>
+<li><p><span class="math notranslate nohighlight">\(L &gt; l\)</span> <em>wherever the offset is between them and</em> <span class="math notranslate nohighlight">\(\psi = v\)</span> <em>(nothing is asked where no member of the family has that value);</em></p></li>
+<li><p><em>there is a path in</em> <span class="math notranslate nohighlight">\(R\)</span> <em>from</em> <span class="math notranslate nohighlight">\(\hat\theta\)</span> <em>to a</em> <span class="math notranslate nohighlight">\(\theta_*\)</span>.</p></li>
+</ol>
+<p><em>Then the bound is between</em> <span class="math notranslate nohighlight">\(\psi(\theta_*)\)</span> <em>and</em> <span class="math notranslate nohighlight">\(v\)</span>. <em>The same holds with</em> <span class="math notranslate nohighlight">\(\gamma_1 = - \infty\)</span> <em>and the first condition for</em> <span class="math notranslate nohighlight">\(\gamma_2\)</span> <em>alone.</em></p>
+<p><em>Proof.</em> The offset is continuous on <span class="math notranslate nohighlight">\(C\)</span>, which is connected, so by 1 no member of <span class="math notranslate nohighlight">\(C\)</span> has an offset outside <span class="math notranslate nohighlight">\((\gamma_1, \gamma_2)\)</span>. On <span class="math notranslate nohighlight">\(C\)</span> <span class="math notranslate nohighlight">\(\psi\)</span> is then not <span class="math notranslate nohighlight">\(v\)</span>, by 2, and it is below <span class="math notranslate nohighlight">\(v\)</span> at <span class="math notranslate nohighlight">\(\hat\theta\)</span>, so it is below <span class="math notranslate nohighlight">\(v\)</span> on all of <span class="math notranslate nohighlight">\(C\)</span>. The path is connected and holds <span class="math notranslate nohighlight">\(\hat\theta\)</span>, so it is in <span class="math notranslate nohighlight">\(C\)</span>, and so is <span class="math notranslate nohighlight">\(\theta_*\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>For a lower bound take <span class="math notranslate nohighlight">\(- \psi\)</span>. If <span class="math notranslate nohighlight">\(\psi\)</span> is the offset itself, 2 is what 1 says of <span class="math notranslate nohighlight">\(v\)</span>, and the other side is not needed. In the code <span class="math notranslate nohighlight">\(\psi(\theta_*)\)</span> and <span class="math notranslate nohighlight">\(v\)</span> are each no further from the value that is given than <span class="math notranslate nohighlight">\(10^{-7}\)</span> of that value’s distance from the estimate.</p>
+<p><em>One number is left.</em> Condition 2 is asked for these <span class="math notranslate nohighlight">\(\psi\)</span>, each with <span class="math notranslate nohighlight">\(z_i = x g_i + h_i\)</span>, in which <span class="math notranslate nohighlight">\(x\)</span> is free and <span class="math notranslate nohighlight">\(g_i\)</span> and <span class="math notranslate nohighlight">\(h_i\)</span> hang on the offset alone:</p>
+<ul class="simple">
+<li><p><em>the standard value at a time</em> <span class="math notranslate nohighlight">\(t\)</span>, <em>held at</em> <span class="math notranslate nohighlight">\(z\)</span>, for the offsets below <span class="math notranslate nohighlight">\(t\)</span>: <span class="math notranslate nohighlight">\(x = b\)</span>, <span class="math notranslate nohighlight">\(g_i = \log((x_i - \gamma) / (t - \gamma))\)</span>, <span class="math notranslate nohighlight">\(h_i = z\)</span>. The survival, the chance of failure and the cumulative hazard at <span class="math notranslate nohighlight">\(t\)</span> are functions of it that rise or fall throughout, so its bounds are theirs;</p></li>
+<li><p><em>the time</em> <span class="math notranslate nohighlight">\(t\)</span> <em>by which the share</em> <span class="math notranslate nohighlight">\(p\)</span> <em>has failed</em>, held at <span class="math notranslate nohighlight">\(t\)</span>: the members with it are those whose standard value at <span class="math notranslate nohighlight">\(t\)</span> is <span class="math notranslate nohighlight">\(F_0^{-1}(p)\)</span>, the same line. (It is after the offset of each of them.)</p></li>
+<li><p><em>the location</em>, held at <span class="math notranslate nohighlight">\(m\)</span>: <span class="math notranslate nohighlight">\(x = b\)</span>, <span class="math notranslate nohighlight">\(g_i = \log(x_i - \gamma) - m\)</span>, <span class="math notranslate nohighlight">\(h_i = 0\)</span>;</p></li>
+<li><p><em>the shape</em>, held at <span class="math notranslate nohighlight">\(b\)</span>: <span class="math notranslate nohighlight">\(x = a\)</span>, <span class="math notranslate nohighlight">\(g_i = 1\)</span>, <span class="math notranslate nohighlight">\(h_i = b \log (x_i - \gamma)\)</span>.</p></li>
+</ul>
+<p>In the first three <span class="math notranslate nohighlight">\(x &gt; 0\)</span> and the <span class="math notranslate nohighlight">\(- N \log b\)</span> of <span class="math notranslate nohighlight">\(L\)</span> is <span class="math notranslate nohighlight">\(- N \log x\)</span>; in the last it is a constant. So <span class="math notranslate nohighlight">\(L\)</span> is convex in <span class="math notranslate nohighlight">\(x\)</span>. The quantile, the location and the shape are defined for every member. The standard value at <span class="math notranslate nohighlight">\(t\)</span> is so only for an offset before <span class="math notranslate nohighlight">\(t\)</span>; a time that offsets of the stretch are past is below. The searches have those.</p>
+<p><em>Units that failed between two times.</em> Here <span class="math notranslate nohighlight">\(D_i = x (g_i' - g_i)\)</span>, or <span class="math notranslate nohighlight">\(b (\log(x_i' - \gamma) - \log(x_i - \gamma))\)</span> where the shape is held, so it is linear in <span class="math notranslate nohighlight">\(x\)</span> as <span class="math notranslate nohighlight">\(z_i\)</span> is. <span class="math notranslate nohighlight">\(\log P_i\)</span> is concave in the two standard values together (<a class="reference internal" href="direct_lr_bounds.html"><span class="doc">Likelihood-Ratio Bounds Without a Search</span></a>, Lemma 1), so <span class="math notranslate nohighlight">\(L\)</span> stays convex in <span class="math notranslate nohighlight">\(x\)</span>, and in <span class="math notranslate nohighlight">\((a, b)\)</span> at one offset.</p>
+</section>
+<section id="a-floor-at-one-offset">
+<h2>A floor at one offset<a class="headerlink" href="#a-floor-at-one-offset" title="Link to this heading"></a></h2>
+<p><strong>Theorem 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(f\)</span> <em>be convex on an open convex set in the plane, twice differentiable, and</em> <span class="math notranslate nohighlight">\(y_0\)</span> <em>a point of it with the slope</em> <span class="math notranslate nohighlight">\(g\)</span>. <em>Let the disc of radius</em> <span class="math notranslate nohighlight">\(r\)</span> <em>about</em> <span class="math notranslate nohighlight">\(y_0\)</span> <em>be in the set, let no second slope in any direction be less than</em> <span class="math notranslate nohighlight">\(\mu &gt; 0\)</span> <em>on it, and let</em> <span class="math notranslate nohighlight">\(|g| &lt; \mu r / 2\)</span>. <em>Then</em> <span class="math notranslate nohighlight">\(f \ge f(y_0) - |g|^2 / (2 \mu)\)</span> <em>on the whole set.</em></p>
+<p><em>Proof.</em> On the disc <span class="math notranslate nohighlight">\(f(y) \ge f(y_0) - |g| |y - y_0| + \mu |y - y_0|^2 / 2\)</span>, which is no less than <span class="math notranslate nohighlight">\(f(y_0) - |g|^2 / (2 \mu)\)</span>. On its circle it is more than <span class="math notranslate nohighlight">\(f(y_0)\)</span>. A point outside with a lower value than <span class="math notranslate nohighlight">\(f(y_0)\)</span> would by convexity give one on the circle that is not above <span class="math notranslate nohighlight">\(f(y_0)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It is asked in <span class="math notranslate nohighlight">\((a, b)\)</span>, each in units of its own one over the root of the second slope, with <span class="math notranslate nohighlight">\(a\)</span> taken at the middle of the times, so that the two hardly act on each other. For a matrix with <span class="math notranslate nohighlight">\(h_{11}, h_{22} \ge \lambda\)</span> and <span class="math notranslate nohighlight">\(|h_{12}| \le \epsilon\)</span> no second slope is below <span class="math notranslate nohighlight">\(\mu = \lambda - \epsilon\)</span>. Units still running that the offset is near or past are left out, which only lowers the floor, as <span class="math notranslate nohighlight">\(- \log S_0 \ge 0\)</span>. This gives condition 1, and the bounds on the offset.</p>
+</section>
+<section id="a-floor-on-a-cell-of-offsets">
+<h2>A floor on a cell of offsets<a class="headerlink" href="#a-floor-on-a-cell-of-offsets" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(s\)</span> be a coordinate of the offset, <span class="math notranslate nohighlight">\([s_0 - \eta, s_0 + \eta]\)</span> a cell, and <span class="math notranslate nohighlight">\(f(s, x)\)</span> minus the log-likelihood with the quantity held, less the units left out. <span class="math notranslate nohighlight">\(x_0\)</span> and <span class="math notranslate nohighlight">\(T\)</span> are any numbers: the code takes the best <span class="math notranslate nohighlight">\(x\)</span> at <span class="math notranslate nohighlight">\(s_0\)</span>, and minus the ratio of the mixed second slope to that in <span class="math notranslate nohighlight">\(x\)</span> there, which is how the best moves. Write <span class="math notranslate nohighlight">\(\delta = s - s_0\)</span>, <span class="math notranslate nohighlight">\(\xi = x - x_0 - T \delta\)</span> and <span class="math notranslate nohighlight">\(F(\delta, \xi) = f(s_0 + \delta, x_0 + T \delta + \xi)\)</span>.</p>
+<p><strong>Theorem 2.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(r &gt; 0\)</span>, <em>and let the x that are within</em> <span class="math notranslate nohighlight">\(|T| \eta + r\)</span> <em>of</em> <span class="math notranslate nohighlight">\(x_0\)</span> <em>be in the set on which f is defined. On the cell and for</em> <span class="math notranslate nohighlight">\(|\xi| \le r\)</span> <em>let</em> <span class="math notranslate nohighlight">\(F_{\xi\xi} \ge \mu &gt; 0\)</span>, <span class="math notranslate nohighlight">\(|F_{\delta\xi}| \le \kappa\)</span> <em>and</em> <span class="math notranslate nohighlight">\(F_{\delta\delta} \ge \beta\)</span>. <em>Let</em> <span class="math notranslate nohighlight">\(G = |F_\xi(0, 0)| + \kappa \eta &lt; \mu r\)</span>. <em>Then for every s of the cell and every x</em></p>
+<div class="math notranslate nohighlight">
+\[f(s, x) \ge f(s_0, x_0) - \frac{G^2}{2 \mu} - \max_{|\delta| \le \eta} \left( - F_\delta(0, 0) \delta - \tfrac12 \beta \delta^2 \right) .\]</div>
+<p><em>Proof.</em> Fix <span class="math notranslate nohighlight">\(\delta\)</span>. <span class="math notranslate nohighlight">\(|F_\xi(\delta, 0)| \le |F_\xi(0, 0)| + \kappa |\delta| \le G\)</span>. So for <span class="math notranslate nohighlight">\(|\xi| \le r\)</span>, <span class="math notranslate nohighlight">\(F(\delta, \xi) \ge F(\delta, 0) - G |\xi| + \mu \xi^2 / 2 \ge F(\delta, 0) - G^2 / (2 \mu)\)</span>. At <span class="math notranslate nohighlight">\(\xi = r\)</span> the slope <span class="math notranslate nohighlight">\(F_\xi\)</span> is at least <span class="math notranslate nohighlight">\(- G + \mu r &gt; 0\)</span>, and at <span class="math notranslate nohighlight">\(- r\)</span> it is below 0, so as <span class="math notranslate nohighlight">\(f\)</span> is convex in <span class="math notranslate nohighlight">\(x\)</span>, <span class="math notranslate nohighlight">\(F\)</span> is higher further out than at <span class="math notranslate nohighlight">\(\pm r\)</span>, and the same floor holds for every <span class="math notranslate nohighlight">\(x\)</span>. By Taylor’s theorem <span class="math notranslate nohighlight">\(F(\delta, 0) \ge F(0, 0) + F_\delta(0, 0) \delta + \beta \delta^2 / 2\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The last term is at most <span class="math notranslate nohighlight">\(|F_\delta(0,0)| \eta + \max(-\beta, 0) \eta^2 / 2\)</span>, and where <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span> at most <span class="math notranslate nohighlight">\(F_\delta(0,0)^2 / (2 \beta)\)</span>. <em>It closes.</em> At the best <span class="math notranslate nohighlight">\(x\)</span> <span class="math notranslate nohighlight">\(F_\xi(0,0)\)</span> is 0 and with that <span class="math notranslate nohighlight">\(T\)</span> so is <span class="math notranslate nohighlight">\(F_{\delta\xi}(0, 0)\)</span>. So <span class="math notranslate nohighlight">\(\kappa\)</span> is of the size of <span class="math notranslate nohighlight">\(\eta\)</span>, the first loss of its fourth power, and at the end itself, where the profile over the offsets is lowest and curved, the second is of the square of the slope. A cell that is not above the level is halved.</p>
+<p>With <span class="math notranslate nohighlight">\(z' = T g + x g' + h'\)</span> and <span class="math notranslate nohighlight">\(z'' = 2 T g' + x g'' + h''\)</span> along the way, and <span class="math notranslate nohighlight">\(t\)</span> and <span class="math notranslate nohighlight">\(u\)</span> the slope of a row’s term of the log-likelihood in <span class="math notranslate nohighlight">\(z\)</span> and minus its second slope,</p>
+<div class="math notranslate nohighlight">
+\[F_{\xi\xi} = \sum n u g^2 + \frac{N}{x^2}, \quad
+F_{\delta\xi} = \sum n (u z' g - t g') + \frac{N T}{x^2}, \quad
+F_{\delta\delta} = \sum n (u z'^2 - t z'') + \frac{N T^2}{x^2} + c'' ,\]</div>
+<p>with the terms in <span class="math notranslate nohighlight">\(N\)</span> left out where the shape is held, and <span class="math notranslate nohighlight">\(c\)</span> the sum of the logs of the failures’ ages. The two coordinates are <span class="math notranslate nohighlight">\(q\)</span>, minus the log of the gap <span class="math notranslate nohighlight">\(x_{(1)} - \gamma\)</span>; and, for a gap of more than four times the range of the ages, one over the gap, <span class="math notranslate nohighlight">\(s\)</span>, with <span class="math notranslate nohighlight">\(y_i = \log(1 + s d_i) / s\)</span> for the <span class="math notranslate nohighlight">\(d_i\)</span> that a time is after the first failure, and with <span class="math notranslate nohighlight">\(x = b s\)</span>. In the second <span class="math notranslate nohighlight">\(z_i - z = x (y_i - y_t)\)</span> and <span class="math notranslate nohighlight">\(L = \sum n \log(1 + s d_i) - N \log x - \dots\)</span>, all of it finite at <span class="math notranslate nohighlight">\(s = 0\)</span>, where the family goes to its limit (<a class="reference internal" href="offsets_mixtures.html"><span class="doc">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</span></a>). So with a standard value held the cells go out to an offset of minus infinity, and <span class="math notranslate nohighlight">\(\gamma_1\)</span> is not needed where the region goes on that far.</p>
+<p>With a parameter held a far offset has no member:</p>
+<p><strong>Lemma 1.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(v = \log(x_{(1)} - \gamma)\)</span>. <em>With the shape held at b,</em> <span class="math notranslate nohighlight">\(L \ge N (v - \log b - \log \sup f_0)\)</span>. <em>With the location held at</em> <span class="math notranslate nohighlight">\(m &lt; v\)</span>, <span class="math notranslate nohighlight">\(L \ge N (v + \log(v - m) - \log \sup_{w &gt; 0} w f_0(w))\)</span>. <em>Both rise with v.</em></p>
+<p><em>Proof.</em> The units that did not fail at a known time add 0 or more, as minus the log of a chance does, and a failure’s age is at least <span class="math notranslate nohighlight">\(e^v\)</span>. That is the first. For the second, <span class="math notranslate nohighlight">\(z_i \ge b (v - m) = w &gt; 0\)</span>, and <span class="math notranslate nohighlight">\(f_0\)</span> falls from 0 on, so <span class="math notranslate nohighlight">\(- \log f_0(z_i) - \log b \ge - \log f_0(w) - \log w + \log(v - m)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The code has <span class="math notranslate nohighlight">\(e^{-0.9}\)</span> for the first supremum (it is 0.368, 0.399 and 0.25) and <span class="math notranslate nohighlight">\(e^{-1.38} = 0.2516\)</span> for the second (0.193, 0.242 and 0.224). From the offset on at which this passes the level no cell is needed, and <span class="math notranslate nohighlight">\(\gamma_1\)</span> is not either: Proposition 1 holds with <span class="math notranslate nohighlight">\(- \infty\)</span> for it.</p>
+</section>
+<section id="a-time-that-an-offset-can-be-past">
+<h2>A time that an offset can be past<a class="headerlink" href="#a-time-that-an-offset-can-be-past" title="Link to this heading"></a></h2>
+<p>Let <span class="math notranslate nohighlight">\(\gamma_1 &lt; t \le \gamma_2\)</span>. A member with <span class="math notranslate nohighlight">\(\gamma \ge t\)</span> has a survival of 1 at <span class="math notranslate nohighlight">\(t\)</span>; take its standard value there as minus infinity, to which that of the members goes as <span class="math notranslate nohighlight">\(\gamma\)</span> comes up to <span class="math notranslate nohighlight">\(t\)</span>. With that it is continuous on the stretch, and the proof of Proposition 1 for an <em>upper</em> bound on it holds as it stands. Its <em>lower</em> bound is minus infinity, a survival of 1, if the path of Theorem 3 goes to an offset past <span class="math notranslate nohighlight">\(t\)</span>: that is a member. A quantile held at <span class="math notranslate nohighlight">\(t\)</span> is held by no member with <span class="math notranslate nohighlight">\(\gamma \ge t\)</span>, as each of its lives is later. So condition 2 is asked for offsets before <span class="math notranslate nohighlight">\(t\)</span> alone, with cells that get smaller as what is left to <span class="math notranslate nohighlight">\(t\)</span> does. The last of them needs a floor of its own.</p>
+<p><strong>Lemma 2.</strong> <em>Let the standard value at t be held at z,</em> <span class="math notranslate nohighlight">\(t &lt; x_{(1)}\)</span>, <em>and let</em> <span class="math notranslate nohighlight">\(0 &lt; \epsilon &lt; x_{(1)} - t\)</span>. <em>At every offset with</em> <span class="math notranslate nohighlight">\(0 &lt; t - \gamma \le \epsilon\)</span>, <em>whatever b,</em></p>
+<div class="math notranslate nohighlight">
+\[L \ge \sum n_i \left( \log(x_i - t) + \log \log \frac{x_i - t}{\epsilon} + \kappa \right) , \qquad \kappa = \min_{c &gt; 0} \left( - \log c - \log f_0(z + c) \right) ,\]</div>
+<p><em>the sum over the failures at a known time. For each</em> <span class="math notranslate nohighlight">\(c_0 &gt; 0\)</span> <em>with</em> <span class="math notranslate nohighlight">\(\sigma = - (\log f_0)'(z + c_0) &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\kappa \ge 1 + \log \sigma - \sigma c_0 - \log f_0(z + c_0)\)</span>.</p>
+<p><em>Proof.</em> The other units add 0 or more. A failure’s age is above <span class="math notranslate nohighlight">\(x_i - t\)</span>, and <span class="math notranslate nohighlight">\(G_i = \log((x_i - \gamma) / (t - \gamma)) \ge \log((x_i - t) / \epsilon) &gt; 0\)</span>. Its standard value is <span class="math notranslate nohighlight">\(z + c\)</span> with <span class="math notranslate nohighlight">\(c = b G_i\)</span>, and <span class="math notranslate nohighlight">\(- \log b = \log G_i - \log c\)</span>. The second: <span class="math notranslate nohighlight">\(- \log f_0\)</span> is convex, so it is above its tangent, <span class="math notranslate nohighlight">\(- \log f_0(z + c) \ge - \log f_0(z + c_0) + \sigma (c - c_0)\)</span>, and <span class="math notranslate nohighlight">\(- \log c + \sigma c\)</span> is least at <span class="math notranslate nohighlight">\(c = 1 / \sigma\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>It goes to infinity as <span class="math notranslate nohighlight">\(\epsilon\)</span> goes to 0, so there is an <span class="math notranslate nohighlight">\(\epsilon\)</span> from which on nothing is left to cover; <span class="math notranslate nohighlight">\(c_0\)</span> is where the minimum is, about.</p>
+</section>
+<section id="a-unit-that-failed-between-two-times">
+<h2>A unit that failed between two times<a class="headerlink" href="#a-unit-that-failed-between-two-times" title="Link to this heading"></a></h2>
+<p>Theorems 1 to 3 ask for the slopes of <span class="math notranslate nohighlight">\(\log P\)</span>, <span class="math notranslate nohighlight">\(P = F_0(z + D) - F_0(z)\)</span>, over ranges of <span class="math notranslate nohighlight">\(z\)</span> and <span class="math notranslate nohighlight">\(D\)</span>. Let <span class="math notranslate nohighlight">\(s = (\log f_0)'\)</span>, which falls, <span class="math notranslate nohighlight">\(u = - s' &gt; 0\)</span>, <span class="math notranslate nohighlight">\(p_1 = f_0(z) / P\)</span>, <span class="math notranslate nohighlight">\(p_2 = f_0(z + D) / P\)</span>, <span class="math notranslate nohighlight">\(s_1 = s(z)\)</span>, <span class="math notranslate nohighlight">\(s_2 = s(z + D)\)</span>, and let <span class="math notranslate nohighlight">\(E\)</span> and <span class="math notranslate nohighlight">\(V\)</span> be the mean and the variance under the density <span class="math notranslate nohighlight">\(f_0 / P\)</span> on <span class="math notranslate nohighlight">\((z, z + D)\)</span>.</p>
+<p><strong>Lemma 3.</strong> (a) <em>The slopes of</em> <span class="math notranslate nohighlight">\(\log P\)</span> <em>in z and in D are</em> <span class="math notranslate nohighlight">\(e = p_2 - p_1 = E s\)</span> <em>and</em> <span class="math notranslate nohighlight">\(p_2\)</span>. <em>Minus its second derivatives are</em></p>
+<div class="math notranslate nohighlight">
+\[k_{zz} = e (e - s_2) + p_1 (s_1 - s_2) = E u - V s , \quad k_{zD} = p_2 (e - s_2) , \quad k_{DD} = p_2 (p_2 - s_2) ,\]</div>
+<p><em>each 0 or more.</em> (b) <em>As z rises with D fixed,</em> <span class="math notranslate nohighlight">\(p_1\)</span> <em>does not fall and</em> <span class="math notranslate nohighlight">\(p_2\)</span> <em>and e do not rise; as D rises with z fixed, none of the three rises.</em> (c) <span class="math notranslate nohighlight">\(s_2 \le e \le s_1\)</span>, <span class="math notranslate nohighlight">\(0 \le s_1 - s_2 \le D \max u\)</span> <em>over the ages between, and</em> <span class="math notranslate nohighlight">\(\min u - (s_1 - s_2)^2 / 4 \le k_{zz} \le \max u\)</span>.</p>
+<p><em>Proof.</em> (a) <span class="math notranslate nohighlight">\(\partial_D P = f_0(z + D)\)</span>, <span class="math notranslate nohighlight">\(\partial_z P = f_0(z + D) - f_0(z) = \int f_0' = P \, E s\)</span>. From these <span class="math notranslate nohighlight">\(\partial_z p_2 = p_2 (s_2 - e)\)</span>, <span class="math notranslate nohighlight">\(\partial_D p_2 = p_2 (s_2 - p_2)\)</span> and <span class="math notranslate nohighlight">\(\partial_z p_1 = p_1 (s_1 - e)\)</span>, and <span class="math notranslate nohighlight">\(- \partial_z e = - p_2 (s_2 - e) + p_1 (s_1 - e) = (p_2 - p_1)(e - s_2) + p_1 (s_1 - s_2)\)</span>. Also <span class="math notranslate nohighlight">\(\partial_z \log P = \log'\)</span> of <span class="math notranslate nohighlight">\(\int_0^D f_0(z + v) dv\)</span>, whose second derivative is <span class="math notranslate nohighlight">\(E s' + V s\)</span>. As <span class="math notranslate nohighlight">\(s\)</span> falls, <span class="math notranslate nohighlight">\(s_2 \le E s \le s_1\)</span>, so <span class="math notranslate nohighlight">\(k_{zz}\)</span> and <span class="math notranslate nohighlight">\(k_{zD}\)</span> are 0 or more. For <span class="math notranslate nohighlight">\(k_{DD}\)</span>: if <span class="math notranslate nohighlight">\(s_2 \le 0\)</span> it is clear; else <span class="math notranslate nohighlight">\(s &gt; s_2\)</span> between the two, so <span class="math notranslate nohighlight">\(f_0(z + D) - f_0(z) = \int f_0 s \ge s_2 P\)</span>, and <span class="math notranslate nohighlight">\(p_2 \ge s_2 + p_1\)</span>. (b) The signs of the derivatives above are those of <span class="math notranslate nohighlight">\(s_2 - e \le 0\)</span>, <span class="math notranslate nohighlight">\(s_2 - p_2 \le 0\)</span>, <span class="math notranslate nohighlight">\(s_1 - e \ge 0\)</span> and <span class="math notranslate nohighlight">\(- k_{zz} \le 0\)</span>; and <span class="math notranslate nohighlight">\(\partial_D p_1 = - p_1 p_2 &lt; 0\)</span>, <span class="math notranslate nohighlight">\(\partial_D e = \partial_z p_2 \le 0\)</span>. (c) The first two are from <span class="math notranslate nohighlight">\(s\)</span> falling, with the slope <span class="math notranslate nohighlight">\(- u\)</span>. A variable between <span class="math notranslate nohighlight">\(s_2\)</span> and <span class="math notranslate nohighlight">\(s_1\)</span> has a variance of at most a quarter of the square of their distance and at least 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So over ranges of <span class="math notranslate nohighlight">\(z\)</span> and <span class="math notranslate nohighlight">\(D\)</span> the ends of <span class="math notranslate nohighlight">\(p_1\)</span>, <span class="math notranslate nohighlight">\(p_2\)</span> and <span class="math notranslate nohighlight">\(e\)</span> are at the corners, and (c) keeps the ranges of the second slopes from growing where the two times are close. Along a way with the first derivatives <span class="math notranslate nohighlight">\((z', D')\)</span> and the second <span class="math notranslate nohighlight">\((z'', D'')\)</span> minus the second derivative of <span class="math notranslate nohighlight">\(\log P\)</span> is <span class="math notranslate nohighlight">\(k_{zz} z'^2 + 2 k_{zD} z' D' + k_{DD} D'^2 - e z'' - p_2 D''\)</span>, and so for two ways at once. These are added to the sums of Theorems 1 to 3, as <span class="math notranslate nohighlight">\(n u z'^2 - n t z''\)</span> is for another unit.</p>
+<p>With <span class="math notranslate nohighlight">\(w = x_i - \gamma\)</span>, <span class="math notranslate nohighlight">\(w' = x_i' - \gamma\)</span> and <span class="math notranslate nohighlight">\(y\)</span> the coordinate of a time, the distance <span class="math notranslate nohighlight">\(y' - y\)</span> is, in the coordinate <span class="math notranslate nohighlight">\(q\)</span>, <span class="math notranslate nohighlight">\(\log(w' / w)\)</span>, which rises with <span class="math notranslate nohighlight">\(q\)</span>; with <span class="math notranslate nohighlight">\(r = e^{-q} / w\)</span> and <span class="math notranslate nohighlight">\(r' = e^{-q} / w'\)</span> its first derivative is <span class="math notranslate nohighlight">\(r - r' = r (x_i' - x_i) / w'\)</span> and its second <span class="math notranslate nohighlight">\(- (r - r')(1 - r - r')\)</span>. In the far coordinate it and its derivatives are the integrals over <span class="math notranslate nohighlight">\(d\)</span> from the first time to the second of <span class="math notranslate nohighlight">\(1 / (1 + s d)\)</span>, <span class="math notranslate nohighlight">\(- d / (1 + s d)^2\)</span> and <span class="math notranslate nohighlight">\(2 d^2 / (1 + s d)^3\)</span>: they are taken as differences, and as the width times the range of these, and what both allow is used.</p>
+<p><span class="math notranslate nohighlight">\(\log P\)</span> itself is worked out as <span class="math notranslate nohighlight">\(- e^z + \log(1 - e^{- e^z (e^D - 1)})\)</span> for a Weibull, as <span class="math notranslate nohighlight">\(\log F_0(z + D) + \log S_0(z) + \log(1 - e^{-D})\)</span> for a LogLogistic, and for a LogNormal from the logs of <span class="math notranslate nohighlight">\(F_0\)</span>, or of <span class="math notranslate nohighlight">\(S_0\)</span>, at the two.</p>
+</section>
+<section id="a-path-to-the-end">
+<h2>A path to the end<a class="headerlink" href="#a-path-to-the-end" title="Link to this heading"></a></h2>
+<p><strong>Theorem 3.</strong> <em>Let</em> <span class="math notranslate nohighlight">\(q_0 &lt; q_1 &lt; \dots &lt; q_k\)</span> <em>be values of q, the first or the last that of the estimate. Let on each</em> <span class="math notranslate nohighlight">\([q_{j-1}, q_j]\)</span> <span class="math notranslate nohighlight">\((A, b)\)</span>, <span class="math notranslate nohighlight">\(z_i = A + b (\log(x_i - \gamma) + q)\)</span>, <em>go in a straight line from one place to another and let</em> <span class="math notranslate nohighlight">\(L \le l\)</span> <em>all along it. Let</em> <span class="math notranslate nohighlight">\(\theta_*\)</span> <em>be a member at the offset of the other end. Then there is a path in R from the estimate to</em> <span class="math notranslate nohighlight">\(\theta_*\)</span>.</p>
+<p><em>Proof.</em> At <span class="math notranslate nohighlight">\(q_j\)</span> the end of one line and the start of the next are members at the same offset, and so are the estimate and the first place, and the last place and <span class="math notranslate nohighlight">\(\theta_*\)</span>. There <span class="math notranslate nohighlight">\(L\)</span> is convex in <span class="math notranslate nohighlight">\((A, b)\)</span>, which are linear in <span class="math notranslate nohighlight">\((a, b)\)</span>, so the straight line between two members is of members. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>On a cell of middle <span class="math notranslate nohighlight">\(q_c\)</span> and half width <span class="math notranslate nohighlight">\(\eta\)</span> a function with the value <span class="math notranslate nohighlight">\(L_c\)</span> and the slope <span class="math notranslate nohighlight">\(L_c'\)</span> at the middle and with no second slope above <span class="math notranslate nohighlight">\(\beta\)</span> is at most <span class="math notranslate nohighlight">\(L_c + |L_c'| \eta + \max(\beta, 0) \eta^2 / 2\)</span>. The places are about the best <span class="math notranslate nohighlight">\((A, b)\)</span> at the ends of the cell, which nothing hangs on. A unit still running that the offset comes near or passes on the cell is put at the most that it adds: <span class="math notranslate nohighlight">\(- \log S_0\)</span> rises, and <span class="math notranslate nohighlight">\(z_i\)</span> is at most what it is with the largest age and the largest <span class="math notranslate nohighlight">\(A\)</span> that there are on the cell and that end of the range of <span class="math notranslate nohighlight">\(b\)</span> which makes it most. (Such a unit’s time is before the first failure, so <span class="math notranslate nohighlight">\(\log(x_i - \gamma) + q &lt; 0\)</span> and that is the smallest <span class="math notranslate nohighlight">\(b\)</span>; the code takes the greater of the two.)</p>
+<p><span class="math notranslate nohighlight">\(\theta_*\)</span> is the end that was found, moved towards the best of its offset by a part in <span class="math notranslate nohighlight">\(10^{10}\)</span> to <span class="math notranslate nohighlight">\(10^6\)</span> of the way, until <span class="math notranslate nohighlight">\(L \le l\)</span> is shown there. Where that best is itself next to the level, as it is by an end of the stretch, the offset is moved by such a part of the way to the estimate’s too. A place is only used if <span class="math notranslate nohighlight">\(\psi\)</span> has moved there by no more than <span class="math notranslate nohighlight">\(10^{-7}\)</span> of the distance. For the offset’s own bound the path goes to an offset that is short of the end by <span class="math notranslate nohighlight">\(10^{-7}\)</span> of its distance from the estimate.</p>
+</section>
+<section id="an-end-that-no-member-reaches">
+<h2>An end that no member reaches<a class="headerlink" href="#an-end-that-no-member-reaches" title="Link to this heading"></a></h2>
+<p>In the far coordinate <span class="math notranslate nohighlight">\(s = 1 / (x_{(1)} - \gamma)\)</span>, with <span class="math notranslate nohighlight">\(\beta = b s\)</span>, <span class="math notranslate nohighlight">\(z_i = A + \beta y_i\)</span> and <span class="math notranslate nohighlight">\(y_i = \log(1 + s d_i) / s\)</span>, <span class="math notranslate nohighlight">\(L\)</span> is a function of <span class="math notranslate nohighlight">\((s, A, \beta)\)</span> that is continuous at <span class="math notranslate nohighlight">\(s = 0\)</span> too, where <span class="math notranslate nohighlight">\(y_i = d_i\)</span>. That is the family’s limit there: a location and scale law of the times themselves. It is not a member of the family.</p>
+<p><strong>Proposition 2.</strong> <em>Let there be a path as in Theorem 3, in</em> <span class="math notranslate nohighlight">\((s, A, \beta)\)</span>, <em>from the estimate to a place with s = 0, all along which</em> <span class="math notranslate nohighlight">\(L \le l\)</span> <em>and</em> <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>, <em>with</em> <span class="math notranslate nohighlight">\(L &lt; l\)</span> <em>at one place of the limit. Then</em></p>
+<ol class="loweralpha simple">
+<li><p><em>on C the offset has no lower bound, and b and m have no upper bound;</em></p></li>
+<li><p><em>let</em> <span class="math notranslate nohighlight">\(\psi\)</span> <em>be the standard value at t, or the time of the share p, let</em> <span class="math notranslate nohighlight">\(v &gt; \psi(\hat\theta)\)</span> <em>be as in conditions 1 and 2 of Proposition 1, and let</em> <span class="math notranslate nohighlight">\((A_*, \beta_*)\)</span> <em>be a place of the limit with</em> <span class="math notranslate nohighlight">\(\beta_* &gt; 0\)</span> <em>and</em> <span class="math notranslate nohighlight">\(L \le l\)</span>. <em>Then the bound on</em> <span class="math notranslate nohighlight">\(\psi\)</span> <em>is between its value there,</em> <span class="math notranslate nohighlight">\(A_* + \beta_* d_t\)</span>, <em>or</em> <span class="math notranslate nohighlight">\(x_{(1)} + (F_0^{-1}(p) - A_*) / \beta_*\)</span>, <em>and v.</em></p></li>
+</ol>
+<p><em>Proof.</em> The places of the path with <span class="math notranslate nohighlight">\(s &gt; 0\)</span> are members, joined to the estimate, so they are in <span class="math notranslate nohighlight">\(C\)</span>. (a) As <span class="math notranslate nohighlight">\(s\)</span> goes to 0 on it, <span class="math notranslate nohighlight">\(\gamma = x_{(1)} - 1 / s\)</span> goes to minus infinity, <span class="math notranslate nohighlight">\(\beta\)</span> stays above a number that is above 0, so <span class="math notranslate nohighlight">\(b = \beta / s\)</span> goes to infinity, and as <span class="math notranslate nohighlight">\(A = b (\log(1 / s) - m)\)</span> stays bounded, <span class="math notranslate nohighlight">\(m = \log(1 / s) - A s / \beta\)</span> goes to infinity. (b) <span class="math notranslate nohighlight">\(v\)</span> is Proposition 1’s. At the limit <span class="math notranslate nohighlight">\(L\)</span> is convex in <span class="math notranslate nohighlight">\((A, \beta)\)</span>. On the line from <span class="math notranslate nohighlight">\((A_*, \beta_*)\)</span> to the place where <span class="math notranslate nohighlight">\(L &lt; l\)</span>, all but the first are then places with <span class="math notranslate nohighlight">\(L &lt; l\)</span>. Near each of them, with a small <span class="math notranslate nohighlight">\(s &gt; 0\)</span>, there are members with <span class="math notranslate nohighlight">\(L &lt; l\)</span>, as <span class="math notranslate nohighlight">\(L\)</span> is continuous, and those are in <span class="math notranslate nohighlight">\(C\)</span>: at such an <span class="math notranslate nohighlight">\(s\)</span> the slice of the region is convex and holds a place of the path. <span class="math notranslate nohighlight">\(\psi\)</span> is continuous at <span class="math notranslate nohighlight">\(s = 0\)</span>: the standard value at <span class="math notranslate nohighlight">\(t\)</span> is <span class="math notranslate nohighlight">\(A + \beta y_t\)</span>, and the time is where that is <span class="math notranslate nohighlight">\(F_0^{-1}(p)\)</span>. So <span class="math notranslate nohighlight">\(\psi\)</span> on <span class="math notranslate nohighlight">\(C\)</span> comes as near as one likes to its value at each of these places, and so to that at <span class="math notranslate nohighlight">\((A_*, \beta_*)\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The cells of condition 2 start at <span class="math notranslate nohighlight">\(s = 0\)</span>, so <span class="math notranslate nohighlight">\(v\)</span> past an end at the limit is asked of the limit too. The code has two places of the limit with <span class="math notranslate nohighlight">\(L \le l\)</span>, the end of the path and one next to <span class="math notranslate nohighlight">\((A_*, \beta_*)\)</span>; between them <span class="math notranslate nohighlight">\(L &lt; l\)</span>, as it is strictly convex there. The end itself is looked for there as the value at which the least <span class="math notranslate nohighlight">\(L\)</span> is <span class="math notranslate nohighlight">\(l\)</span>, one free number at a time. The path is Theorem 3’s with the ceilings in the far coordinate from a gap of four times the range on.</p>
+</section>
+<section id="what-the-code-does">
+<h2>What the code does<a class="headerlink" href="#what-the-code-does" title="Link to this heading"></a></h2>
+<p><em>Ranges.</em> Each of these numbers is the end of a range that holds the exact one, whatever the rounding (<code class="docutils literal notranslate"><span class="pre">surpyval.utils.enclosures</span></code>), from the times as they are stored. The ranges of <span class="math notranslate nohighlight">\(t\)</span> and <span class="math notranslate nohighlight">\(u\)</span> over a range of <span class="math notranslate nohighlight">\(z\)</span> are those of <a class="reference internal" href="offsets_mixtures.html"><span class="doc">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</span></a>.</p>
+<p><em>What is not in a range.</em> The level: the height of the fit is a sum in double precision, by the model’s own likelihood, and so are <span class="math notranslate nohighlight">\(\psi(\hat\theta)\)</span>, <span class="math notranslate nohighlight">\(\psi(\theta_*)\)</span> and <span class="math notranslate nohighlight">\(F_0^{-1}(p)\)</span>. What they are off by is a few parts in <span class="math notranslate nohighlight">\(10^{16}\)</span> of their size. That the likelihood here is the model’s is checked at the fit and at the end that was found.</p>
+<p><em>The end</em> is looked for on a drawing of the region’s edge: at 28 offsets the rays from the best of each, 16 of them, are followed to where they leave the slice, all at once, and from the highest places Newton’s steps go to the highest one. A place that is not the highest is refused by Theorem 2.</p>
+<p><em>What is left to the searches</em>, as if this had not been asked: the density, the hazard and the means, which are not monotone in one linear quantity; a truncation; a unit that failed between two times of which the first is before an offset of the stretch; a limited share, zeros or a known hazard ratio beside the offset; a parameter that is held; a region that reaches the first failure; more than 5,000 rows of data, for which the searches are quicker; and whatever was not shown.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Burridge, J. (1981). A note on maximum likelihood estimation for regression models using grouped data. <em>Journal of the Royal Statistical Society, Series B</em> 43, 41-45.</p></li>
+<li><p>Pratt, J. W. (1981). Concavity of the log likelihood. <em>Journal of the American Statistical Association</em> 76, 103-106.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="number_of_peaks.html" class="btn btn-neutral float-left" title="How Many Peaks a Likelihood Can Have" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="offsets_mixtures.html" class="btn btn-neutral float-right" title="Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

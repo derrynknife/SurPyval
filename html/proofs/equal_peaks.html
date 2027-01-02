@@ -1,0 +1,546 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>When a Weibull Has Two Peaks, and When They Are Equally High &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Proofs: Two Clocks and Ageing Since a Service" href="equivalence_ageing.html" />
+    <link rel="prev" title="Moments and Spacings Without a Search" href="direct_moments_and_spacings.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Service%20Intervals.html">Service Intervals</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-families-and-the-data">The families and the data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#two-lemmas">Two lemmas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#concavity-and-uniqueness">Concavity and uniqueness</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#existence">Existence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#convergence">Convergence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-fit-in-hand">The fit in hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-the-code-does-with-the-conditions">What the code does with the conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#what-is-not-proven-here">What is not proven here</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html#the-proofs-for-other-models">The proofs for other models</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="aalen_weights.html">The Variance of Aalen’s Additive Model With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_distributional.html">Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line</a></li>
+<li class="toctree-l3"><a class="reference internal" href="additive_weibull.html">Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members</a></li>
+<li class="toctree-l3"><a class="reference internal" href="copulas.html">Proofs for the Copulas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counting_peaks.html">Counting the Peaks of One Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="counts.html">Proofs for the Count Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox.html">The Cox Partial Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="cox_weights.html">The Variance of a Cox Model’s Curve With Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation_joint.html">Proofs: Degradation and Joint Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_lr_bounds.html">Likelihood-Ratio Bounds Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_method_its_cost.html">What the Direct Solutions Cost</a></li>
+<li class="toctree-l3"><a class="reference internal" href="direct_moments_and_spacings.html">Moments and Spacings Without a Search</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">When a Weibull Has Two Peaks, and When They Are Equally High</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#an-example-to-check-by-hand">An example to check by hand</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#two-inspected-groups">Two inspected groups</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#when-there-is-more-than-one-peak-any-data">When there is more than one peak: any data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#when-two-peaks-are-equally-high-any-data">When two peaks are equally high: any data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-it-means-for-a-fit">What it means for a fit</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="equivalence_ageing.html">Proofs: Two Clocks and Ageing Since a Service</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty.html">Proofs: Shared Frailty</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_beta_gompertz.html">Gamma, Beta, Gompertz and InverseGaussian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="gamma_direct.html">The Gamma Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="general_prover.html">Proof by Boxes: a Ceiling for Any Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth.html">Proofs for the Growth Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="growth_covariates.html">Growth Models With Covariates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="larger_families.html">Proofs: the Larger Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="limited_share.html">Proofs: A Limited Share That Can Fail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_peaks.html">The Peaks of a Logistic and a LogLogistic on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="logistic_solved.html">The Logistic and the LogLogistic Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mixture_highest_peak.html">The Highest Peak of a Mixture of Weibulls</a></li>
+<li class="toctree-l3"><a class="reference internal" href="moments_offset_windows.html">The Moments of an Offset Weibull Seen Through Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multistate.html">Proofs: Competing Risks and Multi-State Models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nonparametric.html">Proofs: Non-Parametric Maximum Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct.html">The Normal and the LogNormal Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="normal_direct_any.html">The Normal in Windows Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="number_of_peaks.html">How Many Peaks a Likelihood Can Have</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offset_bounds.html">Likelihood-Ratio Bounds of a Model With an Offset</a></li>
+<li class="toctree-l3"><a class="reference internal" href="offsets_mixtures.html">Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other_measures.html">Proofs for the Measures Other Than the Likelihood</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ph_one_curve.html">One Curve for a Weibull Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="quick_shapes.html">Proofs: Likelihood-ratio Bounds of Two Shape Families</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent_frailty.html">Recurrent Events: Systems That Differ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions.html">Proofs for the Parametric Regressions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments.html">Weibull Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regressions_by_moments_two_laws.html">LogNormal and LogLogistic Regressions by Moments and by Spacings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="repair.html">Proofs: Imperfect Repair</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rows.html">What a Row of Data Means</a></li>
+<li class="toctree-l3"><a class="reference internal" href="semiparametric.html">Regression With a Free Baseline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_gompertz.html">The Best Gompertz Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solved_many_peaks.html">The Best Answer Where There Are Several Peaks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated.html">Proofs for Fits to Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="truncated_regressions.html">Proofs for Regressions on Truncated Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="turning_count.html">Counting the Peaks by Going Round Them</a></li>
+<li class="toctree-l3"><a class="reference internal" href="uniform_any.html">The Uniform for Any Data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_any.html">The Weibull Shape for Any Rows in Any Windows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_late.html">The Weibull Shape With Late Entry</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_looks.html">The Weibull Shape Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_direct_regressions.html">The Weibull Regression Without a Search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weibull_one_way.html">The Weibull Fit Without a Search</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+      <li class="breadcrumb-item active">When a Weibull Has Two Peaks, and When They Are Equally High</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/proofs/equal_peaks.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="when-a-weibull-has-two-peaks-and-when-they-are-equally-high">
+<h1>When a Weibull Has Two Peaks, and When They Are Equally High<a class="headerlink" href="#when-a-weibull-has-two-peaks-and-when-they-are-equally-high" title="Link to this heading"></a></h1>
+<p><strong>Checked by Lean:</strong> every theorem of this page. <a class="reference internal" href="../What%20Is%20Proven.html"><span class="doc">What Is Proven</span></a> says what that
+means.</p>
+<p><em>In plain words.</em> The likelihood of a Weibull can have more than one peak, and two of them can be <em>exactly</em>
+equally high. Then two different Weibulls fit the data equally well, and nothing in the data says which to
+take. This page says when. For two groups that were each inspected once, one watched from new and one that joined late, there is a rule to work out by hand
+(Theorem 1). Where the second is known only because it failed, there is one with a maximum to find by computer (Theorem 2). For any mix of failures, censoring and truncation there is a test (Theorem 4), and five equations
+that a tie has to satisfy (Theorem 5). Equal peaks are no accident of rounding: they are there for whole ranges of ordinary data.</p>
+<p>A Weibull has the shape <span class="math notranslate nohighlight">\(b\)</span> and the hazard up to the age <span class="math notranslate nohighlight">\(t\)</span> is <span class="math notranslate nohighlight">\(h t^b\)</span>, <span class="math notranslate nohighlight">\(h &gt; 0\)</span>. So the
+chance to be working still at <span class="math notranslate nohighlight">\(t\)</span> is <span class="math notranslate nohighlight">\(e^{-h t^b}\)</span>, and the scale is <span class="math notranslate nohighlight">\(h^{-1/b}\)</span>. A <em>peak</em> is a Weibull that is
+more likely than every other near it, in both parameters at once. A <em>best answer</em> is one than which none is more likely.</p>
+<section id="an-example-to-check-by-hand">
+<h2>An example to check by hand<a class="headerlink" href="#an-example-to-check-by-hand" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Group A: 32 units watched from new, and looked at once, at 4 years. 31 had failed.</p></li>
+<li><p>Group B: 20 units that were working at 1 year, when they joined, and looked at once, at 2 years. 10 had
+failed.</p></li>
+</ul>
+<p>A Weibull that gives exactly the shares seen has <span class="math notranslate nohighlight">\(h 4^b = \log 32 = 5 \log 2\)</span> and <span class="math notranslate nohighlight">\(h (2^b - 1) = \log 2\)</span>.
+With <span class="math notranslate nohighlight">\(u = 2^b\)</span> that is <span class="math notranslate nohighlight">\(u^2 = 5 (u - 1)\)</span>, so <span class="math notranslate nohighlight">\(u = (5 \pm \sqrt 5) / 2\)</span>:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>Shape</p></th>
+<th class="head"><p>Scale (years)</p></th>
+<th class="head"><p>Failed by 4 years</p></th>
+<th class="head"><p>Failed by 2, if working at 1</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>One</p></td>
+<td><p>0.4667</p></td>
+<td><p>0.2789</p></td>
+<td><p>31/32</p></td>
+<td><p>1/2</p></td>
+</tr>
+<tr class="row-odd"><td><p>The other</p></td>
+<td><p>1.8552</p></td>
+<td><p>2.0469</p></td>
+<td><p>31/32</p></td>
+<td><p>1/2</p></td>
+</tr>
+</tbody>
+</table>
+<p>Both give exactly the shares seen. No distribution of the age at failure, of any kind, can make these data more likely, if it is the same for all units and one unit says nothing of another. So both are
+best answers, and their likelihoods are the same number.</p>
+</section>
+<section id="two-inspected-groups">
+<h2>Two inspected groups<a class="headerlink" href="#two-inspected-groups" title="Link to this heading"></a></h2>
+<p>Group A is watched from new and looked at once, at the age <span class="math notranslate nohighlight">\(y\)</span>. Group B was working at the age <span class="math notranslate nohighlight">\(l &gt; 0\)</span> when it
+joined, and was looked at once, at <span class="math notranslate nohighlight">\(x &gt; l\)</span>. In both, some units had failed and some had not. Let</p>
+<div class="math notranslate nohighlight">
+\[k = \frac{\log(\text{share of A still working})}{\log(\text{share of B still working})}, \qquad
+r = \frac{\log(x / l)}{\log(y / x)}, \qquad K = \frac{(1 + r)^{1 + 1/r}}{r},\]</div>
+<p><span class="math notranslate nohighlight">\(r\)</span> and <span class="math notranslate nohighlight">\(K\)</span> for <span class="math notranslate nohighlight">\(y &gt; x\)</span> only.</p>
+<p><strong>Theorem 1.</strong> (a) <em>For</em> <span class="math notranslate nohighlight">\(y &gt; x\)</span> <em>and</em> <span class="math notranslate nohighlight">\(k &gt; K\)</span> <em>there are exactly two peaks. They are equally high, both are best
+answers, and both give each group exactly the share seen.</em> (b) <em>For</em> <span class="math notranslate nohighlight">\(y &gt; x\)</span> <em>and</em> <span class="math notranslate nohighlight">\(k \le K\)</span> <em>there is exactly one peak. It
+is the only best answer, and its shape is</em> <span class="math notranslate nohighlight">\(\log(1 + r) / \log(x / l)\)</span>. (c) <em>For</em> <span class="math notranslate nohighlight">\(y &lt; x\)</span> <em>there is exactly one peak, and it is the
+only best answer.</em> (d) <em>For</em> <span class="math notranslate nohighlight">\(y = x\)</span> <em>the same holds if</em> <span class="math notranslate nohighlight">\(k &gt; 1\)</span>, <em>and if</em> <span class="math notranslate nohighlight">\(k \le 1\)</span> <em>there is no peak and no best answer.</em></p>
+<p><em>Proof.</em> Let <span class="math notranslate nohighlight">\(z_A = h y^b\)</span> and <span class="math notranslate nohighlight">\(z_B = h (x^b - l^b)\)</span> be the hazards that the two groups went through. The log-likelihood is
+<span class="math notranslate nohighlight">\(G_A(z_A) + G_B(z_B)\)</span>, where for <span class="math notranslate nohighlight">\(f\)</span> units failed and <span class="math notranslate nohighlight">\(s\)</span> still working <span class="math notranslate nohighlight">\(G(z) = f \log(1 - e^{-z}) - s z\)</span>. Its slope is
+<span class="math notranslate nohighlight">\((f + s - s e^z) / (e^z - 1)\)</span>, so it climbs strictly up to <span class="math notranslate nohighlight">\(c = \log((f + s) / s)\)</span>, the hazard that gives the share seen, and
+falls strictly after it. So <span class="math notranslate nohighlight">\(k = c_A / c_B\)</span>. The slope is also <span class="math notranslate nohighlight">\(f / (e^z - 1) - s\)</span>, which falls,
+and <span class="math notranslate nohighlight">\(G\)</span> goes to minus infinity at both ends. So the log-likelihood is strictly concave in <span class="math notranslate nohighlight">\(h\)</span>, and each shape has exactly one best <span class="math notranslate nohighlight">\(h\)</span>.</p>
+<p>The ratio <span class="math notranslate nohighlight">\(R(b) = z_A / z_B = y^b / (x^b - l^b)\)</span> does not depend on <span class="math notranslate nohighlight">\(h\)</span>. <em>Of two shapes with</em> <span class="math notranslate nohighlight">\(R\)</span> <em>on the same
+side of</em> <span class="math notranslate nohighlight">\(k\)</span>, <em>the one with</em> <span class="math notranslate nohighlight">\(R\)</span> <em>nearer to</em> <span class="math notranslate nohighlight">\(k\)</span> <em>has the higher best likelihood.</em> For, let <span class="math notranslate nohighlight">\(p &lt; q \le k\)</span> be the two ratios, and
+<span class="math notranslate nohighlight">\(z\)</span> any hazard of B at the first.</p>
+<ul class="simple">
+<li><p>If <span class="math notranslate nohighlight">\(z &lt; c_B\)</span>, take <span class="math notranslate nohighlight">\(c_B\)</span> at the second: <span class="math notranslate nohighlight">\(G_B\)</span> is higher, and <span class="math notranslate nohighlight">\(p z &lt; q c_B \le c_A\)</span>, so <span class="math notranslate nohighlight">\(G_A\)</span> is too.</p></li>
+<li><p>If <span class="math notranslate nohighlight">\(z \ge c_B\)</span> and <span class="math notranslate nohighlight">\(q z \le c_A\)</span>, take <span class="math notranslate nohighlight">\(z\)</span>: <span class="math notranslate nohighlight">\(G_B\)</span> is the same and <span class="math notranslate nohighlight">\(G_A\)</span> higher.</p></li>
+<li><p>If <span class="math notranslate nohighlight">\(z \ge c_B\)</span> and <span class="math notranslate nohighlight">\(q z &gt; c_A\)</span>, take <span class="math notranslate nohighlight">\(c_A / q\)</span>, which is below <span class="math notranslate nohighlight">\(z\)</span> and at least <span class="math notranslate nohighlight">\(c_B\)</span>: <span class="math notranslate nohighlight">\(G_B\)</span> is higher, and <span class="math notranslate nohighlight">\(G_A\)</span> at its
+highest.</p></li>
+</ul>
+<p>So every value at the first shape is below some value at the second, and as each shape has a best <span class="math notranslate nohighlight">\(h\)</span> the best at the first is
+below the best at the second. For <span class="math notranslate nohighlight">\(p &gt; q \ge k\)</span> change the two groups over. In the same way a shape with <span class="math notranslate nohighlight">\(R = k\)</span> is above every
+other: there one <span class="math notranslate nohighlight">\(h\)</span> gives both groups their highest value.</p>
+<p>The slope of <span class="math notranslate nohighlight">\(\log R\)</span> is <span class="math notranslate nohighlight">\([x^b \log(y / x) - l^b \log(y / l)] / (x^b - l^b)\)</span>.</p>
+<ul class="simple">
+<li><p>For <span class="math notranslate nohighlight">\(y &gt; x\)</span> it is below 0 for <span class="math notranslate nohighlight">\((x / l)^b &lt; 1 + r\)</span> and above 0 for <span class="math notranslate nohighlight">\((x / l)^b &gt; 1 + r\)</span>. So <span class="math notranslate nohighlight">\(R\)</span> comes down from infinity, turns once, where it is
+<span class="math notranslate nohighlight">\(K\)</span>, and goes back to infinity. If <span class="math notranslate nohighlight">\(k &gt; K\)</span> it passes <span class="math notranslate nohighlight">\(k\)</span> twice, and the best likelihood at a shape climbs up to the first pass, falls to
+the turn, climbs up to the second pass and falls after it. If <span class="math notranslate nohighlight">\(k \le K\)</span> it climbs up to the turn and falls after it.</p></li>
+<li><p>For <span class="math notranslate nohighlight">\(y &lt; x\)</span> it is below 0, and <span class="math notranslate nohighlight">\(R\)</span> falls from infinity to 0. It passes <span class="math notranslate nohighlight">\(k\)</span> once. For <span class="math notranslate nohighlight">\(y = x\)</span> it falls from infinity to 1, which it
+does not reach. So it passes <span class="math notranslate nohighlight">\(k\)</span> if <span class="math notranslate nohighlight">\(k &gt; 1\)</span>; and else the best likelihood climbs for ever.</p></li>
+</ul>
+<p>The peaks of the likelihood are one to one with those of its best value at each shape (<code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>, Theorem 1).
+<span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><strong>Units seen only because they failed.</strong> Let group B be units that are in the data only because they had failed by the age <span class="math notranslate nohighlight">\(t\)</span>.
+Of them the share <span class="math notranslate nohighlight">\(p_B\)</span> had failed by <span class="math notranslate nohighlight">\(x &lt; t\)</span>, and the rest had not, <span class="math notranslate nohighlight">\(0 &lt; p_B &lt; 1\)</span>. Group A is as before, and <span class="math notranslate nohighlight">\(p_A\)</span> is its share failed.</p>
+<p><strong>Theorem 2.</strong> (a) <em>A Weibull that gives both shares exactly is a best answer, and if there is one, every best answer
+does.</em> (b) <em>For</em> <span class="math notranslate nohighlight">\(y \ge x\)</span> <em>there is one at most.</em> (c) <em>For</em> <span class="math notranslate nohighlight">\(y &lt; x\)</span> <em>let</em> <span class="math notranslate nohighlight">\(a = \log(x / y) / \log(t / x)\)</span> <em>and</em></p>
+<div class="math notranslate nohighlight">
+\[C = \max_{0 &lt; v &lt; -\log(1 - p_B)} v \, S(v)^{-a}, \qquad S(v) = \frac{1}{v} \left[ -\log \left( 1 - \frac{1 - e^{-v}}{p_B} \right) \right] .\]</div>
+<p><em>Then exactly two Weibulls give both shares if</em> <span class="math notranslate nohighlight">\(-\log(1 - p_A) &lt; C\)</span>, <em>exactly one if it is</em> <span class="math notranslate nohighlight">\(C\)</span>, <em>and none if it is
+above</em> <span class="math notranslate nohighlight">\(C\)</span>. <em>So below</em> <span class="math notranslate nohighlight">\(C\)</span> <em>there are exactly two best answers, equally high, and each is a peak.</em></p>
+<p><em>Proof.</em> (a) The log-likelihood is <span class="math notranslate nohighlight">\(G_A(h y^b) + G_B(-\log(1 - P))\)</span>, with <span class="math notranslate nohighlight">\(P\)</span> the share that the Weibull gives group B. Each term is highest at
+the share seen and nowhere else.</p>
+<p>(c) Let <span class="math notranslate nohighlight">\(v\)</span> and <span class="math notranslate nohighlight">\(w\)</span> be the hazards at <span class="math notranslate nohighlight">\(x\)</span> and at <span class="math notranslate nohighlight">\(t\)</span>. Group B has its share if and only if <span class="math notranslate nohighlight">\(1 - e^{-w} = (1 - e^{-v}) / p_B\)</span>. This gives
+one <span class="math notranslate nohighlight">\(w &gt; v\)</span> for each <span class="math notranslate nohighlight">\(v\)</span> below <span class="math notranslate nohighlight">\(-\log(1 - p_B)\)</span>, and none for others. The shape is then <span class="math notranslate nohighlight">\(b = \log(w / v) / \log(t / x)\)</span>, and the hazard of group A
+is <span class="math notranslate nohighlight">\(v (y / x)^b = v (w / v)^{-a}\)</span>. So the Weibulls wanted are one to one with the <span class="math notranslate nohighlight">\(v\)</span> at which</p>
+<div class="math notranslate nohighlight">
+\[H(v) = (1 + a) \log v - a \log w\]</div>
+<p>is <span class="math notranslate nohighlight">\(\log(-\log(1 - p_A))\)</span>. As <span class="math notranslate nohighlight">\(dw / dv = (e^w - 1) / (e^v - 1)\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[v H'(v) = 1 + a - a D, \qquad D = \frac{(e^w - 1) / w}{(e^v - 1) / v} .\]</div>
+<p><span class="math notranslate nohighlight">\(D &gt; 1\)</span>, since <span class="math notranslate nohighlight">\((e^z - 1) / z\)</span> climbs. And <span class="math notranslate nohighlight">\(D\)</span> climbs with <span class="math notranslate nohighlight">\(v\)</span>: with <span class="math notranslate nohighlight">\(m(z) = z / (1 - e^{-z}) - 1\)</span>, which is above 0 and climbs, <span class="math notranslate nohighlight">\(v\)</span> times the
+slope of <span class="math notranslate nohighlight">\(\log D\)</span> is <span class="math notranslate nohighlight">\(D m(w) - m(v) &gt; 0\)</span>. So <span class="math notranslate nohighlight">\(H'\)</span> is 0 at one <span class="math notranslate nohighlight">\(v\)</span> at most. For <span class="math notranslate nohighlight">\(a &gt; 0\)</span>, <span class="math notranslate nohighlight">\(H\)</span> goes to minus infinity at both ends: at 0 as <span class="math notranslate nohighlight">\(H &lt; \log
+v\)</span>, and at the other end as <span class="math notranslate nohighlight">\(w\)</span> grows without limit. So it has a highest value, <span class="math notranslate nohighlight">\(\log C\)</span>. Every lower value is taken on both sides of it, and three times would give two places
+with <span class="math notranslate nohighlight">\(H' = 0\)</span>. The highest is taken once, for the same reason. With two such Weibulls, these are all the best answers, by (a). So near each of them every other
+Weibull is less likely, and each is a peak.</p>
+<ol class="loweralpha simple" start="2">
+<li><p>For <span class="math notranslate nohighlight">\(a \le 0\)</span>, <span class="math notranslate nohighlight">\(v H'(v) = 1 + a (1 - D) \ge 1\)</span>, and <span class="math notranslate nohighlight">\(H\)</span> takes each value once at most. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p></li>
+</ol>
+<p>That no Weibull gives both shares does not mean that there is no best answer. The theorem says nothing of that, nor of other, lower peaks.</p>
+<p><strong>Why late entry and cut-offs do it.</strong> The Weibulls that give one group, looked at once, its share are a line in the plane of <span class="math notranslate nohighlight">\(b\)</span> and <span class="math notranslate nohighlight">\(\log h\)</span>. For units
+watched from new, and in the data whether they failed or not, it is straight: <span class="math notranslate nohighlight">\(\log h = \log c - b \log x\)</span>. Two different straight lines meet once at most. Late entry and cut-offs bend it, and a bent
+line can meet another twice. That is why two such groups can tie. That there is never a second peak of any kind without late entry and cut-offs is Theorem 3 (b). (With a single age in the data, and no failure at a known age, there is no peak at all.)</p>
+</section>
+<section id="when-there-is-more-than-one-peak-any-data">
+<h2>When there is more than one peak: any data<a class="headerlink" href="#when-there-is-more-than-one-peak-any-data" title="Link to this heading"></a></h2>
+<p>The data are now any rows that make sense: failures at known ages, units still running, units found failed, failures in a range, each
+with late entry, a cut-off, both or neither, and with any counts. The <em>window</em> of a unit goes from the age at which it came under watch to the age by which it had to fail to be in the data: without late entry it starts at 0, and
+without a cut-off it has no end. Some row says more than that its unit is in its window. Let <span class="math notranslate nohighlight">\(g(b)\)</span> be the highest
+log-likelihood at the shape <span class="math notranslate nohighlight">\(b\)</span>, over all scales.</p>
+<p><strong>Theorem 3.</strong> <em>There is one peak at most</em> (a) <em>for failures at known ages, one at least, and units still running, with or without late
+entry, but without cut-offs, and</em> (b) <em>for any data without late entry and cut-offs, if a failure has a known age or if two different ages above 0 are in the
+data.</em></p>
+<p><em>Proof.</em> These are <code class="docutils literal notranslate"><span class="pre">one_top_followed</span></code> and
+<code class="docutils literal notranslate"><span class="pre">one_top_no_windows</span></code> in <code class="docutils literal notranslate"><span class="pre">docs/proofs/lean</span></code>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>A <em>hump</em> is three shapes <span class="math notranslate nohighlight">\(b_1 &lt; b_2 &lt; b_3\)</span> with <span class="math notranslate nohighlight">\(g(b_1) &lt; g(b_2) &gt; g(b_3)\)</span>, where every shape from <span class="math notranslate nohighlight">\(b_1\)</span> to <span class="math notranslate nohighlight">\(b_3\)</span> has a best scale.</p>
+<p><strong>Theorem 4.</strong> (a) <em>There is more than one peak if and only if there are two humps, one ending where the other starts or before.</em>
+(b) <em>If every shape has a best scale, that is five shapes, from small to large, with</em> <span class="math notranslate nohighlight">\(g\)</span> <em>low, high, low, high, low:</em></p>
+<div class="math notranslate nohighlight">
+\[g(b_1) &lt; g(b_2) &gt; g(b_3) &lt; g(b_4) &gt; g(b_5) .\]</div>
+<p>(c) <em>Every shape has one if some unit is known to have failed, in a window without an end, and some unit is known to have lived past
+the start of its window.</em></p>
+<p><em>Proof.</em> The peaks are one to one with those of <span class="math notranslate nohighlight">\(g\)</span> over the shapes that have a best scale, an open set, and <span class="math notranslate nohighlight">\(g\)</span> is analytic there (<code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>, Theorems 1 and 2; the best scale is, by the implicit
+function theorem, as the second derivative in the rate is below 0). In a hump <span class="math notranslate nohighlight">\(g\)</span> has a highest point, not at an end, and as it is not constant that is a peak. Two humps in turn give
+two. The other way, a peak of <span class="math notranslate nohighlight">\(g\)</span> has a hump around it, as narrow as one likes. Two peaks have two shapes (one best scale at each), so there are two humps that do not
+overlap. For (b), five shapes are two humps with <span class="math notranslate nohighlight">\(b_3\)</span> in both; and of the two shapes between two humps take the one where <span class="math notranslate nohighlight">\(g\)</span> is lower. (c) is a part of Theorem 19 of
+<code class="docutils literal notranslate"><span class="pre">counting_peaks</span></code>, with <span class="math notranslate nohighlight">\(u = x^b\)</span>. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>So five numbers prove that there are at least two peaks, if every shape has a best scale. Each is the highest over <em>all</em> scales. For the data of Theorem 3 there is one peak at most. For others I know of no
+formula in the data alone that counts the peaks, but for those of Theorem 1. (For those of Theorem 2 there are at least two peaks below <span class="math notranslate nohighlight">\(C\)</span>.) Where (c) does not apply, some shapes may have no best scale, and (a) is the test.</p>
+<p><em>Without a best scale five shapes prove nothing.</em> Take 10 units that failed at 1 year and are known only because they had failed by 10 years, and 10 units watched from new that are still working at 1.2 years:</p>
+<table class="docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p>Shape</p></td>
+<td><p>0.2</p></td>
+<td><p>0.4343</p></td>
+<td><p>0.7</p></td>
+<td><p>7</p></td>
+<td><p>100</p></td>
+</tr>
+<tr class="row-even"><td><p><span class="math notranslate nohighlight">\(g\)</span></p></td>
+<td><p>-20.70</p></td>
+<td><p>-18.34</p></td>
+<td><p>-19.36</p></td>
+<td><p>-5.76</p></td>
+<td><p>-146.27</p></td>
+</tr>
+</tbody>
+</table>
+<p>That is low, high, low, high, low, but there is one peak, at the shape 7.01 (by computation, not proven). At the shape 0.4343 no scale is best: the likelihood climbs as the scale grows without end. For, with <span class="math notranslate nohighlight">\(b = 1 / \log 10\)</span>,
+its slope in <span class="math notranslate nohighlight">\(h\)</span> at <span class="math notranslate nohighlight">\(h = 0\)</span> is <span class="math notranslate nohighlight">\(10 (e / 2 - 1) - 10 \cdot 1.2^b &lt; 0\)</span>, and it is concave in <span class="math notranslate nohighlight">\(h\)</span>.</p>
+</section>
+<section id="when-two-peaks-are-equally-high-any-data">
+<h2>When two peaks are equally high: any data<a class="headerlink" href="#when-two-peaks-are-equally-high-any-data" title="Link to this heading"></a></h2>
+<p>Let row <span class="math notranslate nohighlight">\(i\)</span> stand for <span class="math notranslate nohighlight">\(n_i\)</span> units, and let <span class="math notranslate nohighlight">\(L_i(w)\)</span> be what one of them adds to the log-likelihood of a Weibull <span class="math notranslate nohighlight">\(w\)</span>.</p>
+<p>A <em>level point</em> is a Weibull at which the likelihood has the slope 0 in every direction.</p>
+<p><strong>Theorem 5.</strong> <em>Two Weibulls</em> <span class="math notranslate nohighlight">\(v\)</span> <em>and</em> <span class="math notranslate nohighlight">\(w\)</span> <em>are both level points of the likelihood and equally high if and only if</em></p>
+<div class="math notranslate nohighlight">
+\[\sum_i n_i \, \partial L_i(v) = 0, \qquad \sum_i n_i \, \partial L_i(w) = 0, \qquad \sum_i n_i \left[ L_i(v) - L_i(w) \right] = 0 ,\]</div>
+<p><em>the first two each for the scale and for the shape: five equations, all of them linear in the counts. Every peak is a level point.</em></p>
+<p><em>Proof.</em> The log-likelihood is <span class="math notranslate nohighlight">\(\sum_i n_i L_i\)</span>. It has a slope everywhere, and at a peak that is 0. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p><em>Three or more</em> are equally high level points if and only if each is a level point and as high as the first: <span class="math notranslate nohighlight">\(3 m - 1\)</span> equations for <span class="math notranslate nohighlight">\(m\)</span> of them, all linear in the counts. There are
+such data. The Weibulls with the scale 5 and the shapes 0.5, 1.5 and 4.5 are three equally high peaks, and the highest, for these weights:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Under watch from</p></th>
+<th class="head"><p>In the data if failed by</p></th>
+<th class="head"><p>Looked at, at the age</p></th>
+<th class="head"><p>Failed</p></th>
+<th class="head"><p>Weight</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>0</p></td>
+<td><p>8</p></td>
+<td><p>5</p></td>
+<td><p>yes</p></td>
+<td><p>30.0482819632</p></td>
+</tr>
+<tr class="row-odd"><td><p>0</p></td>
+<td><p>13</p></td>
+<td><p>5</p></td>
+<td><p>yes</p></td>
+<td><p>174.664913893</p></td>
+</tr>
+<tr class="row-even"><td><p>0</p></td>
+<td><p>(any)</p></td>
+<td><p>5</p></td>
+<td><p>yes</p></td>
+<td><p>294.372269445</p></td>
+</tr>
+<tr class="row-odd"><td><p>8</p></td>
+<td><p>(any)</p></td>
+<td><p>13</p></td>
+<td><p>yes</p></td>
+<td><p>37.9367524812</p></td>
+</tr>
+<tr class="row-even"><td><p>0</p></td>
+<td><p>(any)</p></td>
+<td><p>2</p></td>
+<td><p>no</p></td>
+<td><p>28.421695989</p></td>
+</tr>
+<tr class="row-odd"><td><p>0</p></td>
+<td><p>(any)</p></td>
+<td><p>4</p></td>
+<td><p>no</p></td>
+<td><p>166.400050779</p></td>
+</tr>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>(any)</p></td>
+<td><p>4</p></td>
+<td><p>no</p></td>
+<td><p>100.833891624</p></td>
+</tr>
+<tr class="row-odd"><td><p>3</p></td>
+<td><p>13</p></td>
+<td><p>5</p></td>
+<td><p>no</p></td>
+<td><p>134.623075433</p></td>
+</tr>
+<tr class="row-even"><td><p>3</p></td>
+<td><p>13</p></td>
+<td><p>6</p></td>
+<td><p>no</p></td>
+<td><p>32.6990683939</p></td>
+</tr>
+</tbody>
+</table>
+<p>(This is computed in 40 digits, not proven: the weights are the one solution of the eight equations that adds to 1000. Whole numbers near them do not tie.)</p>
+<p><em>Of several peaks any two or more can tie, and the others can be higher or lower.</em> The equations speak only of the Weibulls that are put into them. So they do not say that a tie is one of best answers: for that nothing else may be
+higher, neither another peak nor what the likelihood climbs to towards an end that no Weibull reaches. Nor do they say that the Weibulls are peaks (a level point can be a pass between two). And they are a test of given Weibulls: to find them one
+still has to search.</p>
+<p><strong>Theorem 6.</strong> <em>There are two kinds of tie.</em> (a) Row by row. <em>If every row is equally likely under</em> <span class="math notranslate nohighlight">\(v\)</span> <em>and</em> <span class="math notranslate nohighlight">\(w\)</span>, <em>these two are equally high for all
+counts.</em> (b) Knife-edge. <em>If row</em> <span class="math notranslate nohighlight">\(i\)</span> <em>is more likely under</em> <span class="math notranslate nohighlight">\(v\)</span> <em>than under</em> <span class="math notranslate nohighlight">\(w\)</span>, <em>and they are equally high, then with any more units in that row</em> <span class="math notranslate nohighlight">\(v\)</span>
+<em>is higher, and with any fewer</em> <span class="math notranslate nohighlight">\(w\)</span> <em>is.</em> (c) <em>With all other rows held, there are countably many values of</em> <span class="math notranslate nohighlight">\(n_i\)</span> <em>at most at which two best answers do not
+agree on row</em> <span class="math notranslate nohighlight">\(i\)</span>.</p>
+<p><em>Proof.</em> (a) and (b) are read off the sum. (c) Let <span class="math notranslate nohighlight">\(v\)</span> be a best answer at a count <span class="math notranslate nohighlight">\(m\)</span> and <span class="math notranslate nohighlight">\(w\)</span> one at <span class="math notranslate nohighlight">\(m' &gt; m\)</span>. Add the two inequalities that say so:
+<span class="math notranslate nohighlight">\((m' - m) [L_i(w) - L_i(v)] \ge 0\)</span>. So a best answer at a greater count makes the row no less likely. At each count in question the best answers leave a gap in the
+values of <span class="math notranslate nohighlight">\(L_i\)</span>, no two of the gaps overlap, and each holds a fraction. <span class="math notranslate nohighlight">\(\blacksquare\)</span></p>
+<p>The counts are any numbers above 0 here, as weights are. Of whole numbers there are countably many anyhow, so (c) says something of weights alone.</p>
+<p><em>A tie of the first kind need not last.</em> The two Weibulls of (a) stay equally high, but at other counts they need not be the peaks any more, and the new peaks need not tie. The ties of Theorems 1 and 2 do last, for whole ranges
+of counts: at the new counts there are two <em>other</em> Weibulls that give the new shares. A third group can end that. Take the two groups of the example, and 12 units that joined at 0.747813407402387 years and were looked at once, at
+2.31154254594973 years. If 8 of them had failed, both Weibulls of the example give this group, too, its share, 2/3 (to all the digits given), and tie. With 7 or with 9 in place of 8, the log-likelihoods of the peaks are 0.0054 and 0.0038
+apart, and in both cases the one with the lower shape is the higher. (This example is worked out in 40 digits, not proven.)</p>
+</section>
+<section id="what-it-means-for-a-fit">
+<h2>What it means for a fit<a class="headerlink" href="#what-it-means-for-a-fit" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">Weibull.fit</span></code> lists the other peaks in <code class="docutils literal notranslate"><span class="pre">model.other_peaks</span></code> and warns of one that fits as well, or nearly as well, as the fit. Two peaks count as equally high in the code if their log-likelihoods
+are within 0.000001: the parameters are known to some 16 digits, and no computation can tell two heights apart that differ by less than it rounds. So a warning of two sets that fit “equally
+well” can be of a tie, or of a difference too small for any data to matter.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="direct_moments_and_spacings.html" class="btn btn-neutral float-left" title="Moments and Spacings Without a Search" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="equivalence_ageing.html" class="btn btn-neutral float-right" title="Proofs: Two Clocks and Ageing Since a Service" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

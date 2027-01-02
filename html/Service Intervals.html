@@ -1,0 +1,856 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Service Intervals &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="_static/thebelab.css" />
+      <link rel="stylesheet" type="text/css" href="_static/tables.css?v=7d7adb0c" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="_static/copybutton.js?v=30646c52"></script>
+      <script src="_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+      <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Zero-Inflated Regression" href="Zero-Inflated%20Regression.html" />
+    <link rel="prev" title="Equivalent Time Scales" href="Equivalent%20Time%20Scales.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="index.html">
+            
+              <img src="_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="What%20Is%20Proven.html">What Is Proven</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Service Intervals</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-model-in-one-line">The model in one line</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#a-worked-example-greasing-machines">A worked example: greasing machines</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-an-interval-does-to-the-life">What an interval does to the life</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#when-the-data-can-t-tell">When the data can’t tell</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#which-shape-for-the-rate">Which shape for the rate?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#not-only-machines-how-long-cut-flowers-last">Not only machines: how long cut flowers last</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-the-likelihood-is">What the likelihood is</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#references">References</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Speed.html">Speed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="When%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Proofs%20That%20a%20Fit%20Has%20a%20Solution.html">When a Fit Has a Solution: the Mathematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Trusting%20a%20Bound.html">How Far to Trust a Confidence Bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage.html">Coverage of the Confidence Bounds</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Bounds%20Matrix.html">Bounds Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Coverage%20Map.html">Coverage Map</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Proof%20Record.html">Proof Record</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Service Intervals</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/Service Intervals.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="service-intervals">
+<h1>Service Intervals<a class="headerlink" href="#service-intervals" title="Link to this heading"></a></h1>
+<p>Greasing a bearing doesn’t make it new. It makes it wear slowly again:
+the longer since the last grease, the faster it wears, until the next
+one. Changing an engine’s oil works the same way, and so does changing the
+water of a vase. A service like these resets the <em>rate</em> of ageing and not
+the age.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ServiceAgeing(Weibull)</span></code> fits such a life. From each item’s age at its
+end and the times it was serviced, it learns how fast the item ages as
+time passes since a service, together with the life itself. Then it
+answers the question that matters: how long would items last if they were
+serviced every 100 hours, or every 400?</p>
+<p>The API reference is <a class="reference internal" href="univariate/service_ageing.html"><span class="doc">Service Intervals</span></a>.</p>
+<section id="the-model-in-one-line">
+<h2>The model in one line<a class="headerlink" href="#the-model-in-one-line" title="Link to this heading"></a></h2>
+<p>A time <span class="math notranslate nohighlight">\(s\)</span> after a service an item ages <span class="math notranslate nohighlight">\(r(s)\)</span> times as fast
+as just after it. Its <strong>effective age</strong> is that rate added up over its
+life,</p>
+<div class="math notranslate nohighlight">
+\[v(t) = \int_0^t r(s(u))\,du ,\]</div>
+<p>and it fails by age <span class="math notranslate nohighlight">\(t\)</span> with probability <span class="math notranslate nohighlight">\(F(v(t))\)</span>, <span class="math notranslate nohighlight">\(F\)</span>
+a Weibull (or a <code class="docutils literal notranslate"><span class="pre">LogNormal</span></code>, <code class="docutils literal notranslate"><span class="pre">LogLogistic</span></code>, <code class="docutils literal notranslate"><span class="pre">Gamma</span></code> or
+<code class="docutils literal notranslate"><span class="pre">Exponential</span></code>). The rate has one of two shapes:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">rate=&quot;exponential&quot;</span></code>, the default: <span class="math notranslate nohighlight">\(r(s) = e^{b s}\)</span>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">rate=&quot;power&quot;</span></code>: <span class="math notranslate nohighlight">\(r(s) = 1 + (s / \theta)^p\)</span>, where
+<span class="math notranslate nohighlight">\(\theta\)</span> is how long after a service the rate has doubled.</p></li>
+</ul>
+</section>
+<section id="a-worked-example-greasing-machines">
+<h2>A worked example: greasing machines<a class="headerlink" href="#a-worked-example-greasing-machines" title="Link to this heading"></a></h2>
+<p>150 machines run in three groups, greased about every 100, 200 or 400
+hours (never exactly on time). Each has been followed for 800 to 3,000
+hours, and two in three have failed. The data are simulated, so the truth is
+known: the life of a machine greased all the time would be Weibull with a
+scale of 3,000 hours and a shape of 2.5, and <span class="math notranslate nohighlight">\(b = 0.004\)</span>, so 400
+hours after a grease a machine ages 5 times as fast.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">surpyval</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
+
+<span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">truth</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">WeibullServiceAgeing</span><span class="o">.</span><span class="n">from_params</span><span class="p">([</span><span class="mi">3000</span><span class="p">,</span> <span class="mf">2.5</span><span class="p">,</span> <span class="mf">0.004</span><span class="p">])</span>
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">machine</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">150</span><span class="p">):</span>
+    <span class="n">planned</span> <span class="o">=</span> <span class="p">[</span><span class="mi">100</span><span class="p">,</span> <span class="mi">200</span><span class="p">,</span> <span class="mi">400</span><span class="p">][</span><span class="n">machine</span> <span class="o">%</span> <span class="mi">3</span><span class="p">]</span>
+    <span class="n">greased</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">planned</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mf">0.85</span><span class="p">,</span> <span class="mf">1.15</span><span class="p">,</span> <span class="mi">60</span><span class="p">))</span>
+    <span class="n">life</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">truth</span><span class="o">.</span><span class="n">with_services</span><span class="p">(</span><span class="n">greased</span><span class="p">)</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">()))</span>
+    <span class="n">end</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">life</span><span class="p">,</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">800</span><span class="p">,</span> <span class="mi">3000</span><span class="p">))</span>
+    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+        <span class="p">{</span>
+            <span class="s2">"planned"</span><span class="p">:</span> <span class="n">planned</span><span class="p">,</span>
+            <span class="s2">"hours"</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">end</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
+            <span class="s2">"greased"</span><span class="p">:</span> <span class="n">greased</span><span class="p">[</span><span class="n">greased</span> <span class="o">&lt;</span> <span class="n">end</span><span class="p">]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span>
+            <span class="s2">"c"</span><span class="p">:</span> <span class="mi">0</span> <span class="k">if</span> <span class="n">life</span> <span class="o">&lt;=</span> <span class="n">end</span> <span class="k">else</span> <span class="mi">1</span><span class="p">,</span>
+        <span class="p">}</span>
+    <span class="p">)</span>
+<span class="n">df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
+<span class="n">df</span><span class="o">.</span><span class="n">head</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>planned</th>
+      <th>hours</th>
+      <th>greased</th>
+      <th>c</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>100</td>
+      <td>1290.4</td>
+      <td>[87.6, 179.7, 288.7, 391.2, 479.0, 577.0, 676....</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>200</td>
+      <td>2179.6</td>
+      <td>[215.1, 419.2, 644.4, 826.8, 1047.8, 1228.0, 1...</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>400</td>
+      <td>1153.8</td>
+      <td>[438.4, 808.9]</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>100</td>
+      <td>2271.6</td>
+      <td>[85.0, 180.2, 288.3, 393.9, 495.7, 600.6, 711....</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>200</td>
+      <td>592.5</td>
+      <td>[191.2, 400.3]</td>
+      <td>0</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div>
+<p>Each row is one machine: its hours at its failure (<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">0</span></code>) or now, if
+it is still running (<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">1</span></code>), and the hours at which it was greased.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">model</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">WeibullServiceAgeing</span><span class="o">.</span><span class="n">fit_from_df</span><span class="p">(</span>
+    <span class="n">df</span><span class="p">,</span> <span class="s2">"hours"</span><span class="p">,</span> <span class="s2">"greased"</span><span class="p">,</span> <span class="n">c_col</span><span class="o">=</span><span class="s2">"c"</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"hours"</span>
+<span class="p">)</span>
+<span class="n">model</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>Service Ageing SurPyval Model
+=============================
+Distribution        : Weibull of the effective age
+Unit                : hours
+Rate of ageing      : exp(b s), s since a service
+Fitted by           : MLE
+Reading             : 209 after a service an item ages 2.11 times as fast as just after it (95% CI 1.71 to 2.6)
+From the servicing  : 100% of what is known of the rate
+Test of no effect   : LR 37.85, p = 7.62e-10, if the life is Weibull
+Parameters          :
+     alpha: 2739.63
+      beta: 2.36491
+         b: 0.00357148
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>How to read it:</p>
+<ul class="simple">
+<li><p><strong>Reading.</strong> What the rate does, in words. <code class="docutils literal notranslate"><span class="pre">model.reading(400)</span></code> says
+it at 400 hours: 4.2 times as fast (95% interval 2.8 to 6.2).</p></li>
+<li><p><strong>From the servicing: 100%.</strong> How much of what the fit knows of the rate
+comes from the machines having been greased at different times, and not
+from having assumed a Weibull. More on it below: look at it first.</p></li>
+<li><p><strong>Test of no effect.</strong> A small p-value says that the time since a grease
+matters.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alpha</span></code> and <code class="docutils literal notranslate"><span class="pre">beta</span></code> are the life of a machine greased all the time,
+the best that greasing could do.</p></li>
+</ul>
+</section>
+<section id="what-an-interval-does-to-the-life">
+<h2>What an interval does to the life<a class="headerlink" href="#what-an-interval-does-to-the-life" title="Link to this heading"></a></h2>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">every</span> <span class="o">=</span> <span class="p">[</span><span class="mi">100</span><span class="p">,</span> <span class="mi">200</span><span class="p">,</span> <span class="mi">400</span><span class="p">]</span>
+<span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span>
+    <span class="p">{</span>
+        <span class="s2">"mean life"</span><span class="p">:</span> <span class="n">model</span><span class="o">.</span><span class="n">mean_at_interval</span><span class="p">(</span><span class="n">every</span><span class="p">),</span>
+        <span class="s2">"10</span><span class="si">% f</span><span class="s2">ailed by"</span><span class="p">:</span> <span class="n">model</span><span class="o">.</span><span class="n">qf_at_interval</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">every</span><span class="p">),</span>
+        <span class="s2">"truth, mean"</span><span class="p">:</span> <span class="n">truth</span><span class="o">.</span><span class="n">mean_at_interval</span><span class="p">(</span><span class="n">every</span><span class="p">),</span>
+    <span class="p">},</span>
+    <span class="n">index</span><span class="o">=</span><span class="n">pd</span><span class="o">.</span><span class="n">Index</span><span class="p">(</span><span class="n">every</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"greased every"</span><span class="p">),</span>
+<span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>mean life</th>
+      <th>10% failed by</th>
+      <th>truth, mean</th>
+    </tr>
+    <tr>
+      <th>greased every</th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>100</th>
+      <td>2023.0</td>
+      <td>883.0</td>
+      <td>2168.0</td>
+    </tr>
+    <tr>
+      <th>200</th>
+      <td>1675.0</td>
+      <td>740.0</td>
+      <td>1751.0</td>
+    </tr>
+    <tr>
+      <th>400</th>
+      <td>1139.0</td>
+      <td>533.0</td>
+      <td>1129.0</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div>
+<p>How many times as long does a machine last greased every 100 hours as every
+400? The estimate, and its 95% interval:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">interval_effect</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="n">than</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">interval_effect_cb</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="n">than</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>1.78
+[1.48 2.12]
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>So greasing four times as often makes a machine last about 1.8 times as
+long (1.5 to 2.1; the truth is 1.92). Whether that is worth it depends on
+what a grease costs.</p>
+<p><code class="docutils literal notranslate"><span class="pre">model.at_interval(100)</span></code> is the life at one interval as a model of its
+own, with <code class="docutils literal notranslate"><span class="pre">sf</span></code>, <code class="docutils literal notranslate"><span class="pre">hf</span></code>, <code class="docutils literal notranslate"><span class="pre">qf</span></code>, <code class="docutils literal notranslate"><span class="pre">mean</span></code>, <code class="docutils literal notranslate"><span class="pre">random</span></code>, <code class="docutils literal notranslate"><span class="pre">cb</span></code> and the
+rest. <code class="docutils literal notranslate"><span class="pre">model.with_services([...])</span></code> is the same for services at given
+ages, such as a machine’s own past ones and those planned for it.</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+
+<span class="n">hours</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4000</span><span class="p">,</span> <span class="mi">801</span><span class="p">)</span>
+<span class="n">fig</span><span class="p">,</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+<span class="k">for</span> <span class="n">gap</span> <span class="ow">in</span> <span class="n">every</span><span class="p">:</span>
+    <span class="n">life</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">at_interval</span><span class="p">(</span><span class="n">gap</span><span class="p">)</span>
+    <span class="n">a</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">hours</span><span class="p">,</span> <span class="n">life</span><span class="o">.</span><span class="n">sf</span><span class="p">(</span><span class="n">hours</span><span class="p">),</span> <span class="n">label</span><span class="o">=</span><span class="sa">f</span><span class="s2">"every </span><span class="si">{</span><span class="n">gap</span><span class="si">}</span><span class="s2"> h"</span><span class="p">)</span>
+    <span class="n">b</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">hours</span><span class="p">[:</span><span class="mi">241</span><span class="p">],</span> <span class="n">life</span><span class="o">.</span><span class="n">hf</span><span class="p">(</span><span class="n">hours</span><span class="p">[:</span><span class="mi">241</span><span class="p">]),</span> <span class="n">label</span><span class="o">=</span><span class="sa">f</span><span class="s2">"every </span><span class="si">{</span><span class="n">gap</span><span class="si">}</span><span class="s2"> h"</span><span class="p">)</span>
+<span class="n">a</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xlabel</span><span class="o">=</span><span class="s2">"hours"</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">"share still running"</span><span class="p">,</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+<span class="n">b</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xlabel</span><span class="o">=</span><span class="s2">"hours"</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">"hazard per hour"</span><span class="p">,</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+<span class="n">a</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">b</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<img alt="_images/Service%20Intervals_6_0.png" src="_images/Service%20Intervals_6_0.png" />
+</div>
+</div>
+<p>The hazard falls back at every grease and climbs until the next, while the
+machine as a whole goes on ageing.</p>
+<p>Every bound (<code class="docutils literal notranslate"><span class="pre">param_cb</span></code>, <code class="docutils literal notranslate"><span class="pre">cb</span></code>, <code class="docutils literal notranslate"><span class="pre">cb_at_interval</span></code>,
+<code class="docutils literal notranslate"><span class="pre">quantile_cb_at_interval</span></code>, <code class="docutils literal notranslate"><span class="pre">mean_cb_at_interval</span></code>, <code class="docutils literal notranslate"><span class="pre">interval_effect_cb</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ageing_rate_cb</span></code>) is Wald by default. <code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code> gives the likelihood-ratio bound, and
+<code class="docutils literal notranslate"><span class="pre">method=&quot;bootstrap&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;bca&quot;</span></code> resamples the items, each with its
+services.</p>
+<p>For the age by which some fraction have failed, prefer <code class="docutils literal notranslate"><span class="pre">method=&quot;lr&quot;</span></code>. The
+rate of ageing drops at each service, so such an age near a service moves at
+one speed up and another down, and the Wald bound takes it as one.</p>
+<p>An interval longer than any gap in the data is a guess about the rate’s
+shape that the data can’t check, and a prediction that uses one warns.</p>
+</section>
+<section id="when-the-data-can-t-tell">
+<h2>When the data can’t tell<a class="headerlink" href="#when-the-data-can-t-tell" title="Link to this heading"></a></h2>
+<p>The rate is learned by comparing items of the same age, one just serviced
+and another not for a while. Without such items there is nothing to
+compare.</p>
+<p><strong>Nobody serviced before their end.</strong> Every item then has the same
+effective age, and any rate of ageing fits as well, with another life to
+match. The fit refuses:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">try</span><span class="p">:</span>
+    <span class="n">sp</span><span class="o">.</span><span class="n">WeibullServiceAgeing</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"hours"</span><span class="p">],</span> <span class="p">[[]]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">),</span> <span class="n">df</span><span class="p">[</span><span class="s2">"c"</span><span class="p">])</span>
+<span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>No item was serviced before its end, so the data can't tell a rate of ageing that changes with the time since a service from the life's own shape: every item has the same effective age, and any value of b fits as well with another life to match. Give the fit items whose times between services differ (another site's, a trial of a longer interval, services that came late); or fit the life alone, Weibull.fit(x, c, n).
+</pre></div>
+</div>
+</div>
+</div>
+<p><strong>Everybody serviced on one schedule.</strong> The same is true, unless the
+services come so often that the life’s own shape can’t imitate what
+happens between two of them. Here the machines had one or two services in a
+life, all at the same ages. The fit gives an answer, and warns that it
+comes from having assumed a Weibull:</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+
+<span class="n">same</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">df</span><span class="p">[</span><span class="s2">"hours"</span><span class="p">]]</span>
+<span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">told</span><span class="p">:</span>
+    <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"always"</span><span class="p">)</span>
+    <span class="n">alike</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">WeibullServiceAgeing</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"hours"</span><span class="p">],</span> <span class="n">same</span><span class="p">,</span> <span class="n">df</span><span class="p">[</span><span class="s2">"c"</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">told</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>Every item was serviced on the same schedule, so only about 51% of what the fit knows of the rate of ageing comes from the servicing (rate_share): the rest comes from taking the life to be Weibull. A life of another shape could give the same data with no effect of servicing at all. In a trial of 150 items on one schedule, with a service or two in a life and no effect, a Weibull fitted to lives that weren't Weibull found a significant one in 23% to 58% of the samples. To tell the two apart, vary the interval between items (another site's, a trial of a longer one, services that came late). Until then, compare the answer with another distribution's.
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>The number is <code class="docutils literal notranslate"><span class="pre">model.rate_share</span></code>, and it stays on the model and in its
+printout: the share of what the fit knows of the rate that would be left if
+the life could have any smooth shape. (“Any smooth shape” is the fitted
+life’s hazard times a smooth curve in the effective age, with 6 numbers of
+its own that are free to bend it.) Under 80% the fit warns. It matters
+because the assumed family is never quite right, and a fit that leans on its
+shape turns that error into an effect of servicing that isn’t there. In a
+trial of 150 items on one schedule, with one or two services in a life and no
+effect of them, a Weibull fitted to lives that weren’t Weibull found a
+“significant” effect in 23% of the samples for one kind of life and in 58%
+for another, where 5% is right.</p>
+<p>A high share is not a guarantee. <code class="docutils literal notranslate"><span class="pre">rate_score_test</span></code> asks whether the time
+since a service matters <strong>without assuming any life at all</strong>: at each
+failure, was the machine that failed longer past its grease than the others
+still running at that age?</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">model</span><span class="o">.</span><span class="n">rate_score_test</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_plain highlight-none notranslate"><div class="highlight"><pre><span></span>{'statistic': 34.19739819957546,
+ 'z': 5.8478541534117845,
+ 'p_value': 4.979548490811842e-09,
+ 'null': 'a constant rate of ageing, any life',
+ 'reference': 'chi2(1)'}
+</pre></div>
+</div>
+</div>
+</div>
+<p>If that test sees nothing and the fit does, trust the test, and try
+another distribution.</p>
+<p>What to do about data that can’t tell? Lengthen the interval on some items,
+shorten it on others, and use what lateness there already is: a service
+that came late is as good as an experiment.</p>
+</section>
+<section id="which-shape-for-the-rate">
+<h2>Which shape for the rate?<a class="headerlink" href="#which-shape-for-the-rate" title="Link to this heading"></a></h2>
+<p>The exponential is the default. It has one parameter, and that one can go
+below 0: then an item ages <em>slower</em> the longer it is left alone, which is
+how servicing that does harm would show. The power rate can only rise. Hold
+its power for a straight line (<code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">=</span> <span class="pre">1</span></code>), or let the fit find it, and
+compare them by <code class="docutils literal notranslate"><span class="pre">aic</span></code> (lower is better):</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">line</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">WeibullServiceAgeing</span><span class="o">.</span><span class="n">fit_from_df</span><span class="p">(</span>
+    <span class="n">df</span><span class="p">,</span> <span class="s2">"hours"</span><span class="p">,</span> <span class="s2">"greased"</span><span class="p">,</span> <span class="n">c_col</span><span class="o">=</span><span class="s2">"c"</span><span class="p">,</span> <span class="n">rate</span><span class="o">=</span><span class="s2">"power"</span><span class="p">,</span> <span class="n">fixed</span><span class="o">=</span><span class="p">{</span><span class="s2">"p"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}</span>
+<span class="p">)</span>
+<span class="n">curve</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">WeibullServiceAgeing</span><span class="o">.</span><span class="n">fit_from_df</span><span class="p">(</span>
+    <span class="n">df</span><span class="p">,</span> <span class="s2">"hours"</span><span class="p">,</span> <span class="s2">"greased"</span><span class="p">,</span> <span class="n">c_col</span><span class="o">=</span><span class="s2">"c"</span><span class="p">,</span> <span class="n">rate</span><span class="o">=</span><span class="s2">"power"</span>
+<span class="p">)</span>
+<span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span>
+    <span class="p">{</span>
+        <span class="n">name</span><span class="p">:</span> <span class="p">[</span><span class="n">fit</span><span class="o">.</span><span class="n">aic</span><span class="p">(),</span> <span class="o">*</span><span class="n">fit</span><span class="o">.</span><span class="n">mean_at_interval</span><span class="p">(</span><span class="n">every</span><span class="p">)]</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">fit</span> <span class="ow">in</span> <span class="p">{</span>
+            <span class="s2">"exponential"</span><span class="p">:</span> <span class="n">model</span><span class="p">,</span> <span class="s2">"line"</span><span class="p">:</span> <span class="n">line</span><span class="p">,</span> <span class="s2">"power"</span><span class="p">:</span> <span class="n">curve</span>
+        <span class="p">}</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+    <span class="p">},</span>
+    <span class="n">index</span><span class="o">=</span><span class="p">[</span><span class="s2">"aic"</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="sa">f</span><span class="s2">"mean life, every </span><span class="si">{</span><span class="n">g</span><span class="si">}</span><span class="s2"> h"</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">every</span><span class="p">)],</span>
+<span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>exponential</th>
+      <th>line</th>
+      <th>power</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>aic</th>
+      <td>1563.6</td>
+      <td>1566.6</td>
+      <td>1563.5</td>
+    </tr>
+    <tr>
+      <th>mean life, every 100 h</th>
+      <td>2023.2</td>
+      <td>2029.2</td>
+      <td>1920.0</td>
+    </tr>
+    <tr>
+      <th>mean life, every 200 h</th>
+      <td>1675.0</td>
+      <td>1616.2</td>
+      <td>1765.2</td>
+    </tr>
+    <tr>
+      <th>mean life, every 400 h</th>
+      <td>1139.4</td>
+      <td>1169.7</td>
+      <td>1134.3</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>They say much the same of the life between 100 and 400 hours, which is
+where the data are. That is usual: what an interval does is known far
+better than the exact shape of the rate.</p>
+<p>Fitting <code class="docutils literal notranslate"><span class="pre">p</span></code> as well asks a lot of the data. Where the longest time since
+a service is a failure’s, the likelihood has no highest point at all: a
+rate that jumps just there makes that one failure as likely as you please.
+The fit then gives the ordinary peak and its <code class="docutils literal notranslate"><span class="pre">maximum</span></code> says <code class="docutils literal notranslate"><span class="pre">&quot;local</span>
+<span class="pre">maximum&quot;</span></code>; where there is no such peak it refuses, and says to hold <code class="docutils literal notranslate"><span class="pre">p</span></code>.</p>
+</section>
+<section id="not-only-machines-how-long-cut-flowers-last">
+<h2>Not only machines: how long cut flowers last<a class="headerlink" href="#not-only-machines-how-long-cut-flowers-last" title="Link to this heading"></a></h2>
+<p>Cut flowers wilt faster in stale water, and fresh water slows the wilting
+down but takes no days off the flowers’ age. Here is a log of 72
+vases (simulated), with one row each time the water was changed and a last
+row for the day the flowers wilted (<code class="docutils literal notranslate"><span class="pre">fresh</span> <span class="pre">=</span> <span class="pre">0</span></code>) or were thrown out still
+fresh (<code class="docutils literal notranslate"><span class="pre">fresh</span> <span class="pre">=</span> <span class="pre">1</span></code>):</p>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">8</span><span class="p">)</span>
+<span class="n">flowers</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">WeibullServiceAgeing</span><span class="o">.</span><span class="n">from_params</span><span class="p">([</span><span class="mi">16</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">])</span>
+<span class="n">log</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">vase</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">72</span><span class="p">):</span>
+    <span class="n">changes</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">choice</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="mi">40</span><span class="p">))</span>
+    <span class="n">day</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">flowers</span><span class="o">.</span><span class="n">with_services</span><span class="p">(</span><span class="n">changes</span><span class="p">)</span><span class="o">.</span><span class="n">qf</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">()))</span>
+    <span class="n">end</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">day</span><span class="p">,</span> <span class="mi">12</span><span class="p">)</span>
+    <span class="n">log</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">vase</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">changes</span><span class="p">[</span><span class="n">changes</span> <span class="o">&lt;</span> <span class="n">end</span><span class="p">]]</span>
+    <span class="n">log</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">vase</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">end</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="nb">int</span><span class="p">(</span><span class="n">day</span> <span class="o">&gt;</span> <span class="mi">12</span><span class="p">)))</span>
+<span class="n">log</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">log</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"vase"</span><span class="p">,</span> <span class="s2">"day"</span><span class="p">,</span> <span class="s2">"fresh"</span><span class="p">])</span>
+<span class="n">log</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output text_html"><div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>vase</th>
+      <th>day</th>
+      <th>fresh</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>0</td>
+      <td>4.0</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>0</td>
+      <td>6.0</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>0</td>
+      <td>8.0</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>0</td>
+      <td>12.0</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>4</th>
+      <td>1</td>
+      <td>3.0</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <th>5</th>
+      <td>1</td>
+      <td>4.0</td>
+      <td>1</td>
+    </tr>
+  </tbody>
+</table>
+</div></div></div>
+</div>
+<div class="jupyter_cell jupyter_container docutils container">
+<div class="cell_input code_cell docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">vases</span> <span class="o">=</span> <span class="n">sp</span><span class="o">.</span><span class="n">WeibullServiceAgeing</span><span class="o">.</span><span class="n">fit_timeline_from_df</span><span class="p">(</span>
+    <span class="n">log</span><span class="p">,</span> <span class="s2">"vase"</span><span class="p">,</span> <span class="s2">"day"</span><span class="p">,</span> <span class="s2">"fresh"</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"days"</span>
+<span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">vases</span><span class="o">.</span><span class="n">reading</span><span class="p">(</span><span class="mi">4</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">vases</span><span class="o">.</span><span class="n">qf_at_interval</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">])</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-none notranslate"><div class="highlight"><pre><span></span>4 after a service an item ages 3.6 times as fast as just after it (95% CI 2.89 to 4.47)
+[14.9 12.7  9.1]
+</pre></div>
+</div>
+</div>
+</div>
+<div class="jupyter_cell docutils container">
+<div class="cell_output docutils container">
+</div>
+</div>
+<p>Half the vases would last 15 days with fresh water every day, and 9 with
+fresh water every four.</p>
+<p>An item that failed and was replaced is two items in such a log: give the
+new one a label of its own, and count its age from its own start.</p>
+</section>
+<section id="what-the-likelihood-is">
+<h2>What the likelihood is<a class="headerlink" href="#what-the-likelihood-is" title="Link to this heading"></a></h2>
+<p>Between two services a gap <span class="math notranslate nohighlight">\(g\)</span> apart an item ages
+<span class="math notranslate nohighlight">\(R(g) = \int_0^g r(s)\,ds\)</span>: <span class="math notranslate nohighlight">\((e^{b g} - 1) / b\)</span> for the
+exponential rate, <span class="math notranslate nohighlight">\(g + g (g / \theta)^p / (p + 1)\)</span> for the power. So
+the effective age is a sum over an item’s gaps, with nothing cut into small
+steps.</p>
+<ul class="simple">
+<li><p>A failure contributes <span class="math notranslate nohighlight">\(f(v)\,r(s)\)</span>: the density of the effective
+age times how fast the item was ageing at that moment, which is what turns
+it into a density in time.</p></li>
+<li><p>An item still running contributes <span class="math notranslate nohighlight">\(S(v)\)</span>, one that failed between
+two inspections (<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">2</span></code>) <span class="math notranslate nohighlight">\(S(v_1) - S(v_2)\)</span>, and one that came
+under observation late (<code class="docutils literal notranslate"><span class="pre">tl</span></code>) is divided by <span class="math notranslate nohighlight">\(S(v)\)</span> at its entry.
+Give all its services since new, those before <code class="docutils literal notranslate"><span class="pre">tl</span></code> too. One found
+failed (<code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">-1</span></code>) was alive then, so it failed between <code class="docutils literal notranslate"><span class="pre">tl</span></code> and <code class="docutils literal notranslate"><span class="pre">x</span></code>.</p></li>
+</ul>
+<p>How it relates to the other models:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="regression/parametric.html#surpyval.univariate.regression.accelerated_failure_time.aft_fitter.AFTFitter" title="surpyval.univariate.regression.accelerated_failure_time.aft_fitter.AFTFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">WeibullAFT</span></code></a>
+with a covariate that changes with time (<code class="docutils literal notranslate"><span class="pre">fit_tvc_timeline</span></code>) comes to
+the same fit if the time since a service is given to it in ever smaller
+steps. Here there are no steps.</p></li>
+<li><p><a class="reference internal" href="Equivalent%20Time%20Scales.html"><span class="doc">Equivalent Time Scales</span></a> combine two clocks, one of which can count
+services, but take each unit’s <em>average</em> use up to its end. This model
+uses when the services were.</p></li>
+<li><p>Renewal models with imperfect repair (<a class="reference internal" href="Recurrent%20Event%20Modelling%20with%20SurPyval.html"><span class="doc">Recurrent Event Modelling with SurPyval</span></a>)
+are for a repair that takes off age. Here the age stays.</p></li>
+</ul>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<p>Cox, D. R. and Oakes, D. (1984). <em>Analysis of Survival Data</em>. Chapman and
+Hall. Section 5.2.</p>
+<p>Cox, D. R. (1972). Regression models and life-tables. <em>Journal of the Royal
+Statistical Society B</em> 34, 187-220.</p>
+<p>Bickel, P. J., Klaassen, C. A. J., Ritov, Y. and Wellner, J. A. (1993).
+<em>Efficient and Adaptive Estimation for Semiparametric Models</em>. Johns Hopkins
+University Press.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Equivalent%20Time%20Scales.html" class="btn btn-neutral float-left" title="Equivalent Time Scales" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="Zero-Inflated%20Regression.html" class="btn btn-neutral float-right" title="Zero-Inflated Regression" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2027, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
