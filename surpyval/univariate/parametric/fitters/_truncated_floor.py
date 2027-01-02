@@ -206,12 +206,19 @@ def j(v: Iv) -> Iv:
     return Iv(np.where(v.hi > 1e300, -np.inf, out.lo), out.hi)
 
 
+#: Past this the two slopes are within ``1e-290`` of -1 and of 1, and a number
+#: for ``e^v`` can be past the largest
+_FAR = 700.0
+
+
 def j_slope(v: Iv) -> Iv:
-    return monotone(_slope_at, _finite(v), False)
+    out = monotone(_slope_at, v.clip(0.0, _FAR), False)
+    return Iv(np.where(v.hi > _FAR, -1.0, out.lo), out.hi)
 
 
 def j_bend(v: Iv) -> Iv:
-    return monotone(_bend_at, _finite(v))
+    out = monotone(_bend_at, v.clip(0.0, _FAR))
+    return Iv(out.lo, np.where(v.hi > _FAR, 1.0, out.hi))
 
 
 # -- a line -------------------------------------------------------------------
@@ -273,6 +280,23 @@ class Line:
         other = H[:, self.level] * (d.of_H * over).sum()
         return Iv(np.fmax(out.lo, other.lo), np.fmin(out.hi, other.hi))
 
+    def j_of(self, x: Iv, b: Iv, D: Iv) -> Iv:
+        """``j(D)`` of the pairs. Where ``D`` can be so large that ``1 / D``
+        loses its digits, or past the largest number, from its log: ``j(D)`` is
+        ``log(1 - e^-D) - log D``."""
+        out, past = j(D), D.hi > 1e200
+        if not np.any(past):
+            return out
+        log = (self.start + x * self.way)[..., self.data.q]
+        if self.after.any():
+            share = (-iv_expm1(-(b * self.data.apart))).clip(0.0, 1.0)
+            share = iv_log(choose(self.after, share, Iv(1.0)))
+            log = log + share.clip(high=0.0)
+        # (what is left out below is nothing next to the rounding)
+        far = -log
+        low = np.where(past, np.fmax(out.lo, far.lo), out.lo)
+        return Iv(low, np.where(past, np.fmin(out.hi, far.hi), out.hi))
+
     def value(self, x: Iv, log: bool = True) -> Iv:
         """The log-likelihood at ranges ``x`` (a column), without the log of
         ``b`` where not ``log``."""
@@ -281,7 +305,7 @@ class Line:
         if log and d.of_log:
             out = out + d.of_log * iv_log(b)[:, 0]
         if len(d.p):
-            inside = d.of_pair * j(D)
+            inside = d.of_pair * self.j_of(x, b, D)
             out = out + inside.sum()
             if self.after.any():
                 v = (b * d.apart)[:, self.after]
@@ -545,7 +569,7 @@ def _by_phi(
         step *= 1.5
         x = best - step
         at = _column(np.array([x]))
-        _, H, D = line._parts(at)
+        by, H, D = line._parts(at)
         top = line.flat + x * line.rises
         top = top + Iv(np.maximum((d.of_H * H).sum().hi, 0.0))
         b = line.b0
@@ -555,7 +579,9 @@ def _by_phi(
         if d.of_log:
             top = top + d.of_log * iv_log(b)
         if len(d.p):
-            top = top + (np.minimum(d.of_pair, 0.0) * j(D)).sum()
+            top = (
+                top + (np.minimum(d.of_pair, 0.0) * line.j_of(at, by, D)).sum()
+            )
         if rises >= 0 and top.hi[0] < level:
             first = x
             break
@@ -686,7 +712,7 @@ def floor_to_pareto(data: Data, nu: float, b: float) -> float:
 def ceiling_to_one_age(line: Line, b: float) -> float:
     """A number above the log-likelihood at every member of the line with this
     ``b`` or a higher one, infinite but for a line of one ``H`` at an age of
-    the list and data that allow this one age of failure (Theorem 5 of
+    the list and data that allow this one age of failure (Theorem 6 of
     ``docs/proofs/every_range.rst``)."""
     a, c, l, r, exact, n = line.data.rows  # noqa: E741
     k = line.held

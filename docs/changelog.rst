@@ -66,6 +66,10 @@ v0.38 (unreleased)
   data that one age of failure explains, where the data do say more. With shapes as high as
   one likes every failure is at that age, and ``alpha`` comes to it and no further: the bound
   is now that age (Theorem 5 of :doc:`/proofs/every_range`).
+- A likelihood-ratio bound on ``alpha``, a survival or a quantile of a ``Weibull`` on
+  truncated data could be too narrow, without a warning, where shapes next to 0 fit nearly as
+  well as the best: such members can have any ``alpha``. An example had 399 to 418 where no
+  ``alpha`` is ruled out. The bound now has their values too.
 - ``model.solution.count_optima()`` listed the same optimum once more each time it was asked,
   for the few data on which the count cannot be settled.
 

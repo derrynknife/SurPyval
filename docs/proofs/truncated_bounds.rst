@@ -141,6 +141,10 @@ What the code does
 
 *A life that comes to one age.* Where one age explains every failure, the range of a life can end at that age without having it. That is Theorem 5 of :doc:`/proofs/every_range`.
 
+*Values of members next to a limit.* A piece of :math:`R` that runs on to a limit of the family can hold no estimate and no other peak, and its values can overlap those round the estimate. They are one range then (*What is to be shown*), and no way from the estimate comes to that piece. Where an end was not shown and a limit is above the level, the range is asked of :doc:`/proofs/every_range`, from the estimate and from a member next to each limit, and is the bound if it was shown from the estimate to that end.
+
+*Hazards past the largest number.* At a high b the cumulative hazard at the far end of a window can be larger than any double. By (1) no unit needs :math:`H` itself at an age that is only the end of a pair: there :math:`j(D) = \log(1 - e^{-D}) - \log D`, and :math:`\log D = z_q + \log(1 - e^{-b w})` is a number of ordinary size. Past :math:`v = 700` the two functions of Lemma 1 are held between their value at 700 and their limits, -1 and 1.
+
 *What is not in a range.* The values of :math:`\psi` themselves: what they are off by is a few parts in :math:`10^{16}` of their size. Where an end is nearer to the estimate than :math:`10^{-6}` of the value there, it is left. That the likelihood here is the model's is checked at the fit and at one place beside it.
 
 *What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which do not go by one linear quantity; an offset, a limited share, zeros, a known hazard ratio, weights, or a parameter that is held; more than 50,000 different ages; and whatever was not shown. Data without truncation are those of :doc:`/proofs/direct_lr_bounds`.

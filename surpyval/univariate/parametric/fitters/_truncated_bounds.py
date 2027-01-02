@@ -648,6 +648,7 @@ class TruncatedBounds:
         self.regions: dict[Any, _Region] = {}
         self.edges: dict[float, tuple[Edge, float]] = {}
         self.ends: dict[Any, float] = {}
+        self.every: Any = None
 
     def exactly(self) -> Iv:
         """The log-likelihood at the estimate."""
@@ -660,9 +661,10 @@ class TruncatedBounds:
         family that are above it."""
         if crit not in self.edges:
             # (of the estimate as it is stored)
-            level = self.exactly() - 0.5 * crit
-            edge = Edge(self.data, float(level.lo[0]), float(level.hi[0]))
-            value = self.look.at(self.b, self.phi).value - 0.5 * crit
+            with np.errstate(all="ignore"):
+                level = self.exactly() - 0.5 * crit
+                edge = Edge(self.data, float(level.lo[0]), float(level.hi[0]))
+                value = self.look.at(self.b, self.phi).value - 0.5 * crit
             self.edges[crit] = edge, value
         return self.edges[crit]
 
@@ -677,9 +679,29 @@ class TruncatedBounds:
                     out = self.regions[crit].end(held, way)[0]
                 except (_Left, ValueError):
                     # (or a number that left those a range can be made of)
-                    out = np.nan
+                    out = self._joined(crit, held, way)
             self.ends[name] = out
         return self.ends[name]
+
+    def _joined(self, crit: float, held: _Held, way: float) -> float:
+        """An end that was left, where members next to a limit of the family
+        have the values from there on: that of both together (a search from
+        the estimate does not come to them). ``nan`` where none was shown."""
+        from ._every_range import EveryRange
+
+        if not self.edge(crit)[0].arcs:
+            return np.nan
+        if self.every is None:
+            self.every = EveryRange(self, [])
+        one = next(iter(self.every.of(crit, held)[0]), None)
+        if one is None:
+            return np.nan
+        side = 0 if way < 0 else 1
+        end, sure = (one.lower, one.upper)[side], one.sure[side]
+        here = held.read(self.b, self.phi)[0]
+        known = one.told[side] and end == sure
+        known = known and one.sure[0] <= here <= one.sure[1]
+        return float(end) if known else np.nan
 
     def _both(
         self, crit: float, key: Any, held: _Held, want: tuple[bool, bool]
