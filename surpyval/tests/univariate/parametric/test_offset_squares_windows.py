@@ -438,6 +438,33 @@ def test_simpler_laws_as_good_are_not_told_from():
     assert found.exists is None and found.tied
 
 
+def test_a_member_without_numbers_is_as_near_as_a_simpler_law(monkeypatch):
+    """A search can end at a member next to such a law whose ``alpha`` is past
+    the largest number: where it ends goes by the processor, and the law is as
+    near either way."""
+    x = np.array([2.5, 3.0, 9.0, 9.5])
+    none = np.full(4, np.inf)
+    start = np.array([1.0, 1.0, 1.0, 2.0])
+    seen = Seen(x, np.array([0.0, 0.0, 0.3, 0.3]), start, none)
+    points = look.places(seen, 9.0)
+    met = []
+
+    def member(points, pieces, starts):
+        # (a share of 0.3 fails at the offset, of the units seen from 1)
+        last = max(one.number for one in pieces if one.far > 0)
+        met.append(look._at(pieces, last, -np.log(0.7), 4e-25, 1.0))
+        return met[-1]
+
+    monkeypatch.setattr(look, "_lowest_met", member)
+    with np.errstate(all="ignore"):
+        found = look.look(points)
+        assert met[0].side == ""
+        assert np.isinf(look._in_numbers(look._pieces(points), met[0])[1])
+        assert found.params is None and found.exists is None and found.tied
+        # (with no work to do it is the lowest that was met, and no more)
+        assert not look.look(points, most=0).tied
+
+
 def _random_points(rng):
     """Points through windows of their own, some of them one window."""
     n = int(rng.integers(4, 10))
