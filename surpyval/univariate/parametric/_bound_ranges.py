@@ -95,15 +95,15 @@ def bound_ranges(
             "shows that this one is at none. Fit again with solve=True."
         )
     asked = [_asked(on, place, direct) for place in places]
-    found, told = _found(model, direct, asked, critical_value(alpha_ci, _TWO))
+    found, every = _found(model, direct, asked, critical_value(alpha_ci, _TWO))
     rows = []
     for k, (ranges, one) in enumerate(zip(found, asked)):
         if not ranges:
             # (every member has that one value)
-            every = tuple(range(1 + len(model._other_peaks)))
-            ranges = [_only(*own[k][1], True)._replace(peaks=every)]
+            peaks = tuple(range(1 + len(model._other_peaks)))
+            ranges = [_only(*own[k][1], True)._replace(peaks=peaks)]
         rows += [(k, r) for r in _as_known(ranges, own[k][1])]
-    _warn(rows, told and counted.how == "exactly", on)
+    _warn(rows, every and counted.how == "exactly", on)
     return _table(pd, on, places, rows)
 
 
