@@ -132,6 +132,14 @@ def best_one(data: "dict[str, Any]") -> "tuple[dict, dict]":
         )
 
 
+def why_not_settled(said: dict) -> str:
+    """Why it is not settled whether the curve of :func:`best_one` is the best,
+    or the only best one, by what there is to warn of."""
+    from .turnbull import _not_settled
+
+    return _not_settled(said["npmle_reason"], said["free"])
+
+
 def curves_of(data: "dict[str, Any]", out: dict) -> Any:
     """All the most likely curves of ``data`` (``_best_range.BestCurves``), for
     the one in ``out``."""
@@ -147,12 +155,12 @@ def curves_of(data: "dict[str, Any]", out: dict) -> Any:
 
 def curve_range(data: "dict[str, Any]") -> CurveRange:
     """The range of the survival among the most likely curves of ``data``."""
-    from .turnbull import _not_settled, only_best
+    from .turnbull import only_best
 
     out, said = best_one(data)
     bounds, fault = out["bounds"], ""
     if out["npmle"] == UNDETERMINED:
-        fault = _not_settled(said["npmle_reason"], said["free"])
+        fault = why_not_settled(said)
     only = None
     if not fault and out["npmle"] != NOT_UNIQUE:
         only = only_best(data, out["x"], out["R"], MOST_ASKED)[0]

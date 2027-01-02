@@ -1049,18 +1049,21 @@ def best_lines(model: Any, rows: tuple) -> "dict[str, Any] | None":
     that stands for all (:func:`_middle`), and the range. ``None`` where there
     is one such curve. Refused, with the reason, where the range is not
     known."""
-    from surpyval.univariate.nonparametric import _curve_range
+    from surpyval.univariate.nonparametric._curve_range import (
+        best_one,
+        curves_of,
+        why_not_settled,
+    )
     from surpyval.univariate.nonparametric._turnbull_npmle import (
         NOT_UNIQUE,
         UNDETERMINED,
     )
-    from surpyval.univariate.nonparametric.turnbull import _not_settled
 
     x, c, n, t = rows
     data = {"x": x, "c": c, "n": n, "t": t}
-    out, said = _curve_range.best_one(data)
+    out, said = best_one(data)
     if out["npmle"] == UNDETERMINED:
-        raise _refused(_not_settled(said["npmle_reason"], said["free"]))
+        raise _refused(why_not_settled(said))
     if out["npmle"] != NOT_UNIQUE:
         return None
     dist, info = model.dist, model.fitting_info
@@ -1086,7 +1089,7 @@ def best_lines(model: Any, rows: tuple) -> "dict[str, Any] | None":
             "such as zi"
         )
     try:
-        best = _curve_range.curves_of(data, out)
+        best = curves_of(data, out)
         found, ages, H, back = line_range(dist, best, out["bounds"])
     except (NoRange, NoLineRange) as why:
         raise _refused(str(why)) from None
