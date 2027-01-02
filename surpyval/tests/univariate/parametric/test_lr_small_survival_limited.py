@@ -17,6 +17,7 @@ from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
+from surpyval._likelihood_ratio.search import _PsiBoundSearch
 from surpyval.tests._helpers import no_warnings, quietly
 from surpyval.univariate import _direct_lr
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
@@ -164,6 +165,13 @@ def test_a_value_not_confirmed_leaves_the_others_right(monkeypatch):
     np.testing.assert_allclose(solved[:, 0], [37.0278083, 39.9061592], 1e-8)
     assert np.isinf(solved[:, 1]).all()
     monkeypatch.setattr(_direct_lr, "_LEAST_CRIT", np.inf)
+    # (gone on from the point that the check finds, the search comes to the
+    # right ends too, #2470)
+    model = quietly(sp.Weibull.fit, x, c=c, lfp=True, zi=True)
+    searched = no_warnings(model.quantile_cb, [1 - 1e-8, 1 - 2e-10], **kwds)
+    np.testing.assert_allclose(searched, solved, rtol=1e-7)
+    # and where it stays where it stopped, it says so
+    monkeypatch.setattr(_PsiBoundSearch, "_gone_on", lambda *a: None)
     model = quietly(sp.Weibull.fit, x, c=c, lfp=True, zi=True)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
