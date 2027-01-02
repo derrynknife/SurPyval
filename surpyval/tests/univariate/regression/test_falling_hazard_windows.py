@@ -100,19 +100,19 @@ def seen_late():
         ("PH", [-0.25204, 0.2856, 0.37543]),
         ("AFT", [-0.2219, 0.3089, 0.1881]),
         ("PO", [-0.2376, 0.2906, -0.4123]),
-        ("AH", [-0.2587, 0.3496, 0.0]),
+        # (and the additive model's ended at its bound, a coefficient of 0
+        # and a likelihood lower by 0.163, up to 0.37)
+        ("AH", [-0.28668, 0.32701, 0.04429]),
     ],
 )
 def test_fits_with_units_seen_to_fail_late(kind, estimates):
     """Nothing warned of the wrong ones. The likelihood is checked with 50
     digits (the odds of surviving are multiplied, in a proportional odds
-    model), and its slopes there, but for the additive model's, whose
-    coefficient is as low as it can be."""
+    model), and its slopes there."""
     mpmath = pytest.importorskip("mpmath")
     x, Z, c, tl, tr = seen_late()
     with warnings.catch_warnings():
-        # (the additive fit ends at its bound, "unverified")
-        warnings.simplefilter("ignore" if kind == "AH" else "error")
+        warnings.simplefilter("error")
         model = getattr(sp, kind)(sp.Gompertz).fit(
             x, Z=Z[:, None], c=c, tl=tl, tr=tr
         )
@@ -162,8 +162,6 @@ def test_fits_with_units_seen_to_fail_late(kind, estimates):
         # (a window that holds a little over 1e-7 of its start's is still the
         # difference of its ends, with half of their digits)
         assert model.neg_ll() == pytest.approx(float(neg_ll(*at)), abs=1e-7)
-        if kind == "AH":
-            return
         step = mpmath.mpf(10) ** -15
         for i in range(3):
             up = [v + (step if i == j else 0) for j, v in enumerate(at)]
