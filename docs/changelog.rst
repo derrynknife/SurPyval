@@ -102,6 +102,22 @@ v0.38 (unreleased)
   chance to fail came to almost 0 and the likelihood had no upper limit: the log-likelihood of
   one fit to eight ages was 114. The hazard is now kept at 0 or more as each window ends, and
   the fit says where that decided the answer.
+- Likelihood-ratio bounds that stopped short of their end, or gave none:
+
+  - A count of a ``MusaOkumoto`` or another growth model, where two searches that agreed had
+    both stopped early: one upper bound was 9.02 and is 9.63.
+  - A parameter of a repair or renewal model where the best repair effect jumps from one end
+    of its range to the other on the way: one lower bound on ``alpha`` was 8.43 and is 6.26.
+  - A ``PromotionTime`` whose fit has no ceiling, where members with one reach further: one
+    upper bound on the survival was 0.9535 and is 0.9541. These bounds take longer.
+  - ``CompetingRisksFrailty`` with late entry and a ``LogNormal``, ``LogLogistic`` or ``Gamma``
+    baseline: an end was given as infinite, with a warning that it was not shown, as multiples
+    of the hazards fit nearly as well. Those multiples are not of the family. The family's own
+    hazards without bound are now worked out: the bound is given where they are ruled out, and
+    where they are not the warning says that it has no end. Where covariates can multiply the
+    hazards of a group by themselves it is as before.
+  - ``GeneralizedF``, where a parameter's end is a limit that no member reaches: one upper bound
+    on ``mu`` was infinite in 0.37, for 1.90, and takes a minute, where it took four.
 - Likelihood-ratio bounds at levels very near 1 lost digits, as the level was rounded, and were
   infinite where it rounded to 1. The lower bound on ``a`` of a ``Uniform`` fitted to 12
   failures was -77.34 at ``alpha_ci=1e-15`` and ``-inf`` at 1e-17; they are -78.08 and -117.75.

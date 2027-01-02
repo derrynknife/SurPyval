@@ -1506,3 +1506,55 @@ def test_a_lower_guarded_minimum_below_crit_leaves_the_point_unsettled(
         got = profile_bounds(region, "a", 0.05, "upper")
     assert got[0] == pytest.approx(want, rel=1e-8)
     assert len(caught) == (1 if np.isinf(want) else 0)
+
+
+@needs_mpmath
+def test_a_level_ridge_is_followed_to_what_it_tends_to():
+    """A minimum that is a limit, come to as the first parameter falls to 0
+    with one over the second (#2533): Newton's method creeps along the curve,
+    and the end was not shown. Not where the ridge goes on falling."""
+    mp = precision.mpmath
+    coords = [
+        search._LRCoord(None, None),
+        search._LRCoord(0, None),
+        search._LRCoord(None, None),
+    ]
+
+    def ridge(slope):
+        def neg_ll(th):
+            m, s, q = th
+            beside = (mp.log(s * q) - m) ** 2
+            return m**2 + 50 * beside + 1 / q**2 - slope * mp.log(q)
+
+        return neg_ll
+
+    at = [1.5, 1e-4, 4.6e4]
+    fit = [0.0, 1.0, 1.0]
+    d = precision.deviance_at(ridge(0), at, fit, [1, 2], coords)
+    assert d == pytest.approx(2 * (1.5**2 - 1.0), abs=1e-6)
+    d = precision.deviance_at(ridge(1e-5), at, fit, [1, 2], coords)
+    assert np.isnan(d)
+
+
+@needs_mpmath
+def test_a_generalised_f_end_on_a_level_ridge_stands():
+    """The upper end of ``mu`` on twenty lives, where ``sigma`` falls to 0 as
+    ``1 / Q`` and ``P`` runs off as ``Q ** 2``: 0.36 gave it, and 0.37 said
+    that there was none that could be shown (#2533)."""
+    x = [2.85] * 4 + [3.13, 3.24, 3.31, 3.37, 3.63, 3.77, 4.23, 4.43, 4.54]
+    x += [5.01, 5.23, 5.75, 5.91, 6.04, 6.66, 8.98]
+    data = sp.SurpyvalData(x, c=[-1] * 4 + [0] * 16)
+    fit = [1.442801801101674, 0.39978961689339, 0.30535387559286, 2.332297e-4]
+    end = [1.9023105818080097, 3.04778231e-05, 20157.53333, 172593997.95]
+    coords = [search._LRCoord(lo, None) for lo in (None, 0, None, 0)]
+    kept, deviance = precision.check_root(
+        precision.parametric_neg_ll(sp.GeneralizedF, data),
+        end,
+        fit,
+        [1, 2, 3],
+        coords,
+        3.841458820694124,
+        search._LR_RESOLVED,
+    )
+    assert kept
+    assert deviance == pytest.approx(3.8414125, abs=1e-5)

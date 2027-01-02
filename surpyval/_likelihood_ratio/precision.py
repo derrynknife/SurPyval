@@ -168,8 +168,9 @@ def deviance_at(
     Newton's method in the searches' coordinates (``coords``, each
     ``_LRCoord``), halving a step that does not lower it and taking the
     gradient's where the Hessian is not positive definite, to a gradient
-    of 1e-20 relative to the likelihood. ``nan`` where the likelihood is not
-    finite there, or where Newton stalls short of a minimum."""
+    of 1e-20 relative to the likelihood; or it is what the likelihood tends to
+    along a level ridge (``_along_a_ridge``). ``nan`` where the likelihood is
+    not finite there, or where Newton stalls short of either."""
     with mpmath.workdps(DIGITS):
         base = [mpmath.mpf(float(t)) for t in theta]
         maps = [(coords[j].kind, coords[j]._lo, coords[j]._hi) for j in free]
@@ -189,46 +190,140 @@ def deviance_at(
         value = f(*u)
         if not (mpmath.isfinite(value) and mpmath.isfinite(f_hat)):
             return float("nan")
-        n = len(u)
-        # (a minimum found: the gradient at it negligible against the
-        # likelihood; with no free parameter, the point itself)
-        converged = n == 0
-        for _ in range(max_steps if n else 0):
-            grad = mpmath.matrix(
-                [
-                    mpmath.diff(f, u, tuple(int(i == k) for i in range(n)))
-                    for k in range(n)
-                ]
-            )
-            if mpmath.norm(grad) <= mpmath.mpf(10) ** -20 * max(1, abs(value)):
-                converged = True
-                break
-            hess = mpmath.matrix(n, n)
-            for a in range(n):
-                for b in range(a, n):
-                    order = tuple(int(i == a) + int(i == b) for i in range(n))
-                    hess[a, b] = hess[b, a] = mpmath.diff(f, u, order)
-            try:
-                # (raises where the Hessian is not positive definite)
-                step = mpmath.cholesky_solve(hess, grad)
-            except (ZeroDivisionError, ValueError):
-                scale = max(abs(hess[k, k]) for k in range(n)) or 1
-                step = grad / scale
-            t = mpmath.mpf(1)
-            while t > mpmath.mpf(10) ** -20:
-                trial = [u[k] - t * step[k] for k in range(n)]
-                new = f(*trial)
-                if new < value:
-                    u, value = trial, new
-                    break
-                t /= 2
+        if not u:
+            return float(2 * (value - f_hat))
+        u, value, converged = _newton(f, u, value, max_steps)
+        if not converged:
+            kinds = [kind for kind, *_ in maps]
+            level = _along_a_ridge(f, u, value, kinds)
+            if level is None:
+                # (slow, and not level: on to where it stalls)
+                u, value, converged = _newton(f, u, value, max_steps, False)
             else:
-                break
+                value, converged = level, True
         if not converged:
             # Newton stalled short of a minimum: the profile there is not
             # solved, and nothing shows the root
             return float("nan")
         return float(2 * (value - f_hat))
+
+
+#: Newton's method has gone level where ``_LEVEL_STEPS`` of its steps lower
+#: the negative log-likelihood by no more than ``_LEVEL`` in all: a thousandth
+#: of ``_LR_RESOLVED``.
+_LEVEL, _LEVEL_STEPS = 1e-6, 6
+
+#: How far on a level ridge is looked along, one after the other, in the log
+#: of the parameter that runs off the fastest
+_RIDGE = (3.0, 6.0)
+
+
+def _newton(
+    f: Callable[..., Any],
+    u: list,
+    value: Any,
+    max_steps: int,
+    till_level: bool = True,
+) -> tuple[list, Any, bool]:
+    """Newton's method at 50 digits from ``u``, where ``f`` is ``value``: the
+    last point, its value, and whether the gradient there is negligible
+    against the value. It stops where its steps no longer lower ``f``, and
+    (``till_level``) where they have gone level (``_LEVEL``)."""
+    n, before = len(u), [value]
+    for _ in range(max_steps):
+        grad = mpmath.matrix(
+            [
+                mpmath.diff(f, u, tuple(int(i == k) for i in range(n)))
+                for k in range(n)
+            ]
+        )
+        if mpmath.norm(grad) <= mpmath.mpf(10) ** -20 * max(1, abs(value)):
+            return u, value, True
+        hess = mpmath.matrix(n, n)
+        for a in range(n):
+            for b in range(a, n):
+                order = tuple(int(i == a) + int(i == b) for i in range(n))
+                hess[a, b] = hess[b, a] = mpmath.diff(f, u, order)
+        try:
+            # (raises where the Hessian is not positive definite)
+            step = mpmath.cholesky_solve(hess, grad)
+        except (ZeroDivisionError, ValueError):
+            scale = max(abs(hess[k, k]) for k in range(n)) or 1
+            step = grad / scale
+        t = mpmath.mpf(1)
+        while t > mpmath.mpf(10) ** -20:
+            trial = [u[k] - t * step[k] for k in range(n)]
+            new = f(*trial)
+            if new < value:
+                u, value = trial, new
+                break
+            t /= 2
+        else:
+            break
+        before.append(value)
+        if (
+            till_level
+            and len(before) > _LEVEL_STEPS
+            and before[-1 - _LEVEL_STEPS] - value < _LEVEL
+        ):
+            break
+    return u, value, False
+
+
+def _along_a_ridge(
+    f: Callable[..., Any], u: list, value: Any, kinds: list[str]
+) -> Any:
+    """The value that ``f`` tends to along a level ridge that Newton's method
+    came to at ``u`` and crept along, or ``None`` where it is not seen to be
+    level.
+
+    Where a family's best member at a bound is a limit, some of its
+    parameters run off together, along a curve that Newton's straight steps
+    follow by a thousandth at a time (a GeneralizedF's ``sigma`` to 0 as
+    ``1 / Q`` and ``P`` to infinity as ``Q^2``: #2533). On the logs of the
+    parameters that curve is a line, by how each goes as another does. So the
+    line is followed, by ``_RIDGE``, and ``f`` made least beside it each time:
+    level is where the whole of that way lowers it by no more than
+    ``_LEVEL``."""
+
+    def on_logs(at: list) -> list:
+        # (a parameter on its own scale by its log where it is past 1)
+        return [
+            (
+                mpmath.sign(v) * (1 + mpmath.log(abs(v)))
+                if kind == "identity" and abs(v) > 1
+                else v
+            )
+            for kind, v in zip(kinds, at)
+        ]
+
+    def back(at: list) -> list:
+        return [
+            (
+                mpmath.sign(v) * mpmath.exp(abs(v) - 1)
+                if kind == "identity" and abs(v) > 1
+                else v
+            )
+            for kind, v in zip(kinds, at)
+        ]
+
+    start = on_logs(u)
+    here, least, _ = _newton(f, u, value, _LEVEL_STEPS)
+    for far in _RIDGE:
+        now = on_logs(here)
+        way = [b - a for a, b in zip(start, now)]
+        fastest = max(abs(w) for w in way)
+        if fastest == 0:
+            return None
+        ahead = back([b + w * far / fastest for b, w in zip(now, way)])
+        at = f(*ahead)
+        if not mpmath.isfinite(at):
+            return None
+        there, lower, _ = _newton(f, ahead, at, 3 * _LEVEL_STEPS)
+        if abs(lower - least) > _LEVEL:
+            return None
+        start, here, least = now, there, min(lower, least)
+    return least
 
 
 def check_root(
