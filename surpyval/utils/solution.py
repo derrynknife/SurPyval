@@ -673,7 +673,7 @@ side.
                 "solve=True. Fit this model again with the parameters of the "
                 "optimum as init=, which solution.optima gives."
             )
-        names = ["fit", *range(2, 1 + len(self.optima or [None]))]
+        names = ["fit", *range(2, 1 + len(self.optima or []))]
         if isinstance(optimum, bool) or optimum not in names:
             raise ValueError(
                 "`optimum` is the name of a column of solution.compare(), "

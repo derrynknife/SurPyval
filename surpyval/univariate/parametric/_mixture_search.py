@@ -88,14 +88,14 @@ _MOMENTS = {
 
 class Terms(NamedTuple):
     """The chances whose logs the log-likelihood adds: what is known of each
-    row, ``count`` times, and the windows, minus as many times."""
+    row, ``units`` times, and the windows, minus as many times."""
 
     law: str
     kind: _Array
     y: _Array
     #: The later age, of a chance between two
     to: _Array
-    count: _Array
+    units: _Array
     #: The units that have no window
     whole: float
     #: The ages at which units failed, in order, and how many there
@@ -290,7 +290,7 @@ def _at(terms: Terms, log_w: _Array, c: _Array, b: _Array) -> _Here:
     h_1, h_2, h_11, h_12, h_22 = (
         np.where(none, 0.0, v) for v in (h_1, h_2, h_11, h_12, h_22)
     )
-    n, w = terms.count, np.exp(e)
+    n, w = terms.units, np.exp(e)
     U = np.stack([np.ones_like(h_1), h_1, h_2], axis=1)
     # (climbs, which of the three for each part, rows)
     P = (p[:, None] * U).reshape(many, 3 * m, -1)
@@ -400,7 +400,9 @@ def _climb(
     many = len(c)
     log_w = log_w - log_w[:, :1]
     ends = Ends(
-        *(np.array(v, dtype=float) for v in (log_w, c, b)),
+        np.array(log_w, dtype=float),
+        np.array(c, dtype=float),
+        np.array(b, dtype=float),
         np.full(many, -np.inf),
         np.zeros(many, dtype=bool),
         np.zeros(many, dtype=bool),
@@ -541,18 +543,18 @@ def _cuts(terms: Terms, m: int) -> _Place:
 def _let_be_seen(terms: Terms, c: _Array, b: _Array) -> _Array:
     """The log of the share of each part that the units' windows let be
     seen."""
-    windows = terms.count < 0
+    windows = terms.units < 0
     if not np.any(windows):
         return np.zeros_like(c)
     only = terms._replace(
         kind=terms.kind[windows],
         y=terms.y[windows],
         to=terms.to[windows],
-        count=-terms.count[windows],
+        units=-terms.units[windows],
     )
     with np.errstate(all="ignore"):
-        seen = terms.whole + np.exp(_slopes(only, c, b)[0]) @ only.count
-    seen = np.nan_to_num(seen / (terms.whole + np.sum(only.count)))
+        seen = terms.whole + np.exp(_slopes(only, c, b)[0]) @ only.units
+    seen = np.nan_to_num(seen / (terms.whole + np.sum(only.units)))
     return np.log(np.clip(seen, 1e-3, 1.0))
 
 
