@@ -37,7 +37,11 @@ both ends, as the Bayesian incidence's draws are taken. Where those nodes do
 not follow the other causes' survival (it falls from 1 to 0 between two of
 them, as where another cause comes long before this one), or the window is
 too far in the cause's tail for that scale, the point is taken again with
-the nodes where the chance is (:func:`_where_the_chance_is`).
+the nodes where the chance is (:func:`_where_the_chance_is`). Where the
+causes' shapes are so near 0 that some of the chance is at ages too small for
+a floating-point number, that part of it is
+:func:`~surpyval.univariate.competing_risks.parametric._interval_likelihood.chance_before`'s,
+as in the maximum-likelihood fit (:func:`_with_the_first_ages`).
 """
 
 from __future__ import annotations
@@ -93,6 +97,12 @@ _LEFT = np.r_[
 ]
 _RIGHT = np.r_[0.0, 2.0 ** -np.arange(8.0, -1.0, -1.0)]
 _PANEL_X, _PANEL_W = np.polynomial.legendre.leggauss(12)
+#: The log of the smallest share of a window's end, or of the cause's
+#: probability by then, that :func:`_where_the_chance_is` looks at
+_LEAST = -690.0
+#: The ages before this share of a window's end, or before the second of these,
+#: are taken apart where they hold more than the third of the chance
+_FIRST = (1e-280, 1e-290, 1e-8)
 #: Windows a block of :func:`_where_the_chance_is`.
 _WINDOWS = 8192
 #: Parameter points a block of the vectorised likelihood.
@@ -197,7 +207,46 @@ def window_log_probability(
                 with np.errstate(all="ignore"):
                     mixed = (1.0 - w) * old + w * found
                 out[rows] = np.where(w < 1.0, mixed, found)
+    if lo_i == 0 and from_start.any():
+        _with_the_first_ages(out, i, b, from_start, dists, los, params)
     return out
+
+
+def _with_the_first_ages(
+    out: npt.NDArray,
+    i: int,
+    b: npt.NDArray,
+    from_start: npt.NDArray,
+    dists: list,
+    los: list,
+    params: list,
+) -> None:
+    """Sets the log probabilities ``out`` of the windows from the start of
+    life to ``b`` that have a part of their chance at the smallest ages, where
+    the other causes strike too. A quantile there rounds to an age of 0, at
+    which no other cause has struck, and the chance was too high (#2436)."""
+    u = np.maximum(b * _FIRST[0], _FIRST[1])
+    with np.errstate(all="ignore"):
+        H = [_H(d, lo, u, p) for d, lo, p in zip(dists, los, params)]
+        others = np.minimum(sum(h for j, h in enumerate(H) if j != i), 1.0)
+        early = -np.expm1(-H[i]) * others > _FIRST[2] * np.exp(out)
+    found = np.flatnonzero(early & from_start & (u < b))
+    for first in range(0, found.size, _WINDOWS):
+        at = np.unravel_index(found[first : first + _WINDOWS], out.shape)
+        own = [[q[at[0], 0] for q in p] for p in params]
+        pairs = []
+        with np.errstate(all="ignore"):
+            for d, lo, p, h in zip(dists, los, own, H):
+                x = np.where(u[at] > lo, u[at], lo + 1.0)
+                pairs.append((h[at], np.asarray(d.log_df(x, *p)) + h[at]))
+            rest = [pair for j, pair in enumerate(pairs) if j != i]
+            before = np.log(joint.chance_before(*pairs[i], rest))
+        # (from an age of 0, no matter: by the log of the age, from ``u`` on)
+        since = np.log(u[at] / b[at])
+        after = _where_the_chance_is(
+            i, np.zeros(since.size), b[at], dists, los, own, since
+        )
+        out[at] = np.logaddexp(before, after)
 
 
 def _where_the_chance_is(
@@ -207,11 +256,12 @@ def _where_the_chance_is(
     dists: list,
     los: list,
     params: list,
+    least: float | npt.NDArray = _LEAST,
 ) -> npt.NDArray:
     """
     :func:`window_log_probability` for one window a parameter point, each
     parameter a value a window, with the nodes about the top of the
-    integrand.
+    integrand, from the ``least`` value of the log that it is taken over.
 
     With no start ``a`` the integral is over the log of the cause's own
     probability, and else over the log of the time since ``a``: there the
@@ -242,7 +292,8 @@ def _where_the_chance_is(
         return np.where(np.isnan(out), -np.inf, out)
 
     with np.errstate(all="ignore"):
-        low, high = np.full(b.shape, -690.0), np.zeros(b.shape)
+        least = np.broadcast_to(np.reshape(least, (-1, 1)), b.shape)
+        low, high = least, np.zeros(b.shape)
         for size in (65,) + (9,) * 9:
             s = low + (high - low) * np.linspace(0.0, 1.0, size)
             values = logs(s)
@@ -251,8 +302,7 @@ def _where_the_chance_is(
             high = s[every, np.minimum(k + 1, size - 1)]
         top, peak = values[every, k], s[every, k]
         ends = []
-        for end in (-690.0, 0.0):
-            near, far = peak, np.full(b.shape, end)
+        for near, far in ((peak, least), (peak, np.zeros(b.shape))):
             for size in (17,) + (9,) * 5:
                 s = near + (far - near) * np.linspace(0.0, 1.0, size)
                 gone = logs(s) < top - _DEEP

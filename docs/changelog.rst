@@ -102,6 +102,15 @@ v0.38 (unreleased)
   chance to fail came to almost 0 and the likelihood had no upper limit: the log-likelihood of
   one fit to eight ages was 114. The hazard is now kept at 0 or more as each window ends, and
   the fit says where that decided the answer.
+- ``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression`` with a failure found
+  in a window could give it no chance, or a far too small one, where another cause strikes most
+  units soon after the window starts, or where the failure's own cause is one that seldom comes
+  so early. Such a row without covariates had a log-likelihood of ``-inf`` where -13.79 is right,
+  and with covariates -4,382.9. Only parameters at which one cause comes long before another are
+  affected: in a trial one window in 1,900 without covariates, and with them one in 86 by more
+  than 0.001. Of 3,600 of the hardest windows none is now off by more than 1e-10.
+- ``ParametricCompetingRisks.fit_bayes`` gave such a row too high a chance where the shapes of
+  several causes are below about 0.005, by up to a half in its log.
 - Likelihood-ratio bounds at levels very near 1 lost digits, as the level was rounded, and were
   infinite where it rounded to 1. The lower bound on ``a`` of a ``Uniform`` fitted to 12
   failures was -77.34 at ``alpha_ci=1e-15`` and ``-inf`` at 1e-17; they are -78.08 and -117.75.
