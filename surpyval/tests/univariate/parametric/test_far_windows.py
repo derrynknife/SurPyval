@@ -2,10 +2,14 @@
 (``_far_windows``), against the way with autograd's slopes and against
 many digits."""
 
+import warnings
+
 import numpy as np
 import pytest
+from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval._likelihood_ratio import engine
 from surpyval.univariate.parametric import _far_windows as far
 from surpyval.utils.normal import log_ndtr_apart, log_ratio, ratio_raw
 
@@ -121,6 +125,60 @@ def test_a_bound_from_a_level_start():
     # (by the profile in 80 digits the deviance is 3.8415 there)
     end = model.param_cb("beta", method="lr")[1]
     assert end == pytest.approx(2.359689, rel=1e-5)
+
+
+@pytest.mark.parametrize("then", ["ends", "stays high", "is short"])
+def test_a_walk_goes_on_past_a_crossing_that_is_none(monkeypatch, then):
+    """A profile that the searches overstate up to a crossing, and solve a
+    hair past it, as they did on some processors (``past_a_false_crossing``):
+    the side was left open there, for its end further out."""
+    x = [1.1, 1.9, 2.4, 3.3, 3.9, 5.2, 7.0, 11.0]
+    model = sp.LogLogistic.fit(x, tl=0.5)
+    hat = float(model.params[1])
+    end = model.param_cb("beta", method="lr")[1]
+    crit = chi2.ppf(0.95, 1)
+
+    searches = type(model._lr_searches())
+    solve = searches._profile_neg_ll
+    false = float(np.sqrt(hat * end))
+    at_false = solve(model._lr_searches(), 1, false)
+    short = crit - 2.0 * (at_false - model.neg_ll())
+    assert 1.0 < short < crit
+    lower = []
+
+    def overstated(self, idx, value, *args, **kwargs):
+        nll = solve(self, idx, value, *args, **kwargs)
+        past = float(np.log(value / false))
+        if idx != 1 or value <= hat:
+            return nll
+        if value > 50 * hat:
+            # (the profile far out is not solved either, as there)
+            return np.nan
+        if 3e-7 < past < 3e-6:
+            lower.append(value)
+            return nll
+        if lower and then != "stays high":
+            return nll
+        share = np.log(value / hat) / np.log(false / hat)
+        return nll + 0.5 * short * share
+
+    monkeypatch.setattr(searches, "_profile_neg_ll", overstated)
+    if then == "is short":
+        # (the check after the search finds values beyond the next crossing)
+        monkeypatch.setattr(
+            engine, "parameter_side_reason", lambda *args: "witness"
+        )
+    again = sp.LogLogistic.fit(x, tl=0.5)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        found = again.param_cb("beta", method="lr")[1]
+    assert lower
+    if then != "ends":
+        # No crossing that stands: open, as it was, and said
+        assert found == np.inf
+        assert any("upper" in str(w.message) for w in said)
+    else:
+        assert found == pytest.approx(end, rel=1e-7) and not said
 
 
 def test_a_bound_far_out_is_the_same(monkeypatch):

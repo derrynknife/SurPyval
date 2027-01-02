@@ -7054,3 +7054,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Groups of units that no window joins are refused for the line (not for the curve). | proposed | The share of a group is free, and the cumulative hazards are then no sums of steps of one convex set. | open |
 | Such a model has no confidence bounds: the bootstrap's are refused. | proposed | Each resample is refused as the data are, and a bound beside an open range would say that the line is settled. | done |
 | The warning of `Turnbull.fit` does not name `solve=True`. | delegated | The brief: without the option nothing changes. The guide names it. | open to the maintainer |
+
+### A likelihood-ratio bound past a crossing that does not stand (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where the profile a hair past a crossing is solved below the critical value, the walk goes on from there. Where it finds no crossing that the check after the search confirms, the side is as it was: open, with its warning. | delegated | A search can only overstate the profile, so the side does not end before the lower point. The release run found it on a processor without AVX-512, where the search of the other parameter stayed on a level part of the likelihood. | done |

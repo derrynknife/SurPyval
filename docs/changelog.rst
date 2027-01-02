@@ -1680,6 +1680,11 @@ something of your code; each is described below.
   right there too. Where any age is 1 or more nothing changes. Regressions on the whole line
   (``NormalAFT``, ``LogisticAFT``, ``LogisticPO``), and a distribution of your own, still
   have the fault: give their ages in a unit that makes them larger than 1.
+- **A likelihood-ratio bound goes on past a crossing that does not stand.** Where the search
+  found a better fit a hair past the place at which it was about to end, it gave no limit, with
+  a warning. It goes on from there now. With four failures that have no best ``LogLogistic``,
+  the upper bound on ``beta`` was infinite on some processors and 2.3597, the right one, on
+  others.
 - A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
   ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
   profile crosses the limit further out. It is now found.
