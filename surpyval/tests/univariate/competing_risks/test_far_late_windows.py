@@ -3,6 +3,7 @@ the others had failed: its survival to there rounds to 0, and the likelihood
 was infinite and every bound nan."""
 
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -12,6 +13,13 @@ import surpyval as sp
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
+from surpyval.univariate.competing_risks.parametric._joint_bayes import (
+    JointCompetingRisksTarget,
+)
+from surpyval.univariate.competing_risks.regression import (
+    _interval_likelihood as with_covariates,
+)
+from surpyval.univariate.regression.kinds import PROPORTIONAL_HAZARD
 
 X = [4, 4.6, 5, 5.3, 5.8, 6.1, 6.4, 7, 3.1, 5.6, 6.7, 8.2, 7.5, 7.5]
 C = [0, 0, 2] + [0] * 9 + [1, 1]
@@ -282,3 +290,92 @@ def test_a_run_off_with_rows_far_out_ends_unverified():
         )
     assert model.maximum == "unverified"
     assert model.neg_ll() == pytest.approx(26.5719, abs=1e-3)
+
+
+#: A window in which another cause strikes soon after its start: the causes'
+#: laws, which of them the failure is from, the window, the age of entry, and
+#: the log of its chance by mpmath 1.4 at 40 digits
+STRUCK = {
+    "of #2435": (
+        [("Weibull", 2.644, 20.304), ("Normal", 5.675, 0.637)],
+        *(1, (2.833, 6.191), 2.833, -13.78656074418731),
+    ),
+    "a cause in its early tail": (
+        [
+            ("Gamma", 10.3267, 1.645),
+            ("Weibull", 1.4936, 10.0478),
+            ("LogNormal", 1.7358, 0.1853),
+        ],
+        *(2, (2.2784, 9.4917), None, -87.5025053971652),
+    ),
+    "a steep other cause": (
+        [("Gamma", 16.8429, 2.4859), ("Weibull", 1.0167, 18.2746)],
+        *(0, (0.4941, 4.8719), 0.4941, -19.89166424304902),
+    ),
+    "a share too small to tell from 1": (
+        [("LogNormal", 1.6424, 0.5035), ("Normal", 7.2598, 0.2332)],
+        *(1, (0.7613, 5.1646), 0.5919, -44.17210939463532),
+    ),
+}
+
+
+@pytest.mark.parametrize("fit", ["likelihood", "regression", "Bayes"])
+@pytest.mark.parametrize("case", STRUCK.values(), ids=STRUCK)
+def test_a_window_in_which_another_cause_strikes_first(case, fit):
+    # The nodes were spread over the window, past all of the chance: the log
+    # was -inf or, of the regression at a coefficient of 0, -4382.9, -3129,
+    # -4e7 and -45.4
+    laws, which, window, entry, right = case
+    dists = [getattr(sp, name) for name, *_ in laws]
+    params = [[float(v) for v in law] for _, *law in laws]
+    names = ["A", "B", "C"][: len(laws)]
+    x, c, n = np.array([window]), np.array([2]), np.ones(1)
+    e = np.array([names[which]], dtype=object)
+    tl = np.array([-np.inf if entry is None else entry])
+    if fit == "regression":
+        causes = [
+            with_covariates.Cause(
+                name,
+                SimpleNamespace(kind=PROPORTIONAL_HAZARD, distribution=dist),
+                sp.PH(dist),
+                float(dist.support[0]),
+                *(None, np.zeros(3), [0, 1, 2], [], ["", "", ""]),
+            )
+            for name, dist in zip(names, dists)
+        ]
+        data = with_covariates.JointRegression(
+            causes, x, np.zeros((1, 1)), c, n, e, tl
+        )
+        by = [[*p, 0.0] for p in params]
+        data.adapt(by)
+        found = -data.neg_ll(by)
+    else:
+        rows = (x, c, n, e, np.column_stack([tl, [np.inf]]))
+        theta = np.concatenate(params)
+        if fit == "Bayes":
+            target = JointCompetingRisksTarget(names, dists, *rows)
+            found = target.log_lik(theta[None])[0]
+        else:
+            data = joint.prepare(names, dists, *rows)
+            data.adapt(theta)
+            found = -joint.neg_ll(theta, data)
+    within = 1e-5 if fit == "Bayes" else 1e-9
+    assert found == pytest.approx(right, abs=within)
+
+
+@pytest.mark.parametrize("shape", [0.0005, 0.003, 0.01, 0.1])
+@pytest.mark.parametrize("scales", [(5.0, 8.0), (0.4, 0.7, 7.6)])
+def test_the_bayesian_chance_of_ages_too_small_for_a_number(scales, shape):
+    # Of Weibulls with one shape each cause has its share of the failures at
+    # every age. The log was up to 0.5 too high (#2436)
+    names = ["A", "B", "C"][: len(scales)]
+    target = JointCompetingRisksTarget(
+        names,
+        [sp.Weibull] * len(names),
+        *(np.array([[3.0, 3.0]]), np.array([-1]), np.ones(1)),
+        *(np.array(["A"], dtype=object), np.array([[0.0, np.inf]])),
+    )
+    theta = np.ravel([[scale, shape] for scale in scales])
+    H = (3.0 / np.array(scales)) ** shape
+    right = np.log(H[0] / H.sum()) + np.log(-np.expm1(-H.sum()))
+    assert target.log_lik(theta[None])[0] == pytest.approx(right, abs=1e-5)

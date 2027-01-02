@@ -122,6 +122,27 @@ v0.38 (unreleased)
     thousandths, and is 2.56 in every unit.
   - ``GeneralizedF``, where a parameter's end is a limit that no member reaches: one upper bound
     on ``mu`` was infinite in 0.37, for 1.90, and takes a minute, where it took four.
+- ``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression`` with a failure found
+  in a window could give it no chance, or a far too small one, where another cause strikes most
+  units soon after the window starts, or where the failure's own cause is one that seldom comes
+  so early. Such a row without covariates had a log-likelihood of ``-inf`` where -13.79 is right,
+  and with covariates -4,382.9. Only parameters at which one cause comes long before another are
+  affected: in a trial one window in 1,900 without covariates, and with them one in 86 by more
+  than 0.001. Of 3,600 of the hardest windows none is now off by more than 1e-10.
+- ``ParametricCompetingRisks.fit_bayes`` gave such a row too high a chance where the shapes of
+  several causes are below about 0.005, by up to a half in its log.
+- Copulas of three or more series: a row with a truncation window, or an interval, that holds
+  next to none of a margin had a wrong likelihood. Four units on trial from 40 to 50, with
+  exponential lives of mean 1, could be refused as "perfectly concordant". Such rows are now
+  worked out in logs, as those of two series are, by sums that agree with arithmetic of 1,500
+  digits to 2e-10 for ``Clayton``, ``Frank``, ``Gumbel`` and ``Joe``, and with a separate
+  integral to 2e-8 for ``Gaussian`` and ``StudentT``. A row that is still not known is named in
+  a warning.
+- ``StudentT`` copula of three or more series with a ``nu`` of about 0.05 or less: its chances,
+  and the likelihood of data that entered late, were wrong, as the quantiles of a t leave the
+  range of a float there. At ``nu = 0.005`` the chance that three series all fail by their
+  quantiles 0.001, 0.4 and 0.45 was 0.041, which cannot be above 0.001. Before SciPy 1.17 a value
+  far in a tail was wrong at ``nu`` near 0.1 too.
 - Likelihood-ratio bounds at levels very near 1 lost digits, as the level was rounded, and were
   infinite where it rounded to 1. The lower bound on ``a`` of a ``Uniform`` fitted to 12
   failures was -77.34 at ``alpha_ci=1e-15`` and ``-inf`` at 1e-17; they are -78.08 and -117.75.
