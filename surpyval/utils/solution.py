@@ -37,7 +37,8 @@ if TYPE_CHECKING:
 class Optimum(NamedTuple):
     """An optimum of what a fit optimised: its ``params``, in the order of the
     model's own, how far its log-likelihood is ``below_best``, the fit's (0
-    for the fit itself), and its offset ``gamma``, for a fit with one. (Of a
+    for the fit itself), its offset ``gamma``, for a fit with one, and for a
+    mixture the weights ``w`` of its components. (Of a
     fit with an offset, a limited share or zeros the ``params`` are the
     family's own, as ``model.params`` is; ``compare()`` lists the others.)
 
@@ -52,6 +53,7 @@ class Optimum(NamedTuple):
     params: npt.NDArray
     below_best: float
     gamma: float = 0.0
+    w: "npt.NDArray | None" = None
 
 
 class OptimaCount(NamedTuple):
@@ -168,6 +170,10 @@ class HasOptima:
 
     def _count_optima(self) -> OptimaCount:
         return self._known_optima()
+
+    def _weights_of_parts(self) -> "npt.NDArray | None":
+        """The weights of a mixture's components."""
+        return None
 
     def _remembered(self) -> "OptimaCount | None":
         return self._optima_proven if _is_proven(self._optima_proven) else None
@@ -425,8 +431,10 @@ side.
         if getattr(self._model, "_fit_at_none", False):
             return others
         gamma = getattr(self._model, "gamma", 0.0) or 0.0
+        parts = getattr(self._model, "_weights_of_parts", None)
+        w = None if parts is None else parts()
         return [
-            Optimum(np.array(own, dtype=float), 0.0, float(gamma)),
+            Optimum(np.array(own, dtype=float), 0.0, float(gamma), w),
             *others,
         ]
 
@@ -621,6 +629,57 @@ side.
             f"{why}. For what the parameters say ask the model itself: "
             "qf(0.1), mean(), sf(100), of a regression with its Z."
         )
+
+    def pick(self, optimum: "int | str") -> Any:
+        """The model at another of its optima, for a mixture that was fitted
+        with ``solve=True``.
+
+        Parameters
+        ----------
+        optimum : int or str
+            Which one, by its column in :meth:`compare`: 2, 3 and so on, or
+            ``"fit"`` for the fit's own.
+
+        Returns
+        -------
+        MixtureModel
+            A copy of the model with the parameters and weights of that
+            optimum, and the same data. Its covariance, bounds and criteria
+            are worked out there, and its ``solution`` has the same optima,
+            counted from it.
+
+        Raises
+        ------
+        ValueError
+            If there is no such optimum.
+        NotAvailable
+            For another model: fit it again with the optimum's parameters as
+            ``init``.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [11, 12, 14, 15, 19, 70, 73, 96, 136, 166, 182, 187, 195]
+        >>> mixture = surv.MixtureModel(surv.Weibull, m=2)
+        >>> model = mixture.fit(x, solve=True)
+        >>> other = model.solution.pick(2)
+        >>> other.w.round(2), round(model.aic() - other.aic(), 2)
+        (array([0.3, 0.7]), -3.64)
+        """
+        picks = getattr(self._model, "_pick_optimum", None)
+        if picks is None:
+            raise NotAvailable(
+                "solution.pick() is for a MixtureModel fitted with "
+                "solve=True. Fit this model again with the parameters of the "
+                "optimum as init=, which solution.optima gives."
+            )
+        names = ["fit", *range(2, 1 + len(self.optima or [None]))]
+        if isinstance(optimum, bool) or optimum not in names:
+            raise ValueError(
+                "`optimum` is the name of a column of solution.compare(), "
+                f"one of {names}; got {optimum!r}."
+            )
+        return picks(names.index(optimum))
 
     def _why_no_optima(self) -> "str | None":
         """Why the fit has no optima to ask about, if so."""
