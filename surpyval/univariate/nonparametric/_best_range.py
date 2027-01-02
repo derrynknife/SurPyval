@@ -20,7 +20,8 @@ piece is two linear programs. Each is solved for a curve that attains the end,
 and the multipliers of its dual program give a number that no best curve is
 beyond (:meth:`Steps.furthest`). :math:`M u^*` is known from a fit that is a
 rounding away from the maximum. How far it can be off is worked out from the
-slopes at the fit (:func:`_how_far_off`, Theorem 45) and is part of that number.
+slopes at the fit (:func:`_how_far_off`, Theorem 45) and is part of that
+number.
 
 *A group whose windows all start at its first piece* is the mirror image.
 
