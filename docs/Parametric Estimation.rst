@@ -1240,6 +1240,28 @@ worth knowing what they are, because they explain the warnings you may see.
    46% live to 100 and not 8%. It is not the probability that an optimum is
    the right one.
 
+   *Confidence bounds with several peaks.* A likelihood-ratio bound keeps
+   the values that some parameters give which are nearly as likely as the
+   fit's. Here those are in two ranges, one round each of two peaks.
+   ``model.cb(100, method="lr")`` gives the one round the fit and warns that
+   there is another. ``solution.bounds`` lists all of them, for a Weibull on
+   truncated data:
+
+   .. jupyter-execute::
+
+    model.solution.bounds("sf", at=100)
+
+   So with 95% confidence the share that lives to 100 is between 1% and 18%,
+   or between 29% and 65%. The values between the two are ruled out, and the
+   data cannot say which of the two ranges is right. ``optima`` names the
+   peaks whose value is in a range, and ``checked`` says that both ends were
+   shown to be ends. Take ``"qf"`` for the age by which a share has failed,
+   ``"ff"`` or ``"Hf"``, or ``"alpha"`` or ``"beta"``. A range can hold no peak
+   at all: its parameters get more likely all the way to a simpler law that no
+   Weibull is. The peaks and those laws are all that there is to start from, so
+   no range is missed (:doc:`/proofs/every_range`), and where that could not be
+   shown a warning says so.
+
    *The best of several peaks, without a search.* For a Weibull, a Gumbel, a
    GumbelLEV and a Gompertz, ``fit(..., solve=True)`` works the answer out,
    whatever the number of peaks and in any windows. It cuts the shapes into pieces, and for

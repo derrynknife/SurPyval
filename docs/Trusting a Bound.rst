@@ -422,7 +422,9 @@ it can matter, unless its entry says otherwise:
   allowed at this level has, and a side is open only where the values were followed to
   a limit of the family. They mean what a searched bound means. A second range past
   rejected values is left out, and a warning names the likelihood's other peak where
-  the level allows it (:doc:`/proofs/truncated_bounds`). The other bounds are searched
+  the level allows it (:doc:`/proofs/truncated_bounds`).
+  ``model.solution.bounds("sf", at=100)`` lists every range (:doc:`/proofs/every_range`).
+  The other bounds are searched
   for. The search used to stop short of them, with no warning, on about one
   fit in 50. On a distribution, or a regression other than additive hazards,
   the likelihood is now followed out to there, and a bound that is short is

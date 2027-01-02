@@ -111,7 +111,7 @@ A path of members
 
 *Proof.* :math:`f - \kappa x^2 / 2` is concave, so f is above its chord less :math:`\kappa (x - x_1)(x_2 - x) / 2`, which is at most :math:`e / 8`. Let :math:`f(x_1)` be the lower and :math:`x = x_1 + s (x_2 - x_1)`: f is at least :math:`f(x_1) + s (f(x_2) - f(x_1)) - s (1 - s) e / 2`, which is no less than :math:`f(x_1)` if the difference is at least :math:`e / 2`. :math:`\blacksquare`
 
-The path is made of straight lines in :math:`(b, \varphi)` from the estimate to the place :math:`\theta_*`: one, or 4 or 16 through the best places on some of the lines between. Along each of them (1) is a function of one number as above.
+The path is made of straight lines in :math:`(b, \varphi)` from the estimate to the place :math:`\theta_*`: one, or 4, 16 or 64 through the best places on some of the lines between, taken by the quantity itself, from either end, or by b. Along each of them (1) is a function of one number as above.
 
 Sides without an end
 --------------------
@@ -122,7 +122,7 @@ Sides without an end
 
 (b) *Let* :math:`M = 0` *and let the members* :math:`(b, \varphi_1)`, :math:`0 < b \le b_1`, *be in R. Then the lower bound on* :math:`\beta` *is 0. Let also* :math:`\sum_x Z_x = \sum_x C_x = 0` *and* :math:`\sum_{p_k > 0} K_k \log w_k > \lambda`. *Then* :math:`\log H(t)`, *and the log of the life by which a share has failed, have no bound on either side.*
 
-(c) *Let every* :math:`l_i > 0`, *and for a number* :math:`\nu` *let the members* :math:`(b, \nu - \log b)`, :math:`0 < b \le b_1`, :math:`\varphi_1 = \nu - \log b_1`, *be in R. Then the lower bound on* :math:`\beta` *is 0,* :math:`\log H(t)` *has no upper bound, and the life by which a share has failed, and* :math:`\alpha`, *go down to 0.*
+(c) *Let* :math:`\sum_x C_x = 0`, *and for a number* :math:`\nu` *let the members* :math:`(b, \nu - \log b)`, :math:`0 < b \le b_1`, :math:`\varphi_1 = \nu - \log b_1`, *be in R. Then the lower bound on* :math:`\beta` *is 0,* :math:`\log H(t)` *has no upper bound, and the life by which a share has failed, and* :math:`\alpha`, *go down to 0.*
 
 *Proof.* The members named are a path in R that goes on from the one to :math:`(b_1, \varphi_1)`, and :math:`\psi` of a path is an interval. (a) :math:`\log H(t) = \varphi + b_1 \log t` goes to minus infinity and :math:`(q - \varphi) / b_1` to infinity, for every q. (b) b goes to 0. For the rest: for each :math:`\varphi`, as b goes to 0 each :math:`D_k` with :math:`p_k > 0` goes to 0 and :math:`H(x)` to :math:`e^\varphi`. :math:`M = 0` and :math:`\sum Z_x = 0`, and :math:`\sum_x Z_x - M` is the sum of N and all the K less that of N and the K with :math:`p_k > 0`. So those with :math:`p_k = 0`, whose :math:`D_k` all go to :math:`e^\varphi`, have K that add to 0, and (1) goes to :math:`\sum_{p_k > 0} K_k \log w_k`, evenly over every bounded range of :math:`\varphi`. So for each such range the members of it with b small enough are in R, they are in one piece with one another, and with the given ray. In them :math:`\varphi`, and so :math:`\log H(t) = \varphi + b \log t`, comes near to every number, and :math:`(q - \varphi) / b` with :math:`\varphi` below q or above it goes to infinity and to minus infinity. (c) :math:`\log H(t) = \nu - \log b + b \log t` goes to infinity, and :math:`(q - \nu + \log b) / b` to minus infinity. :math:`\blacksquare`
 
@@ -130,7 +130,7 @@ The limits are laws of their own, and no members of the family: in (a) a power l
 
 .. math:: \sum_x C_x H(x) = e^\nu \sum_x C_x \log x \frac{e^{b \log x} - 1}{b \log x} , \qquad D_k = e^\nu w_k e^{b \log p_k} \frac{e^{b w_k} - 1}{b w_k} ,
 
-in which :math:`\sum C_x = 0` was used, as every row has both an entry and an age a, and :math:`M \log b + \sum_x Z_x \varphi = M \nu`, as no pair begins at 0.
+in which :math:`\sum C_x = 0` was used. That says that every unit with :math:`l = 0` was found failed: :math:`a = 0`. If there is none, no pair begins at 0, and :math:`M \log b + \sum_x Z_x \varphi = M \nu`. The rows with :math:`l = a = 0` are taken out of (1) first, with what they add to M, Z and K. Each of them has at least the share :math:`1 - e^{-H(c)}`, and with :math:`b \le b_1` :math:`H(c) = e^{\nu} c^b / b` is at least :math:`e^\nu \min(1, c^{b_1}) / b_1`.
 
 What the code does
 ------------------
@@ -143,4 +143,4 @@ What the code does
 
 *What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which do not go by one linear quantity; an offset, a limited share, zeros, a known hazard ratio, weights, or a parameter that is held; more than 50,000 different ages; and whatever was not shown. Data without truncation are those of :doc:`/proofs/direct_lr_bounds`.
 
-*Another piece.* A piece of R whose values are apart from those round the estimate is not in the bound. Where the likelihood has another peak that the level allows, the fit has found it (:doc:`/proofs/solved_many_peaks`), and the bound comes with a warning that names it, as one of the searches does.
+*Another piece.* A piece of R whose values are apart from those round the estimate is not in the bound; ``model.solution.bounds`` lists them all (:doc:`/proofs/every_range`). Where the likelihood has another peak that the level allows, the fit has found it (:doc:`/proofs/solved_many_peaks`), and the bound comes with a warning that names it, as one of the searches does.

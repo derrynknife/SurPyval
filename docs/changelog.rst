@@ -4,6 +4,19 @@ Changelog
 v0.38 (unreleased)
 ------------------
 
+**New.**
+
+- ``model.solution.bounds(on, at=, alpha_ci=)`` lists **every range of values that a
+  likelihood-ratio test keeps** for a ``Weibull`` on truncated data. The likelihood can
+  have more than one peak there, and the values that the data do not rule out can then
+  be in several ranges, with rejected ones between them. ``cb``, ``quantile_cb`` and
+  ``param_cb`` give the range round the fit and warn that there is another; the warning
+  now names this table. It has a row for each range, with the peaks whose value is in
+  it and whether both ends were checked: ``model.solution.bounds("sf", at=100)``. The
+  peaks are counted (``solve=True`` does that at the fit), and a range that holds no
+  peak is found too. :doc:`/proofs/every_range` has the theorems, worked out and not
+  checked by Lean.
+
 **Faster.**
 
 - **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``),
@@ -19,8 +32,6 @@ v0.38 (unreleased)
   whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
   and not checked by Lean.
 
-v0.37 (unreleased)
-------------------
 v0.37 (2 January 2027)
 ----------------------
 

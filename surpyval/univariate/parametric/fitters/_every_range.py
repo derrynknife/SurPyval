@@ -26,7 +26,6 @@ from surpyval.univariate.parametric.fitters._truncated_bounds import (
     _shape,
     _standard,
 )
-from surpyval.univariate.parametric.fitters._truncated_edge import Near
 
 #: How near to the level (over the units) a peak is not told from it
 _NEAR = 1e-11
@@ -95,7 +94,9 @@ class EveryRange:
                 try:
                     end, shown = region.end(held, way)[0], True
                 except (_Left, ValueError):
+                    # (at least as far as the member that is known)
                     end, shown = region.found(held, way), False
+                    end = value if np.isnan(end) else end
                 ends.append(end)
                 told.append(shown)
         return Range(ends[0], ends[1], (told[0], told[1]), ())

@@ -6974,6 +6974,18 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Data whose every failure is at the end of its window are refused. | delegated | All units of a window have failed by its end whatever the law, so every law is as near, and the start of the search was returned. | done |
 | Least squares without truncation is as it was. | proposed | | done |
 
+### Every range of a likelihood-ratio bound (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| For a Weibull on truncated data every range of values that the likelihood-ratio test keeps is shown, not only the one round the fit. | maintainer (2 Jan 2027) | With more than one peak the values can be in several ranges, and the bound names one. | done |
+| It is a table, `model.solution.bounds(on, at=, alpha_ci=)`, a row for each range. `cb`, `quantile_cb` and `param_cb` stay as they are, one range and a warning, which now names the table. | proposed | An interval has two ends, and code that reads it would break on more. The peaks are in `model.solution` already. | done |
+| The starts are the counted peaks and one member next to each of the four limits of the family that is above the level; nothing else is searched. | proposed | Every piece holds one of these (`docs/proofs/every_range.rst`, Theorem 3). A range can hold no peak: the page has an example. | done |
+| It works without `solve=True` and counts the peaks then. | proposed | The list is not known to be whole without the count. | done |
+| What was not shown is said: `checked` is False for a range, and a warning says where a range may be missing. | principle 22 | | done |
+| Other families on truncated data, an offset, a limited share, zeros and held parameters are refused, with what to use instead. Laws of one location and one scale without truncation have one range, which is given. | proposed | There is no count, or no list of limits, for the first. | open |
+| The page is not in `READ`, and nothing that rests on it is called proven. | principle (31 Dec 2026) | Lean has not checked it. | done |
+
 ### Likelihood-ratio bounds of a Weibull on truncated data (1 Jan 2027)
 
 | Decision | By | Reason | Status |
