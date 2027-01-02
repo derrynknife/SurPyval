@@ -49,7 +49,7 @@ from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
-from scipy.special import gammaln
+from scipy.special import gammaln, log_ndtr
 
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
@@ -61,13 +61,13 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel
 
+from ._rows_in_logs import loglik
 from ._scores import (
     _log1mexp_exp,
     _log_neg_log1mexp_exp,
     _log_softplus,
     _logexpm1_exp,
 )
-from ._small_windows import with_shares
 from .archimedean import (
     Clayton,
     Frank,
@@ -146,6 +146,92 @@ def _log_dt(name: str, u: Any, theta: float) -> Any:
     )
 
 
+def _log_neg_log(log_p: Any, log_q: Any) -> Any:
+    """``log(-log p)`` from the logs of ``p`` and of ``q = 1 - p``, however
+    near 0 or 1 it is."""
+    return onp.where(
+        log_q < onp.log(0.5), _log_neg_log1mp(log_q), onp.log(-log_p)
+    )
+
+
+def _log_t_of(name: str, log_u: Any, log_v: Any, theta: float) -> Any:
+    """:func:`_log_t` from the logs of ``u`` and ``v = 1 - u``."""
+    log_theta = onp.log(theta)
+    if name == "Clayton":
+        return (
+            _logexpm1_exp(log_theta + _log_neg_log(log_u, log_v)) - log_theta
+        )
+    if name == "Gumbel":
+        return theta * _log_neg_log(log_u, log_v)
+    if name == "Frank":
+        return _log_softplus(
+            -theta * onp.exp(log_u)
+            + _log1mexp_exp(log_theta + log_v)
+            - _log1mexp_exp(log_theta + log_u)
+        )
+    return _log_neg_log1mexp_exp(log_theta + _log_neg_log(log_v, log_u))
+
+
+def _log_dt_of(name: str, log_u: Any, log_v: Any, theta: float) -> Any:
+    """:func:`_log_dt` from the logs of ``u`` and ``v = 1 - u``."""
+    log_theta = onp.log(theta)
+    if name == "Clayton":
+        return -(theta + 1.0) * log_u
+    if name == "Gumbel":
+        return log_theta + (theta - 1.0) * _log_neg_log(log_u, log_v) - log_u
+    if name == "Frank":
+        return (
+            log_theta
+            - theta * onp.exp(log_u)
+            - _log1mexp_exp(log_theta + log_u)
+        )
+    return (
+        log_theta
+        + (theta - 1.0) * log_v
+        - _log1mexp_exp(log_theta + _log_neg_log(log_v, log_u))
+    )
+
+
+def _log_sides(
+    name: str, low: Any, high: Any, chance: Any, theta: float
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """``(log t(high), log (t(low) - t(high)))`` of ranges between the normal
+    scores ``low`` and ``high``, ``chance`` the log of the probability between
+    the two where neither is infinite: from that, as the two ends of a small
+    range are one number (``-inf`` for no ``t`` at the end above, and for no
+    difference where there is no end below)."""
+    log_theta = onp.log(theta)
+    at, above = log_ndtr(high), log_ndtr(-high)
+    below, over = log_ndtr(low), log_ndtr(-low)
+    near = _log_t_of(name, at, above, theta)
+    near = onp.where(onp.isposinf(high), -onp.inf, near)
+    if name in ("Clayton", "Gumbel"):
+        # (the log of log(u_high / u_low))
+        step = _log_softplus(chance - below)
+        if name == "Clayton":
+            width = -theta * at + _logexpm1_exp(log_theta + step) - log_theta
+        else:
+            width = near + _logexpm1_exp(
+                log_theta + _log_softplus(step - _log_neg_log(at, above))
+            )
+    elif name == "Frank":
+        width = _log_softplus(
+            -theta * onp.exp(below)
+            + _log1mexp_exp(log_theta + chance)
+            - _log1mexp_exp(log_theta + below)
+        )
+    else:
+        # (the same of the chances above: v_low / v_high)
+        width = _log_softplus(
+            theta * above
+            + _logexpm1_exp(log_theta + _log_softplus(chance - above))
+            - _log1mexp_exp(log_theta + _log_neg_log(over, below))
+        )
+    far = _log_t_of(name, below, over, theta)
+    width = onp.where(onp.isposinf(high), far, width)
+    return near, onp.where(onp.isneginf(low), -onp.inf, width)
+
+
 def _log_shift(name: str, theta: float) -> float:
     """The log of how far below ``t = 0`` the generator's singularity
     is."""
@@ -182,10 +268,13 @@ def _log_psi(name: str, log_t: Any, theta: float) -> tuple:
 
 
 def _derivatives(name: str, log_t: Any, theta: float, order: int) -> tuple:
-    """``(base, h)`` with :math:`t^n |\\psi^{(n)}(t)| / n! = e^{base}
-    h_n` for ``n = 1, ..., order`` (``h[0]`` is not used): the
-    coefficients of ``psi(t (1 - w))`` in ``w``, all positive, each family
-    by a recurrence of positive terms."""
+    """``(base, scale, h)`` with :math:`t^n |\\psi^{(n)}(t)| / n! = e^{base
+    + (n - 1) scale} h_n` for ``n = 1, ..., order`` (``h[0]`` is not used):
+    the coefficients of ``psi(t (1 - w))`` in ``w``, all positive, each family
+    by a recurrence of positive terms. ``scale`` is about the log of how much
+    each is above or below the one before: they leave the range of a float
+    next to ``t = 0`` and, for the exponential tails, where ``t`` is a few
+    hundred."""
     log_t = onp.asarray(log_t, dtype=float)
     h = onp.zeros((order + 1,) + log_t.shape)
     alpha = 1.0 / theta
@@ -193,66 +282,75 @@ def _derivatives(name: str, log_t: Any, theta: float, order: int) -> tuple:
     if name == "Clayton":
         # ((1 / theta) rising n) / n! v^n, v = theta t / (1 + theta t)
         soft = onp.logaddexp(0.0, onp.log(theta) + log_t)
-        first = onp.exp(log_t - soft)
-        v = onp.exp(onp.log(theta) + log_t - soft)
+        first = log_t - soft
+        more = max(theta, 1.0)
         h[1] = 1.0
         for n in range(2, order + 1):
-            h[n] = h[n - 1] * (first + (n - 1.0) * v) / n
-        with onp.errstate(divide="ignore"):
-            return -soft / theta + onp.log(first), h
+            h[n] = h[n - 1] * ((1.0 + (n - 1.0) * theta) / more / n)
+        return first - soft / theta, first + onp.log(more), h
     if name == "Gumbel":
         # exp(-t^alpha), -t^alpha having the coefficients x q_n:
-        # n h_n = sum_j j x q_j h_(n - j)
+        # n h_n = sum_j j x q_j h_(n - j), h_0 = 1, each here over x
         x = onp.exp(alpha * log_t)
         # (j q_j, j = 1, 2, ...)
         q = [alpha]
         for j in range(2, order + 1):
             q.append(q[-1] * ((j - 2.0) + beta) / (j - 1.0))
-        jq = onp.array(q).reshape((-1,) + (1,) * log_t.ndim)
-        h[0] = 1.0
+        scale = onp.maximum(alpha * log_t, 0.0)
+        power = onp.arange(order).reshape((-1,) + (1,) * log_t.ndim)
+        jq = onp.array(q).reshape(power.shape) * onp.exp(-power * scale)
+        x_of = onp.exp(alpha * log_t - scale)
         for n in range(1, order + 1):
-            parts: npt.NDArray = jq[:n] * h[n - 1 :: -1][:n]
-            h[n] = x * onp.sum(parts, axis=0) / n
-        return -x, h
+            parts: npt.NDArray = jq[: n - 1] * h[n - 1 : 0 : -1]
+            h[n] = (jq[n - 1] + x_of * onp.sum(parts, axis=0)) / n
+        return alpha * log_t - x, scale, h
     # Frank and Joe: -psi' is a multiple of e^(T w) (1 - Q(w))^(-b), with
     # Q_n = T^n / n! / (e^r - 1), r the distance to the singularity (b = 1
     # for the Frank, 1 - 1 / theta for the Joe)
     T = onp.exp(log_t)
     frank = name == "Frank"
     log_r = onp.logaddexp(log_t, _log_shift(name, theta)) if frank else log_t
+    scale = log_t - onp.minimum(log_r, 0.0)
+    # e_n = r^n / n!, and so the others, over r^n where r is above 1
+    far = log_r > 0.0
+    r = onp.exp(onp.minimum(log_r, 0.0))
+    at = onp.arange(order + 1.0).reshape((-1,) + (1,) * log_t.ndim)
     log_em1 = _logexpm1_exp(log_r)
-    Q = onp.zeros_like(h)
-    Q[1:2] = onp.exp(log_t - log_em1)
-    for n in range(2, order):
-        Q[n] = Q[n - 1] * T / n
+    e, Q = onp.ones_like(h), onp.zeros_like(h)
+    Q[1:2] = onp.exp(onp.minimum(log_r, 0.0) - log_em1)
+    for n in range(1, order + 1):
+        e[n] = e[n - 1] * r / n
+        if n > 1:
+            Q[n] = Q[n - 1] * r / n
+    # P_n of (1 - Q)^(-b): there over 1 / (e^r - 1), a factor of each but the
+    # first, and next to nothing for an r of a few hundred
+    over = onp.exp(onp.where(far, -log_em1, 0.0))
     b = 1.0 if frank else beta
     P = onp.zeros_like(h)
-    P[0] = 1.0
-    at = onp.arange(order + 1.0).reshape((-1,) + (1,) * log_t.ndim)
     for n in range(1, order):
-        weight = (n - at[1 : n + 1]) + b * at[1 : n + 1]
-        P[n] = onp.sum(weight * Q[1 : n + 1] * P[n - 1 :: -1][:n], axis=0) / n
+        weight = (n - at[1:n]) + b * at[1:n]
+        parts = onp.sum(weight * Q[1:n] * P[n - 1 : 0 : -1], axis=0)
+        P[n] = (b * n * onp.where(far, e[n], Q[n]) + parts) / n
     if frank:
         # (e^(T w) / (1 - Q) = e^r (1 / (1 - Q)) in every term but the
         # first)
+        rise = onp.where(far, -1.0 / onp.expm1(-onp.exp(log_r)), onp.exp(r))
         h[1] = 1.0
-        h[2:] = onp.exp(onp.exp(log_r)) * P[1:order] / at[2:]
-        return log_t - log_em1 - onp.log(theta), h
-    e = onp.ones_like(h)
-    for n in range(1, order):
-        e[n] = e[n - 1] * T / n
+        h[2:] = P[1:order] / at[2:] * rise
+        return log_t - log_em1 - onp.log(theta), scale, h
     for n in range(1, order + 1):
-        parts = e[:n] * P[n - 1 :: -1][:n]
-        h[n] = onp.sum(parts, axis=0) / n
+        parts = onp.sum(e[: n - 1] * P[n - 1 : 0 : -1], axis=0)
+        h[n] = (e[n - 1] + over * parts) / n
     base = onp.log(alpha) - beta * _log1mexp_exp(log_t) - T + log_t
-    return base, h
+    return base, scale, h
 
 
 def _log_derivative(name: str, log_t: Any, theta: float, k: int) -> Any:
     """``log |psi^(k)(t)|``, ``k >= 1``."""
-    base, h = _derivatives(name, log_t, theta, k)
+    base, scale, h = _derivatives(name, log_t, theta, k)
     with onp.errstate(divide="ignore"):
-        return base + onp.log(h[k]) + gammaln(k + 1.0) - k * log_t
+        size = base + (k - 1.0) * scale + onp.log(h[k])
+    return size + gammaln(k + 1.0) - k * log_t
 
 
 # -- the mass of a box -------------------------------------------------------
@@ -306,30 +404,32 @@ def _centred(
     )
     sigma = onp.exp(log_s - centre[:, None])
     order = k + m + 2 * (terms - 1)
+    base, scale, h = _derivatives(name, centre, theta, order)
     # (the coefficients are taken of a variable lam times larger, so that
     # neither they nor the factorials leave the range of a float)
-    lam = max(1.0, order / onp.e)
+    lam = onp.maximum(scale, onp.log(max(1.0, order / onp.e)))
     j = onp.arange(terms)
     c = onp.zeros((terms, sigma.shape[0]))
     c[0] = 1.0
     inverse = onp.exp(-gammaln(2.0 * j + 2.0))[:, None]
     for i in range(m):
         # 2 sinh(sigma z / 2) / (sigma z), in powers of z^2
-        square = (0.5 * lam * sigma[:, i]) ** 2
+        square = (0.5 * onp.exp(lam) * sigma[:, i]) ** 2
         each = square[None, :] ** j[:, None] * inverse
         c = onp.array(
             [onp.sum(c[: n + 1] * each[n::-1], axis=0) for n in range(terms)]
         )
-    base, h = _derivatives(name, centre, theta, order)
     n = k + m + 2 * j
-    weight = onp.exp(gammaln(n + 1.0) - 2.0 * j * onp.log(lam))[:, None]
+    weight = onp.exp(
+        gammaln(n + 1.0)[:, None] + 2.0 * onp.outer(j, scale - lam)
+    )
     each = weight * c * h[n]
     total = onp.sum(each, axis=0)
     with onp.errstate(divide="ignore"):
-        mass = (
-            onp.log(total) + base + onp.sum(log_s, axis=1) - (k + m) * centre
-        )
-    return mass, ~(each[-1] > _LAST * total)
+        mass = onp.log(total) + base + (k + m - 1.0) * scale
+        mass = mass + onp.sum(log_s, axis=1) - (k + m) * centre
+    # (too long a box for the range of a float is not done either)
+    return mass, (each[-1] <= _LAST * total) & onp.isfinite(total)
 
 
 def _split(row: Any, log_t0: Any, log_s: Any) -> tuple:
@@ -600,6 +700,14 @@ class ArchimedeanCopulaND(Copula):
         that one far below the smallest float is itself and not a floor.
         ``known`` (a mask) is made False where even that has no value: the
         row is then at the floor, which is no likelihood."""
+        if any("place" in d for d in dims):
+            return self._past_the_ends(params, dims, known)
+        return loglik(self, params, dims, known)
+
+    def _by_probabilities(
+        self, params: Any, dims: list, known: Any = None
+    ) -> Any:
+        """:meth:`_rows_loglik` from the margins' probabilities."""
         theta = self._theta(params)
         codes = onp.column_stack([d["c"] for d in dims])
         U = onp.column_stack([d["u"] for d in dims])
@@ -628,7 +736,38 @@ class ArchimedeanCopulaND(Copula):
         ll = ll + onp.sum(onp.where(seen, logf, 0.0), axis=1)
         if any(d["has_trunc"] for d in dims):
             ll = ll - _kept(self._truncation_logmass(theta, dims), known)
-        return with_shares(ll, dims, known)
+        return ll
+
+    def _in_logs(
+        self, params: Any, ends: dict, windowed: bool
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The log of the copula's factor of each row, over its window's where
+        ``windowed``, from the margins' scores and log chances
+        (``_rows_in_logs``), and whether it is known."""
+        theta, name = self._theta(params), self.name
+        seen = ends["seen"]
+
+        def mass(low: Any, high: Any, chance: Any, orders: Any) -> Any:
+            fixed, width = _log_sides(name, low, high, chance, theta)
+            return self._grouped(
+                fixed, width, ~onp.isneginf(low), orders, theta
+            )
+
+        z = ends["z"]
+        # (a series seen adds the t of its own value, and nothing else)
+        out = mass(
+            onp.where(seen, -onp.inf, ends["low"]),
+            onp.where(seen, z, ends["high"]),
+            ends["chance"],
+            seen.sum(axis=1),
+        )
+        slopes = _log_dt_of(name, log_ndtr(z), log_ndtr(-z), theta)
+        out = out + onp.sum(onp.where(seen, slopes, 0.0), axis=1)
+        if windowed:
+            none = onp.zeros(out.shape, dtype=int)
+            left, right, chance = ends["window"]
+            out = out - mass(left, right, chance, none)
+        return out, onp.isfinite(out)
 
     def _grouped(
         self, fixed: Any, width: Any, differ: Any, orders: Any, theta: float

@@ -684,7 +684,7 @@ class Copula(ToldApart):
         ``known``, a boolean array where given, is set to ``False`` for the
         rows that stand at the floor."""
         if "place" in d0 or "place" in d1:
-            return self._past_the_ends(params, d0, d1, known)
+            return self._past_the_ends(params, [d0, d1], known)
         c0, c1 = d0["c"], d1["c"]
         N = len(c0)
         ll = onp.zeros(N)
@@ -746,9 +746,9 @@ class Copula(ToldApart):
         return ll
 
     def _past_the_ends(
-        self, params: Any, d0: Any, d1: Any, known: Any
+        self, params: Any, dims: list, known: Any
     ) -> npt.NDArray:
-        """:meth:`_pair_loglik` where a row of a series lies past a margin's
+        """:meth:`_rows_loglik` where a row of a series lies past a margin's
         scores (``_small_windows.at_the_ends``): the copula's part is worked
         out at two scores for that end, and a row is known where they agree.
         They do not for a copula whose dependence goes on into that tail,
@@ -761,16 +761,16 @@ class Copula(ToldApart):
             at_the_ends,
         )
 
-        placed = onp.zeros(len(d0["c"]), dtype=bool)
+        placed = onp.zeros(len(dims[0]["c"]), dtype=bool)
         share = onp.zeros(placed.shape)
-        for d in (d0, d1):
+        for d in dims:
             if "place" in d:
                 placed |= d["place"] != 0
                 share = share + d["share"]
 
         def at(end: float) -> npt.NDArray:
-            ends = at_the_ends(d0, end), at_the_ends(d1, end)
-            return self._pair_loglik(params, *ends, known)
+            ends = [at_the_ends(d, end) for d in dims]
+            return onp.asarray(self._rows_loglik(params, ends, known))
 
         near, far = (at(end) for end in AT_THE_ENDS)
         agree = onp.abs(near - far) <= 1e-9 * onp.maximum(onp.abs(near), 1.0)

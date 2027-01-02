@@ -128,8 +128,8 @@ _MAX_ROUNDS = 6
 # The most times the way back to the start of a search that ended below it is
 # halved.
 _MAX_BACK = 12
-# A rise of the cause's cumulative hazard over the window, as a share of what it
-# comes to, too small to tell from rounding: the window is then integrated in
+# A rise of the cause's cumulative hazard over the window, as a share of what
+# it comes to, too small to tell from rounding: the window is then integrated in
 # time. (Only such a window is short. One whose whole hazard is next to
 # nothing, as before a cause begins, can be wide, with all of it at its end.)
 _NO_RISE = 1e-14
@@ -570,7 +570,8 @@ class JointRegression:
         )
         H_b = _numeric_H(own, w.b, Z_own, mine)
         share = -np.expm1(H_a - H_b)  # D of the module docstring
-        timed = ~((share > 0) & (H_b - H_a > _NO_RISE * H_b))
+        # (that at the end can be infinite, of a very steep law)
+        timed = ~((share > 0) & (H_a < H_b * (1.0 - _NO_RISE)))
 
         def nodes(k: npt.NDArray, v: npt.NDArray) -> npt.NDArray:
             """The time of share ``v`` of window ``k``."""

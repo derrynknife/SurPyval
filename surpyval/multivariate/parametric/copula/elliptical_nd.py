@@ -37,8 +37,10 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
 
 from ._rectangle import MAX_AXES, rectangle
+from ._rows_in_logs import log_factor, loglik
 from ._scores import _log_diff_ndtr
-from ._small_windows import with_shares, without_windows
+from ._small_rectangle import log_normal_rectangle
+from ._small_windows import scores_of
 from .copula import (
     _LOG_FLOOR,
     _U_CLIP,
@@ -525,16 +527,16 @@ class EllipticalCopulaND(Copula):
             + (nu + 1.0) / 2.0 * onp.sum(onp.log1p(z * z / nu), axis=1)
         )
 
-    def _far_log_density(self, u: Any, R: Any, nu: Any) -> Any:
-        """:meth:`_log_density` of the probabilities ``u`` for the t copula
+    def _far_log_density(self, scores: Any, R: Any, nu: Any) -> Any:
+        """:meth:`_log_density` at the normal ``scores`` for the t copula
         where a quantile's square overflows (a ``nu`` below about 0.07):
         from the quantiles' logs, each row over its largest."""
         from ._scores import _t_scores
 
-        p = u.shape[1]
+        p = scores.shape[1]
         if p < 2:
-            return onp.zeros(u.shape[0])
-        sign, size = _t_scores(_normal_score(u, 1.0 - u), nu)
+            return onp.zeros(scores.shape[0])
+        sign, size = _t_scores(scores, nu)
         most = size.max(axis=1)
         with onp.errstate(under="ignore", divide="ignore"):
             z = sign * onp.exp(size - most[:, None])
@@ -576,11 +578,11 @@ class EllipticalCopulaND(Copula):
         return z @ B.T, scale, S / onp.outer(sd, sd), nu
 
     def _far_log_mass(
-        self, u: Any, lo: Any, hi: Any, R: Any, nu: Any, O: Any, C: Any
+        self, z: Any, lo: Any, hi: Any, R: Any, nu: Any, O: Any, C: Any
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """The log probability that the coordinates ``C`` lie between the
-        probabilities ``lo`` and ``hi`` given the coordinates ``O`` at the
-        probabilities ``u``, for the t copula where a quantile's square
+        normal scores ``lo`` and ``hi`` given the coordinates ``O`` at the
+        scores ``z``, for the t copula where a quantile's square
         overflows: the limits less :meth:`_conditional`'s mean, over its
         scale, from the quantiles' logs. The limits are ratios, so each
         row's quantiles are taken over its largest observed one (or
@@ -593,7 +595,7 @@ class EllipticalCopulaND(Copula):
         scale: Any = 1.0
         S = R[onp.ix_(C, C)]
         if len(O):
-            sign, size = _t_scores(_normal_score(u, 1.0 - u), nu)
+            sign, size = _t_scores(z, nu)
             most = onp.maximum(size.max(axis=1), 0.5 * onp.log(nu))[:, None]
             inv = onp.linalg.inv(R[onp.ix_(O, O)])
             B = R[onp.ix_(C, O)] @ inv
@@ -606,18 +608,17 @@ class EllipticalCopulaND(Copula):
             scale = onp.sqrt(onp.diag(S) * (own + q) / (nu + len(O)))
         sd = onp.sqrt(onp.diag(S))
         signs, logs, raw = [], [], []
-        for p, none in ((lo, 0.0), (hi, 1.0)):
-            inside = onp.where(p == none, 0.5, p)
-            sign, size = _t_scores(_normal_score(inside, 1.0 - inside), nu)
+        for end, none in ((lo, -onp.inf), (hi, onp.inf)):
+            out = end == none
+            sign, size = _t_scores(onp.where(out, 0.0, end), nu)
             size = size - most
-            raw.append((sign, size, p == none))
+            raw.append((sign, size, out))
             with onp.errstate(under="ignore", divide="ignore"):
                 near = sign * onp.exp(onp.minimum(size, 700.0)) - mean
                 past = size > 700.0
                 sign = onp.where(past, sign, onp.sign(near))
                 size = onp.where(past, size, onp.log(onp.abs(near)))
-            out = p == none
-            signs.append(onp.where(out, 2.0 * none - 1.0, sign))
+            signs.append(onp.where(out, onp.sign(none), sign))
             logs.append(onp.where(out, onp.inf, size - onp.log(scale)))
         # An interval that has lost its digits by now: its ends' logs next to
         # each other, or its width next to nothing beside what was taken from
@@ -637,6 +638,48 @@ class EllipticalCopulaND(Copula):
         return mass, lost | thin.any(axis=1)
 
     def _rows_loglik(self, params: Any, dims: list, known: Any = None) -> Any:
+        """Each row's log-likelihood; ``known`` (a mask) is made False for a
+        row whose own is not known."""
+        if any("place" in d for d in dims):
+            return self._past_the_ends(params, dims, known)
+        return loglik(self, params, dims, known)
+
+    def _in_logs(
+        self, params: Any, ends: dict, windowed: bool
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The log of the copula's factor of each row, over its window's where
+        ``windowed``, from the margins' scores and log chances
+        (``_rows_in_logs``), and whether it is known."""
+        R, nu = self._split(params)
+
+        def given(z: Any, low: Any, high: Any, O: Any, C: Any) -> tuple:
+            among = R[onp.ix_(O, O)]
+            if nu is not None:
+                out = self._far_log_density(z, among, nu)
+                if not C.size:
+                    return out, onp.isfinite(out)
+                mass, lost = self._far_log_mass(z, low, high, R, nu, O, C)
+                return out + mass, ~lost & onp.isfinite(out)
+            out = self._log_density(z, among, None)
+            if C.size:
+                mean, scale, corr, _ = self._conditional(z, R, None, O, C)
+                low, high = (low - mean) / scale, (high - mean) / scale
+                out = out + log_normal_rectangle(low, high, corr)
+            return out, onp.isfinite(out)
+
+        seen, z = ends["seen"], ends["z"]
+        sides = ends["low"], ends["high"], ends["chance"]
+        out, sure = log_factor(given, seen, z, *sides)
+        if windowed:
+            none = onp.zeros(seen.shape, dtype=bool)
+            window, whole = log_factor(given, none, z, *ends["window"])
+            out, sure = out - window, sure & whole
+        return out, sure
+
+    def _by_probabilities(
+        self, params: Any, dims: list, known: Any = None
+    ) -> Any:
+        """:meth:`_rows_loglik` from the margins' probabilities."""
         R, nu = self._split(params)
         codes = onp.column_stack([d["c"] for d in dims])
         U = onp.column_stack([d["u"] for d in dims])
@@ -671,7 +714,9 @@ class EllipticalCopulaND(Copula):
             if far.any():
                 # (a t quantile whose square overflows: in logs)
                 out[far] = self._far_log_density(
-                    U[onp.ix_(rows[far], O)], R[onp.ix_(O, O)], nu
+                    _scores_of(U[onp.ix_(rows[far], O)]),
+                    R[onp.ix_(O, O)],
+                    nu,
                 )
             out = out + onp.sum(logf[onp.ix_(rows, O)], axis=1)
             if C.size:
@@ -712,9 +757,9 @@ class EllipticalCopulaND(Copula):
                     lost[lost] = ~onp.isfinite(logs)
                 if far.any():
                     mass[far], lost[far] = self._far_log_mass(
-                        U[onp.ix_(rows[far], O)],
-                        onp.where(c == -1, 0.0, lo_u)[far],
-                        onp.where(c == 1, 1.0, hi_u)[far],
+                        _scores_of(U[onp.ix_(rows[far], O)]),
+                        _scores_of(onp.where(c == -1, 0.0, lo_u)[far]),
+                        _scores_of(onp.where(c == 1, 1.0, hi_u)[far]),
                         R,
                         nu,
                         O,
@@ -724,7 +769,7 @@ class EllipticalCopulaND(Copula):
                 if thin.any():
                     out[thin], lost[thin] = self._thin_intervals_loglik(
                         params,
-                        [without_windows(d) for d in dims],
+                        [{**d, "has_trunc": False} for d in dims],
                         rows[thin],
                         C,
                         narrow[thin],
@@ -736,7 +781,7 @@ class EllipticalCopulaND(Copula):
             ll[rows] = out
         if any(d["has_trunc"] for d in dims):
             ll = ll - self._truncation_logmass(R, nu, dims, known)
-        return with_shares(ll, dims, known)
+        return ll
 
     def _thin_intervals_loglik(
         self,
@@ -782,7 +827,7 @@ class EllipticalCopulaND(Copula):
                 - (nu + 1.0) / 2.0 * onp.log1p(middle * (middle / nu))
             )
         known = onp.ones(len(rows), dtype=bool)
-        return self._rows_loglik(params, taken, known), ~known
+        return self._by_probabilities(params, taken, known), ~known
 
     def _truncation_logmass(
         self, R: Any, nu: float | None, dims: list, known: Any = None
@@ -1108,7 +1153,7 @@ class EllipticalCopulaND(Copula):
             return theta, None
         if (data.c != 0).any():
             return _proof_gaussian.prove(self, dims, data.n, theta)
-        z = ndtri(onp.column_stack([d["u"] for d in dims]))
+        z = onp.column_stack([scores_of(d) for d in dims])
         exchangeable = self.structure == "exchangeable"
         R, gap = prove_correlation(
             z, data.n, self.correlation(*theta), exchangeable
@@ -1182,6 +1227,14 @@ _NARROW = 1e-8
 #: another series (all of them by 1e16).
 _AWAY = 1e5
 _FAR_AWAY = 1e7
+
+
+def _scores_of(u: Any) -> npt.NDArray:
+    """The normal scores of the probabilities ``u``: -inf at 0, inf at 1."""
+    inside = (u > 0.0) & (u < 1.0)
+    p = onp.where(inside, u, 0.5)
+    ends = onp.where(u <= 0.0, -onp.inf, onp.inf)
+    return onp.where(inside, _normal_score(p, 1.0 - p), ends)
 
 
 def _log_mass_of_far(

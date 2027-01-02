@@ -67,6 +67,28 @@ def _limits(c: Any, exact: Any, low: Any, high: Any, bounds: tuple) -> tuple:
     )
 
 
+def _far_out(d0: dict, d1: dict) -> npt.NDArray:
+    """The rows whose likelihood is taken from their margins' logs
+    (``_small_windows``), for one of the two series at least."""
+    out = onp.zeros(onp.shape(d0["c"]), dtype=bool)
+    for d in (d0, d1):
+        if "windows" in d:
+            out |= d["small"]
+    return out
+
+
+def _scores(d: dict, rows: Any, sign: int) -> tuple:
+    """Each of the rows' interval in the prepared series ``d``, as
+    :func:`_limits` has it, in normal scores, seen from the other end for a
+    ``sign`` of -1."""
+    from ._small_windows import rows_of_windows
+
+    w = rows_of_windows(d, rows)
+    ends = (-onp.inf, onp.inf)
+    lower, upper = _limits(w["c"], w["z"], w["zlo"], w["zhi"], ends)
+    return (lower, upper) if sign > 0 else (-upper, -lower)
+
+
 def on_the_line(
     sign: int, d0: dict, d1: dict, weights: Any, fitted: bool | float
 ) -> bool:
@@ -94,12 +116,21 @@ def on_the_line(
         off = onp.minimum(_FITTED, _FITTED_SHARE * near)
     elif fitted:
         off = onp.full(a.shape, float(fitted))
-    if (onp.abs(a - e) > off)[both].any():
+    deep = _far_out(d0, d1)[counted]
+    if deep.any():
+        # (next to 0 or 1 all are cut to one number: told by their scores)
+        at = onp.flatnonzero(counted)[deep]
+        a[deep], b[deep] = _scores(d0, at, 1)
+        e[deep], f[deep] = _scores(d1, at, sign)
+        share = _FITTED_SHARE if fitted is True else float(fitted)
+        size = onp.fmin(onp.abs(a), onp.abs(e))[deep]
+        off[deep] = _ROUNDING * (1.0 + size) + share / (1.0 + size)
+    if not (onp.abs(a - e) <= off)[both].all():
         return False
     # The part of the line in each other row's rectangle: a point is enough
     # where one series is seen; where neither is, one is a corner that touches
     part = onp.minimum(b, f) - onp.maximum(a, e)
-    if (part < -off).any():
+    if not (part >= -off).all():
         return False
     neither = (c0 != 0) & (c1 != 0)
     counts = onp.asarray(weights, dtype=float)[counted]
