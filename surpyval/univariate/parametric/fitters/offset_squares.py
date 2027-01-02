@@ -498,6 +498,10 @@ class Look(NamedTuple):
     #: Whether it is not settled because a simpler law, a step or a level one,
     #: is as near the points
     tied: bool = False
+    #: Whether it is not settled because the sum of squares of the answer, or
+    #: of the fit in hand, did not agree with it when that was worked out a
+    #: second time (by the look for points seen through windows)
+    unsure: bool = False
 
 
 def _lowest_met(points: Places, starts: "list[_Array]") -> Any:

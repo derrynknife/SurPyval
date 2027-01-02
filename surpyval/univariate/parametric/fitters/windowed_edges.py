@@ -45,7 +45,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import optimize
 
-from .._edge_laws import _GATHER
+from .._edge_laws import GATHER
 from .chance_in_a_window import TOLD
 from .concave import family_of
 from .squares_in_a_window import Seen
@@ -93,7 +93,7 @@ def nearest_edge(dist: Any, seen: Seen, reached: float) -> "Edge | None":
     (0.0921, 'the hazard is the same at every age (an Exponential)')
     """
     family = family_of(dist)
-    if family not in _GATHER or seen.x.size == 0:
+    if family not in GATHER or seen.x.size == 0:
         return None
     squares, what = nearest_step(seen)
     if family not in TOLD:

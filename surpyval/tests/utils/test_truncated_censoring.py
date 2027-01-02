@@ -373,9 +373,19 @@ def test_559_mps_still_refuses_data_with_no_failure(side):
 
 
 def test_559_turnbull_probability_plot_fits_as_the_intervals_do():
-    censored, intervals = _559_forms("right")
-    with pytest.warns(UserWarning, match="Turnbull"):
-        model = Weibull.fit(how="MPP", heuristic="Turnbull", **censored)
-    with pytest.warns(UserWarning, match="Turnbull"):
-        reference = Weibull.fit(how="MPP", heuristic="Turnbull", **intervals)
+    # There is no Turnbull curve of these rows (#2554). There is one with two
+    # units beside them that were watched to 10 and found failed by 1 and by 9
+    how = dict(how="MPP", heuristic="Turnbull")
+    for rows in _559_forms("right"):
+        with pytest.raises(ValueError, match="no best curve .* how='MLE'"):
+            Weibull.fit(**how, **rows)
+    rest = {"xl": [0.0, 1.0], "xr": [1.0, 9.0], "tr": [10.0, 10.0]}
+    intervals = {k: np.append(v, rest[k]) for k, v in rows.items()}
+    censored = dict(
+        x=[*X_559, *zip(rest["xl"], rest["xr"])],
+        c=[*ONES, 2, 2],
+        tr=intervals["tr"],
+    )
+    model = Weibull.fit(**how, **censored)
+    reference = Weibull.fit(**how, **intervals)
     np.testing.assert_allclose(model.params, reference.params, rtol=1e-10)

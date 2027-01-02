@@ -6919,6 +6919,20 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The gap that is stated is that of the parameters given back, and a check calls them beaten only by other parameters whose own sum is lower. | delegated (the reader's find) | The best offset can be nearer the first failure than a number can tell, and the sum at the nearest one that can be told was above the best by more than the gap said. | done |
 | Each round of cuts counts as 3,000 of the work, and whether there is a best one is asked with the allowance of a fit. | delegated (the reader's find) | Ages that span many powers of ten took thousands of rounds of a few cells: 24 s as a fit and over six minutes on request, now 1 s and 12 s. The settled sets took 120 rounds at most. | done |
 
+### An offset Weibull by least squares in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `how="MSE"` with an offset looks over every Weibull for units seen through windows too, and searches only where that ends without a best one. | delegated | The search can stop at a fit that is not the best, or run after a limit in silence. Of 987 awkward random sets, half of them with ages all but next to each other, the look settled 935 as the fit was made (Theorem 48 of `docs/proofs/other_measures.rst`, checked by Lean). | done |
+| The model names Theorem 48 only once 43 to 48 are in `READ`. Until then the check says "argued". | principle | What a model says of its fit names only what somebody else has read, and only what Lean has checked joins that list (31 Dec 2026). | done (43 to 48 are in Lean, and read, 1 Jan 2027) |
+| At the end of a piece where the offset comes to the start of a window the hazard before that start is a number of its own, beside the other three. | proposed | The best offset can be exactly a start. The sum has a corner there, and so no bounded second derivative to settle the cells beside it by. | done |
+| Half of the work goes to a second point to measure the hazard at, where the first does not settle the data. | proposed | Of eight samples of two groups, as the look then was, each point settled one that the other did not, and one took up to 5.6 times as long as the other. | done |
+| The allowance is 3,000,000 (cells times points) in a fit and ten times as much on request, and a round of cuts counts as 9,000. | proposed | That is how long a round takes, as it was timed. Of 987 random sets half took under 1.1 s of processor time and 99 in 100 under 8 s; the slowest 16 s, over the 5 s that was aimed at. | done |
+| Where a law that the Weibulls tend to is as near the points as the best of them the check says "not known", without a cover, once the best has been looked for from 24 more laws. | proposed | No cover tells the two apart, and it used the whole allowance before. From the first few laws alone a poor start was taken for such a tie, and so it was where the best law is steep: so ten steep ones are tried besides. | done |
+| No place of an age is worked out. A law is kept by how far its offset is before the next start or age, and what is between two ages is taken from the two as they were given. | delegated | An independent reader found a "proven" and a "none" that were false by a factor of 4, with an entry 1e-15 before an age: the difference of two rounded places had lost its digits. The theorems were right. | done |
+| Before "proven" or "none" is said the sum of squares of the answer is worked out again from the ages, in 50 digits and by other formulas. Where the two differ by more than the gap, or the fit in hand is below the limit that is named, the check says "not known", and why. | delegated | The bounds are in double precision and their rounding is not bounded, so what is said is not to rest on that arithmetic alone. It takes a few thousandths of a second. | done |
+| A best offset that is the start of a window is given back as that number, and the gap that is stated is that of the numbers given back. | delegated | The number after the start had a sum up to 190 gaps higher where the shape is small. | done |
+
 ### An offset Weibull by spacings in windows (1 Jan 2027)
 
 | Decision | By | Reason | Status |
@@ -6972,3 +6986,23 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The page is not in `READ`, and nothing that rests on it is called proven. Its paragraph on Lean is written by `scripts/proof_record.py`, which now takes every page that has one. | principle (31 Dec 2026) | Lean has not checked it. | done |
 | A parameter that is held, an offset, a limited share, zeros, weights, `hf`, `df` and the means stay with the searches. | the maintainer's session (1 Jan 2027) | Out of scope. | open |
 | Tests of the searches that used a truncated Weibull switch the direct way off. | proposed | They are of the searches, as for the offset's (`_offset_bounds`). | done |
+
+### Turnbull with no best curve, or many (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `Turnbull.fit` refuses truncated data with no best curve. With many it warns and gives one. Where it is not settled it warns. | maintainer (#2554) | A likelihood with no finite maximum is refused where the data show it (principle 13). A curve that is one of many still has sound parts. | done |
+| `how="MPP"` with the Turnbull heuristic refuses data with no best curve and with many, and names `how="MLE"`. Where it is not settled it warns. | maintainer (#2554) | Its line goes through every point, so it would depend on where a search stopped. | done |
+| The many best curves are found at the maximum, by the products of the curve's steps that the likelihood depends on (Theorem 43 of `docs/proofs/nonparametric.rst`). It is called worked out, not proven. | delegated | The counts can decide it (Theorem 26 (iii)), so the data's structure alone cannot. Lean has not checked the theorem. | done |
+| With windows closed on both sides and censored rows, a curve with others as likely is called "undetermined" where it is not known to be the best. | delegated | Another peak can be higher, and have no others. | done |
+| A Turnbull curve that stands between the data and something else (the leaf of a tree, the points beside a model's residuals, a plot of a fitted model) is still drawn where there is no best one. | proposed | A forest must not stop at one leaf, and the fitted model is not made from the curve. | done |
+| The rule for many best curves has no least size. In samples of some hundreds of units with late entry and inspections about one in five has a free part, and mostly it is the place of one step at one time: the survival there is free by 0.001 to 0.02. `how="MPP"` refuses these too. `solve=True` is to show the range that the best curves allow instead, in the release after 0.37. | maintainer (1 Jan 2027) | No cut-off has to be chosen: the range itself says whether the free part matters. | done; `solve=True` to follow |
+| The default heuristic of `how="MPP"` is not checked, though on failures and running units with late entry it goes through the same curve. | open to the maintainer | The issue is about the Turnbull heuristic. | open |
+| The bootstrap leaves out the look for other curves. | delegated | Only the curve is used, and the look takes time. | done |
+### A higher peak of a fit with an offset (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A likelihood fit of a Weibull or LogLogistic with an offset looks over the offsets, all at once, and goes to a higher peak that it sees (`fitters/offset_higher_peak.py`). | wanted by the maintainer (1 Jan 2027: #2564) | The search stopped at the lower of two in silence. The full count (`highest_peak`) takes 0.3 s and more, so it stays on request; the look takes 10 to 20 ms. Of 17 data sets with two peaks or more, made for the purpose, the fit was short on 11, and after the look on none. | done |
+| The look is made in a bootstrap's refits too. | proposed | They are to do what the fit does. | done |
+| Nothing is claimed of it: the fit is a "local maximum" as before. | proposed | Two peaks between the same two offsets are not seen. | done |

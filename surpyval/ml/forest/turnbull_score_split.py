@@ -126,7 +126,12 @@ def pooled_cumulative_hazard(data: SurpyvalData) -> tuple[NDArray, NDArray]:
         # scores only rank candidate splits, and a nearly converged
         # estimate ranks them the same.
         out = turnbull(
-            data.x, data.c, data.n, data.t, estimator="Kaplan-Meier"
+            data.x,
+            data.c,
+            data.n,
+            data.t,
+            estimator="Kaplan-Meier",
+            look=False,
         )
     r = np.asarray(out["r"], dtype=float)
     d = np.asarray(out["d"], dtype=float)

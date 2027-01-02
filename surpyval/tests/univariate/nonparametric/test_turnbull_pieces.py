@@ -24,6 +24,7 @@ import pytest
 
 from surpyval import KaplanMeier, Turnbull
 from surpyval.utils import xcnt_handler
+from surpyval.utils.no_maximum import fit_anyway
 
 # The package re-exports the function under the module's name.
 turnbull_module = importlib.import_module(
@@ -34,9 +35,11 @@ turnbull_module = importlib.import_module(
 def _fit(**kwargs):
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter("always")
-        model = Turnbull.fit(
-            turnbull_estimator="Kaplan-Meier", max_iter=20000, **kwargs
-        )
+        # (data without a best curve too, which are refused otherwise)
+        with fit_anyway():
+            model = Turnbull.fit(
+                turnbull_estimator="Kaplan-Meier", max_iter=20000, **kwargs
+            )
     return model, [str(w.message) for w in record]
 
 

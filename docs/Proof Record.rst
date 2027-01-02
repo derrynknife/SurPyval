@@ -2717,6 +2717,7 @@ Non-parametric curves
 - **Turnbull with turnbull_estimator='Kaplan-Meier'** (Truncated on one side, any censoring)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 10 </proofs/nonparametric>`) Call a time before the last entry a gap if no unit that had entered by then is known to have outlived it. There is a best answer unless some unit may have failed in a gap and is known to have failed before the latest time that some unit is known to have reached. With a gap that does no such harm there are many best answers. For right truncation read time backwards.
+  - *Beside* (*worked out, not checked by Lean*): There can be many best answers without a gap too, where the data fix only how some parts of the curve compare. The fit looks for them, warns, and has ``npmle`` "not unique".
   - *Just enough:* ``sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 2, 4], turnbull_estimator="Kaplan-Meier")``
   - *Just short:* ``sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 3, 4], turnbull_estimator="Kaplan-Meier")``
 
@@ -3862,6 +3863,14 @@ Other measures
      - Open
      - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 36 </proofs/other_measures>`, :doc:`Theorem 36a </proofs/other_measures>`, :doc:`Theorem 36b </proofs/other_measures>` (up to 500 plotted ages as it is fitted; more on request)
      - ``univariate/parametric/fitters/squares_in_a_window.py``, ``univariate/parametric/fitters/windowed_squares_proof.py``
+   * - Weibull, with ``how="MSE"``, an offset and windows
+     - One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no parameter held
+     - MSE
+     - None on some data, *argued*
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 43 </proofs/other_measures>`, :doc:`Theorem 44 </proofs/other_measures>`, :doc:`Theorem 45 </proofs/other_measures>`, :doc:`Theorem 46 </proofs/other_measures>`, :doc:`Theorem 47 </proofs/other_measures>`, :doc:`Theorem 48 </proofs/other_measures>` (where the cells settle every offset, scale and shape: up to 500 plotted ages as it is fitted, more on request. Not where a simpler law (one that jumps at one age or two, or one of those limits) is as near the points as any Weibull, and not always where the ages span many powers of ten)
+     - ``univariate/parametric/fitters/offset_squares_windows.py``, :doc:`Parametric Estimation`
    * - LogNormal, LogLogistic, Normal, Logistic, with ``how="MSE"`` and windows
      - One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held
      - MSE
@@ -3871,7 +3880,7 @@ Other measures
      - Open
      - ``univariate/parametric/fitters/squares_in_a_window.py``, ``univariate/parametric/fitters/windowed_edges.py``
    * - The other fits with ``how="MSE"``
-     - Other families, also in windows, an offset of those or in windows, and a fixed parameter
+     - Other families, also in windows, an offset of those, and a fixed parameter
      - MSE
      - Open
      - Open
@@ -3926,7 +3935,15 @@ Other measures
      - Open
      - At the fit, *argued* (Where the likelihood's fit is shown to be the best)
      - ``univariate/parametric/fitters/mom.py``
-   * - Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how="MOM"`` and an offset
+   * - Weibull, LogNormal, Gamma, Exponential, Rayleigh, with ``how="MOM"`` and an offset
+     - Failures, without windows
+     - MOM
+     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/other_measures>`
+     - Open
+     - At the fit, *argued* (Where the moments have a member)
+     - ``univariate/parametric/fitters/moments_proof.py``
+   * - LogLogistic, with ``how="MOM"`` and an offset
      - Failures, without windows
      - MOM
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`
@@ -4236,11 +4253,16 @@ Other measures
   - *Just enough:* ``sp.Exponential.fit([4, 9, 12, 14, 15], how="MSE", tr=25)``
   - *Just short:* ``sp.Exponential.fit([4, 9, 12, 14, 15], how="MSE", tr=20)``
 
+- **Weibull, with how="MSE", an offset and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no parameter held)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 43 </proofs/other_measures>`, :doc:`Theorem 48 </proofs/other_measures>`) A law that the Weibulls tend to is nearer the plotted points than each of them, over the windows: a hazard that rises as an exponential of the age, as the offset falls without bound; the Weibulls whose offset is the first age by which one is known to have failed; a hazard that falls as one over the age from the offset, as the shape falls to 0; or, where the windows end, a chance that rises as a power of the age from the offset, as the scale rises without bound.
+  - *Just short:* ``sp.Weibull.fit([1, 7, 10, 12, 13, 14, 14.5, 15], how="MSE", offset=True, tl=0.5)``
+
 - **LogNormal, LogLogistic, Normal, Logistic, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
 
   - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36d </proofs/other_measures>`) The fit is nearer the plotted points than each law that the family tends to: a step at one age, and a hazard that rises or falls as one exponential of the age (of its log for the LogNormal and LogLogistic), or is even, over all the windows.
 
-- **The other fits with how="MSE"** (Other families, also in windows, an offset of those or in windows, and a fixed parameter)
+- **The other fits with how="MSE"** (Other families, also in windows, an offset of those, and a fixed parameter)
 
   - *Still refused by a count:* all
 
@@ -4280,11 +4302,17 @@ Other measures
   - *Just enough:* ``sp.Normal.fit([3, 5, 6, 7, 9], how="MOM", tl=2, tr=10)``
   - *Just short:* ``sp.Normal.fit([2.1, 3, 6, 9, 9.9], how="MOM", tl=2, tr=10)``
 
-- **Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures, without windows)
+- **Weibull, LogNormal, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures, without windows)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`) The skewness of the ages is above 0 (above -1.1395 for the Weibull; any for the Exponential and the Rayleigh), and the one member with their moments starts before the first failure.
+  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/other_measures>`) The skewness of the ages is above 0 (above -1.1395 for the Weibull; any for the Exponential and the Rayleigh), and the one member with their moments starts before the first failure.
   - *Just enough:* ``sp.Gamma.fit([10, 11, 13, 17, 27.5, 48], how="MOM", offset=True)``
   - *Just short:* ``sp.Gamma.fit([10, 14, 16, 17, 17.5, 18], how="MOM", offset=True)``
+
+- **LogLogistic, with how="MOM" and an offset** (Failures, without windows)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`) The skewness of the ages is above 0, and the one member with their moments starts before the first failure.
+  - *Just enough:* ``sp.LogLogistic.fit([10, 11, 13, 17, 27.5, 48], how="MOM", offset=True)``
+  - *Just short:* ``sp.LogLogistic.fit([10, 14, 16, 17, 17.5, 18], how="MOM", offset=True)``
 
 - **Weibull, with how="MOM", an offset and one late entry** (Failures, with one late entry for all the units, no end and no parameter held)
 
@@ -4407,6 +4435,11 @@ Other measures
   - *Is the fit in hand it?* ``settled_for_the_data``, ``settled_by_numbers``, ``offset_fit_by_cells``, ``offset_best_by_cells``, ``offset_best_near_E``, ``better_than_at_E``, ``members_are_the_box``, ``squares_over_the_box``, ``squares_together``, ``corners_bound``, ``bends_between``, ``parabola_by_numbers``, ``steep_number_holds``, ``squares_far_above``, ``squares_far_below``, ``outside_by_numbers``
   - *Which data have none?* ``settled_for_the_data``, ``offset_none_by_cells``, ``near_the_sides``, ``side_of_gumbels``, ``side_of_offset_E``, ``slope_within``, ``edge_slope``, ``never_rises``, ``rises_by_numbers``, ``falls_by_numbers``
 
+- **Weibull, with how="MSE", an offset and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no parameter held)
+
+  - *Is the fit in hand it?* ``seen_settled_by_numbers``, ``seen_best_by_numbers``, ``window_fit_by_cells``, ``window_best_by_cells``, ``window_best_near_E``, ``members_are_points``, ``squares_over_the_points``, ``given_the_window``, ``chance_in_cell``, ``cell_squares``, ``numbers_if_reached``, ``steep_laws_any_order``, ``pivot_off``, ``bends_in_fast``, ``bends_in_slow``, ``factors_over_a_cell``, ``rest_by_start_bends``, ``parabola_over_cell``, ``parabola_by_start``, ``slope_of_rest``, ``slope_of_rest_by_start``, ``loose_sum_numbers``, ``power_rate_between``, ``power_place_between``
+  - *Which data have none?* ``seen_none_by_numbers``, ``window_none_by_cells``, ``follow_point``, ``side_gumbel``, ``side_offset_E``, ``side_log``, ``side_no_height``, ``side_no_height_flat``, ``box_is_limits``
+
 - **Weibull, with how="MOM"** (Failures)
 
   - *Is there a best answer?* ``moments_fit_iff``
@@ -4421,6 +4454,11 @@ Other measures
 
   - *Is there a best answer?* ``shape_held``
   - *How many peaks?* ``shape_held``
+
+- **Weibull, LogNormal, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures, without windows)
+
+  - *Is there a best answer?* ``weibull_of_ages``, ``weibull_before_first``, ``gamma_of_ages``, ``logNormal_of_ages``, ``exponential_before_first``, ``rayleigh_before_first``
+  - *How many peaks?* ``weibull_of_ages``, ``gamma_of_ages``, ``logNormal_of_ages``, ``exponential_two_moments``, ``rayleigh_two_moments``
 
 - **Weibull, with how="MOM", an offset and one late entry** (Failures, with one late entry for all the units, no end and no parameter held)
 

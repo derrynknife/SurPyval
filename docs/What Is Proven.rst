@@ -163,6 +163,10 @@ Checked by Lean, for any data of the kind named:
        the starts and the ends of the windows rise together, as late entries alone do; with
        other windows some data are known to have an answer, and that there is only one is
        not known
+   * - Weibull, Exponential, Rayleigh, Gamma and LogNormal with an offset, by moments
+     - Failures at known ages, without truncation
+     - Which data have an answer, and that there is only one; and its offset, which has to be
+       before the first failure
    * - Weibull with an offset, by moments
      - Failures at known ages, with one late entry for all
      - Which data have an answer, how many there are (two at most), and when every offset fits
@@ -183,6 +187,13 @@ Checked by Lean, for any data of the kind named:
        that it does not know where a law that jumps is as near as any Weibull, as with intervals
        that all overlap, and where the work allowed runs out, as it can with ages that
        span many powers of ten
+   * - Weibull with an offset, by least squares
+     - Units seen through windows, one for all or one for each, where they settle the
+       non-parametric curve, with any censoring
+     - How much nearer the points than the fit any other offset, scale and shape can be; or
+       that there is no best one, and what the Weibulls come nearer to. The check says that it
+       does not know where a simpler law is as near as any Weibull, where the work allowed runs
+       out, and where the sum of squares worked out a second time is another
    * - Weibull, Gumbel, GumbelLEV, Exponential and Rayleigh, by least squares
      - Units seen through windows, one for all or one for each, where they settle the
        non-parametric curve, with any censoring

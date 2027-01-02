@@ -551,7 +551,10 @@ unit's probability over the times where it could have failed. Truncation
 changes the risk set rather than the ranks, so left-truncated data needs one of
 the estimators (``'Nelson-Aalen'``, ``'Kaplan-Meier'``,
 ``'Fleming-Harrington'`` or ``'Turnbull'``) and right-truncated data needs
-``'Turnbull'``. The Turnbull estimator is expensive, so when
+``'Turnbull'``. With truncation the data can leave
+Turnbull's curve open: there is no best one, or many are equally good. The line would
+then depend on where a search stopped, so the fit is refused, and ``how='MLE'``, which needs
+no such curve, is the one to use. The Turnbull estimator is expensive, so when
 ``heuristic='Turnbull'`` is asked for data with no left or interval censoring
 and no right truncation, SurPyval uses the estimator named by
 ``turnbull_estimator`` (Fleming-Harrington by default) directly, which is
@@ -741,6 +744,17 @@ cases ``model.maximum_check()`` says "not known", and the answer is the best of 
 where a law that jumps at one age or two is as near the points as any Weibull, as it can be
 where every failure is known by an interval and all of them overlap, and where the work allowed runs out, as it can with ages that
 span many powers of ten.
+
+Units seen through windows (``tl``, ``tr``) are looked at in the same way (Theorem 48 of the same
+page). The chance is then that of failing by an age given the window, and it changes its form as
+the offset passes each start of a window, so there is more to look over: a fit takes
+about a second, and some take several. The best offset can be the start of a window. There can be other laws that
+the Weibulls come ever nearer to, and the warning names the one: a hazard that falls as one over
+the age from the offset, say, where the shape falls to 0. ``maximum_check()`` says "not known" in
+the two cases above, where a limit is as near the points as the best Weibull, and where the sum of squares of the
+answer, worked out a second time in more digits, does not agree with the first. Two ages that are all but the same, as an entry just before a
+failure, are told apart as far as their numbers are. The work runs out most often where
+the windows have ends (``tr``); ``maximum_check()`` has ten times as much of it as the fit had.
 
 Maximum Likelihood Estimation (MLE)
 -----------------------------------
@@ -1338,6 +1352,16 @@ worth knowing what they are, because they explain the warnings you may see.
    different ages, where a search takes 0.3, and 3 seconds on 1,000. After a
    search ``model.maximum_check()`` and ``solution.count_optima()`` say the
    same on request.
+
+   A fit without ``solve=True`` looks for a higher peak as well. It reads the
+   slope of the likelihood at some 50 offsets, from far below the data to
+   close to the first failure, each with its best scale and shape, and goes to
+   the highest peak that it sees. The highest can be a narrow one next to the
+   first failure, which a search from farther out passes by: of 17 data sets
+   with two peaks or more, made for the purpose, the search alone stopped
+   short on 11, and with the look on none. It takes some 10 to 20 milliseconds on up to 300
+   ages. Two peaks between the same two offsets are not seen, so nothing is
+   claimed of it.
 
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is
