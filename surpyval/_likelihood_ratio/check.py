@@ -335,11 +335,19 @@ def side_reason(search: Any, direction: float, bound: float) -> str | None:
     """``None`` where the check confirms ``bound`` (``check_side`` found
     no witness), else what it found: ``"witness"`` or ``"unchecked"``
     (``FOUND``). Never raises."""
+    return side_found(search, direction, bound)[0]
+
+
+def side_found(
+    search: Any, direction: float, bound: float
+) -> tuple[str | None, npt.NDArray | None]:
+    """``side_reason``, with the witness: a point of the region past
+    ``bound``, or ``None``."""
     try:
         witness = check_side(search, direction, bound)
     except Exception:
-        return "unchecked"
-    return None if witness is None else "witness"
+        return "unchecked", None
+    return (None if witness is None else "witness"), witness
 
 
 def check_side(

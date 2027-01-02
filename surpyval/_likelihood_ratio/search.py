@@ -74,6 +74,10 @@ _LR_CONFIRM_STARTS = 8
 _LR_CONFIRM_GAP = 1e-3
 _LR_CONFIRM_SPREAD = 1e-3
 _LR_BRANCH_RESTARTS = 4
+# How near an end of its range a parameter that has two is taken to start a
+# crossing's check from there, on the logit (``_lr_share_starts``): 0.018 of
+# its range from the end, where the likelihood still has a slope.
+_LR_SHARE_END = 4.0
 # The scale of the deviance constraint in the scaled search for a
 # function's extreme (``_PsiBoundSearch.extreme``): SLSQP holds it to its
 # ftol of 1e-10, which is 1e-8 of deviance.
@@ -1098,14 +1102,66 @@ class _PsiBoundSearch:
         return lower, upper
 
     def _checked(self, direction: float, bound: float) -> float:
-        """``bound``, a side's answer, as it is; where the check after
-        the search (``check.side_confirmed``) does not confirm it, the
-        side is unsettled (``warn_unsettled``)."""
-        from surpyval._likelihood_ratio.check import side_confirmed
+        """``bound``, a side's answer, or the further one that the search
+        comes to from a point of the region that the check after it finds
+        beyond (``_gone_on``); where the check (``check.side_found``) does
+        not confirm the last, the side is unsettled (``warn_unsettled``)."""
+        from surpyval._likelihood_ratio.check import note, side_found
 
-        if not side_confirmed(self, direction, bound):
+        found, beyond = side_found(self, direction, bound)
+        for _ in range(_LR_CONTINUE):
+            if beyond is None:
+                break
+            further = self._gone_on(direction, bound, beyond)
+            if further is None:
+                break
+            bound = further
+            found, beyond = side_found(self, direction, bound)
+        if direction in self.unsettled_sides:
+            note("search")
+        if found is not None:
+            note(found)
             self.unsettled_sides.add(direction)
         return bound
+
+    def _gone_on(
+        self, direction: float, bound: float, beyond: npt.NDArray
+    ) -> float | None:
+        """A further answer than ``bound``, by more than the checks' hair:
+        the search again, from ``beyond``, a point of the region past it, in
+        the search coordinates as they are and then over their Wald standard
+        errors; ``None`` where neither goes further.
+
+        The errors are no scale where an estimate is small beside its own: a
+        MusaOkumoto's ``theta`` of 8e-4 with one of 0.06, in which a step of
+        1 is 75 times ``theta``. Every search stopped at the same point of
+        the boundary, 20% short of the extreme (#2470)."""
+        scale, best = self.scale, None
+        try:
+            for own in (None, scale) if scale is not None else (None,):
+                self.scale = own
+                x = self.extreme_far(direction, beyond, self.crit)
+                if x is None or not self.dev_u(x) <= self.crit + _LR_NOISE:
+                    x = beyond
+                psi = self.psi_u(x)
+                self.known.append((psi, x))
+                psi = self.settle(direction, psi)
+                at = x if self.settled_at is None else self.settled_at
+                if best is None or direction * (psi - best[0]) > 0:
+                    best = psi, at, self.converged
+        finally:
+            self.scale = scale
+        assert best is not None
+        psi, at, converged = best
+        if not direction * (psi - bound) > _lr_hair(bound):
+            return None
+        self.known.append((psi, at))
+        self.settled_at = at
+        if converged:
+            self.unsettled_sides.discard(direction)
+        else:
+            self.unsettled_sides.add(direction)
+        return psi
 
     def _side_state(self) -> dict[str, Any]:
         """What one side's search changes: the points known and
