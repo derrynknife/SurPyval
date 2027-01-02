@@ -11,6 +11,7 @@ import pytest
 import surpyval as sp
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import critical_value
+from surpyval.univariate._direct_lr import for_model
 from surpyval.univariate.parametric.fitters import _truncated_bounds as own
 from surpyval.univariate.parametric.fitters import _truncated_floor as shown
 from surpyval.utils.enclosures import Iv
@@ -531,7 +532,8 @@ def test_what_it_is_not_asked_of():
         # A parameter that is held, and an offset
         held = sp.Weibull.fit(x, tl=4.0, fixed={"beta": 2.0})
         low, high = held.param_cb("alpha", method="lr")
-        assert held.__dict__["_lr_direct"][1] is None
+        region = held._lr_searches()
+        assert for_model(held, region._lr_full_neg_ll) is None
         assert low < held.params[0] < high
 
 

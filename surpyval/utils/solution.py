@@ -28,6 +28,7 @@ from surpyval.utils.maximum_check import (
 )
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.theorems import is_read
+from surpyval.utils.validation import check_alpha_ci
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -728,6 +729,7 @@ side.
         0  100.0  0.014  0.178    fit     True
         1  100.0  0.292  0.648      2     True
         """
+        check_alpha_ci(alpha_ci)
         why = self._why_no_optima()
         if why is not None:
             raise NotAvailable(

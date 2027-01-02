@@ -70,8 +70,7 @@ def bound_ranges(
         check_option("on", on, (*_FUNCTIONS, "qf", *names))
     places = _places(on, at, names)
     # (the piece round the fit, and the refusals that are those of any bound)
-    with warnings.catch_warnings(), ignoring_warnings():
-        warnings.simplefilter("ignore")
+    with ignoring_warnings():
         own = _about_the_fit(model, on, places, alpha_ci)
         direct = for_model(model, model._lr_searches()._lr_full_neg_ll)
     if isinstance(direct, Direct):
