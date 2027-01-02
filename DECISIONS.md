@@ -7057,6 +7057,18 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Such a model has no confidence bounds: the bootstrap's are refused. | proposed | Each resample is refused as the data are, and a bound beside an open range would say that the line is settled. | done |
 | The warning of `Turnbull.fit` does not name `solve=True`. | delegated | The brief: without the option nothing changes. The guide names it. | open to the maintainer |
 
+### Every peak of a mixture (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `MixtureModel.fit(..., solve=True)` looks for every peak of the likelihood and lists them (`model.solution.compare()`). The default stays EM, with its answers unchanged. | maintainer (1 Jan 2027: #2565) | "I think the default should remain the em approach. Then yes, 'solve' should find all the peaks and present them" | done |
+| No limit on the shapes. | maintainer (1 Jan 2027) | "I don't like the idea that there were limits on the shapes." A climb is given up only where a component closes on one age, which is no peak. | done |
+| The fit is the highest *ordinary* peak: each component rests on `k + 1` failures or more, to the nearest whole number, failures at one known age counted once. The others are listed, also those that are higher. | proposed | A component on two failures close together makes the likelihood as high as one likes. `k + 1` is how many numbers a component has, and the count that the refusal of too little data uses already. It is no number chosen for this. | done |
+| `model.solution.pick(k)` gives the model at another of them. | proposed | Which split is right can depend on what the user knows of the failures. | done |
+| The number is said as "found, and there can be more", never as proven. | proposed | It is a search. The method of `docs/proofs/mixture_highest_peak.rst` could show that none is higher, and is not built. | open |
+| Families of one place and one spread climb at once, by their own formulas. Another family climbs one start at a time, from the groups at the peaks of a like family (Weibull and LogNormal, or Normal). | proposed | For a Gamma it found 7 peaks where blocks of the failures as starts had found 3. | done |
+| A bootstrap of such a fit climbs from the fit's own peak. | proposed | EM on a resample can end at another peak, and the interval would then be of another split. | done |
+
 ### A likelihood-ratio bound past a crossing that does not stand (2 Jan 2027)
 
 | Decision | By | Reason | Status |
