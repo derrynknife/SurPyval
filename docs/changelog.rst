@@ -1,6 +1,37 @@
 Changelog
 =========
 
+v0.38 (unreleased)
+------------------
+
+**New.**
+
+- ``model.solution.bounds(on, at=, alpha_ci=)`` lists **every range of values that a
+  likelihood-ratio test keeps** for a ``Weibull`` on truncated data. The likelihood can
+  have more than one peak there, and the values that the data do not rule out can then
+  be in several ranges, with rejected ones between them. ``cb``, ``quantile_cb`` and
+  ``param_cb`` give the range round the fit and warn that there is another; the warning
+  now names this table. It has a row for each range, with the peaks whose value is in
+  it and whether both ends were checked: ``model.solution.bounds("sf", at=100)``. The
+  peaks are counted (``solve=True`` does that at the fit), and a range that holds no
+  peak is found too. :doc:`/proofs/every_range` has the theorems, worked out and not
+  checked by Lean.
+
+**Faster.**
+
+- **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``),
+  on ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles, are given without a search
+  where they can be shown to be the bound, with any censoring and any windows. In a trial
+  on 408 random samples 5,660 of 5,712 such ends were given directly, and a separate
+  calculation found none of them wrong. Beside the search, on 340 of the samples, they
+  were the same to 1e-7 of their distance from the estimate wherever there is an end. One
+  bound on ``sf`` with 50 units and one late entry takes about 0.05 s, where the search
+  took 1.2 s or more. A side that the data leave open is now 0 or infinity, where the
+  search could give a tiny or a huge number. Left to the searches as before: ``hf``,
+  ``df`` and the means, an offset, a limited share, zeros, a parameter held, weights, and
+  whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
+  and not checked by Lean.
+
 v0.37 (2 January 2027)
 ----------------------
 

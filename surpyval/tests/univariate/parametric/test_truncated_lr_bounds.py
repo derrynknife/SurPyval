@@ -19,6 +19,7 @@ from surpyval.univariate._lr_outline import (
     RegionValleys,
     subtraction_lost,
 )
+from surpyval.univariate.parametric.fitters import _truncated_bounds
 from surpyval.univariate.regression._likelihood_ratio import (
     LikelihoodRegion,
     RegressionLikelihoodRatio,
@@ -52,6 +53,15 @@ def without_its_own_look(monkeypatch):
     )
 
 
+@pytest.fixture
+def no_direct(monkeypatch):
+    """A Weibull's bounds are searched for, as another family's are
+    (``test_truncated_bounds.py`` has those that are worked out)."""
+    monkeypatch.setattr(
+        _truncated_bounds, "truncated_bounds", lambda *args: None
+    )
+
+
 def silent(ask):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -67,7 +77,7 @@ def past_a_gap(ask):
     return found
 
 
-def test_issue_2100_a_weibull_quantile_past_the_nearer_extreme():
+def test_issue_2100_a_weibull_quantile_past_the_nearer_extreme(no_direct):
     x = [14.35938, 5.29379, 11.15654, 14.90296, 9.88154, 21.47183]
     model = sp.Weibull.fit(x, tr=28.95773)
     bound = silent(lambda: model.quantile_cb(0.1, method="lr"))
@@ -158,7 +168,7 @@ def test_issue_2100_a_second_piece_on_sixty_lives():
     assert np.allclose(bound, [1.130551, 2.787356], rtol=1e-6)
 
 
-def test_issue_2100_a_shape_with_no_lower_end(monkeypatch):
+def test_issue_2100_a_shape_with_no_lower_end(monkeypatch, no_direct):
     # (0.00665, where alpha ran out of doubles: the profile is level at
     # 2.69 from there down)
     x = [67.2741, 67.2741, 67.2741, 66.71703, 62.71986, 67.2741, 59.69459]
@@ -180,7 +190,7 @@ def test_issue_2100_a_shape_with_no_lower_end(monkeypatch):
         model.param_cb("beta", method="lr")
 
 
-def test_a_bound_does_not_depend_on_what_was_asked_before():
+def test_a_bound_does_not_depend_on_what_was_asked_before(no_direct):
     x = [14.35938, 5.29379, 11.15654, 14.90296, 9.88154, 21.47183]
     one = sp.Weibull.fit(x, tr=28.95773)
     two = sp.Weibull.fit(x, tr=28.95773)
@@ -210,7 +220,9 @@ ORDINARY = sp.Weibull.random(40, 50.0, 2.0, random_state=1)
 
 
 @pytest.mark.parametrize("dist", ["Weibull", "LogNormal", "Gumbel"])
-def test_a_right_bound_on_truncated_data_keeps_every_bit(dist, monkeypatch):
+def test_a_right_bound_on_truncated_data_keeps_every_bit(
+    dist, monkeypatch, no_direct
+):
     x = ORDINARY[ORDINARY > 15.0]
     look = asked(getattr(sp, dist).fit(x, tl=15.0))
     monkeypatch.setattr(

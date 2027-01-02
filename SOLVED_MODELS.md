@@ -90,6 +90,7 @@ The moments of a Gamma, a LogNormal, a Uniform and a Beta have plain formulas.
 | Model | Solved for | Worked out in | In Lean |
 | --- | --- | --- | --- |
 | Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | Any censoring with a unit known to have failed at an age or between two, no windows; parameters, `sf`, `ff`, `Hf`, quantiles | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | No |
+| Weibull without an offset or a parameter held | Any censoring, any windows; `alpha`, `beta`, `sf`, `ff`, `Hf`, quantiles | [truncated_bounds](docs/proofs/truncated_bounds.rst) | No |
 | Their accelerated life regressions; `WeibullPH`, `GumbelPH`, `LogisticPO`, `PO(LogLogistic)`; proportional hazards and accelerated life of the Exponential and the Rayleigh | The same, and the coefficients | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | No |
 
 ## Other models with proofs in Lean

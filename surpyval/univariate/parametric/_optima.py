@@ -624,3 +624,10 @@ class HasOptimaMixin(HasOptima):
 
     def _compare_optima(self, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         return compared(self, at)
+
+    def _bound_ranges(
+        self, on: str, at: "npt.ArrayLike | None", alpha_ci: float
+    ) -> "pd.DataFrame":
+        from ._bound_ranges import bound_ranges
+
+        return bound_ranges(self, on, at, alpha_ci)

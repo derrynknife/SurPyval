@@ -11,6 +11,9 @@ import surpyval as surv
 from surpyval import AcceleratedLife, life_models
 from surpyval._likelihood_ratio.search import critical_value
 from surpyval.univariate import _direct_lr as direct
+from surpyval.univariate.parametric.fitters._truncated_bounds import (
+    TruncatedBounds,
+)
 from surpyval.univariate.regression._likelihood_ratio import lr_search
 
 mp = pytest.importorskip("mpmath")
@@ -419,7 +422,7 @@ PEAKED = [13.0, 14.0, 15.0, 15.5, 16.0, 16.5, 17.0, 18.0, 19.0, 21.0]
         ),
         lambda: surv.Weibull.fit([0.0, *X], zi=True),
         lambda: surv.Weibull.fit(X, fixed={"beta": 2.0}),
-        lambda: surv.Weibull.fit(X, tl=1.0),
+        lambda: surv.LogNormal.fit(X, tl=1.0),
         lambda: surv.Weibull.fit([3, 5, 4, 6, 9], c=[-1, 1, 1, -1, -1]),
         lambda: surv.Weibull.fit(X, how="MPS"),
         lambda: surv.Gamma.fit(X),
@@ -453,7 +456,8 @@ def test_each_reason_is_asked_for_by_itself():
     ends = held.param_cb("alpha", method="lr")
     assert np.ptp(ends) < 0.98 * np.ptp(best.param_cb("alpha", method="lr"))
     seen = surv.Weibull.fit(X, tl=1e-9)
-    assert _solved(seen) is None
+    # (another page's: ``test_truncated_bounds.py``)
+    assert isinstance(_solved(seen), TruncatedBounds)
 
     rng = np.random.default_rng(2)
     Z, x = rng.normal(size=(30, 1)), 10 * rng.weibull(2, 30)

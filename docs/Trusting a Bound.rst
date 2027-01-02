@@ -9,7 +9,8 @@ A confidence bound can be wrong in two different ways:
   method's *coverage*.
 - **The calculation may stop short.** Most bounds are not a formula. A
   likelihood-ratio bound is found by a search, and a search can miss. (For some models, on
-  data without truncation, most are worked out without one: :doc:`What Is Proven`.)
+  data without truncation, most are worked out without one, and for a ``Weibull`` on
+  truncated data too: :doc:`What Is Proven`.)
 
 SurPyval is tested for both, and warns where it knows that a bound is in
 doubt. It cannot promise a perfect bound for every model, every data set and
@@ -415,7 +416,16 @@ it can matter, unless its entry says otherwise:
 - *Truncated data* (``tl=``, ``tr=``). The data can also allow a simpler model
   that the family only tends to (a Pareto for a ``Weibull``, say), and the
   values it adds can lie far from the estimate, or in a second piece of the
-  region. The search used to stop short of them, with no warning, on about one
+  region. For a ``Weibull`` without an offset or a parameter held, most bounds on
+  ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles are worked out without a
+  search: each is the first value, on the way out from the estimate, that no Weibull
+  allowed at this level has, and a side is open only where the values were followed to
+  a limit of the family. They mean what a searched bound means. A second range past
+  rejected values is left out, and a warning names the likelihood's other peak where
+  the level allows it (:doc:`/proofs/truncated_bounds`).
+  ``model.solution.bounds("sf", at=100)`` lists every range (:doc:`/proofs/every_range`).
+  The other bounds are searched
+  for. The search used to stop short of them, with no warning, on about one
   fit in 50. On a distribution, or a regression other than additive hazards,
   the likelihood is now followed out to there, and a bound that is short is
   taken out to where it belongs. Where the likelihood can no longer be computed

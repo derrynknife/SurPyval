@@ -1310,8 +1310,9 @@ def _direct(
 
 def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Any:
     """The bounds of a fitted ``Parametric`` model (a :class:`Direct`, or for
-    one with an offset ``_offset_bounds.OffsetBounds``, which is asked alike),
-    or ``None`` where they are the searches'. ``neg_ll`` is its negative
+    one with an offset ``_offset_bounds.OffsetBounds`` and for a Weibull on
+    truncated data ``_truncated_bounds.TruncatedBounds``, asked alike), or
+    ``None`` where they are the searches'. ``neg_ll`` is its negative
     log-likelihood.
 
     Examples
@@ -1335,6 +1336,12 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Any:
     changed = model.lfp or model.zi
     if changed or getattr(model, "hr", 1.0) != 1 or model._user_fixed_idx():
         return None
+    if model.surv_data.x_tl.size or model.surv_data.x_tr.size:
+        from surpyval.univariate.parametric.fitters._truncated_bounds import (
+            truncated_bounds,
+        )
+
+        return truncated_bounds(model, neg_ll)
     shape = family_of(model.dist) in ("Weibull_", "LogLogistic_")
 
     def theta_of(params: Array) -> Array:
