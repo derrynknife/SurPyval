@@ -95,6 +95,9 @@ class _Likelihood:
         self.z_y = float(np.sum(d.of_z * self.y))
         self.rest = float(d.rest.mid)
         self.units = float(np.sum(d.rows.n))
+        #: The log of the greatest age at which ``H`` counts
+        known = np.append(d.rows.a, d.rows.c)
+        self.latest = float(self.y[np.max(known)])
 
     def at(self, b: float, phi: float) -> _Look:
         d, y = self.data, self.y
@@ -230,17 +233,19 @@ class _Region:
 
         if not held.by_b:
             # (there is one top at most there, and level ground far below it)
-            x = max(x, self.phi - 2.0)
+            least = -2.0 - psi * self.look.latest
+            x = x if x > least and at(x)[0] > at(least)[0] else least
         value, slope, second = at(x)
         if not np.isfinite(value):
             raise _Left("a line has no best place")
         # (what the sum of the parts can be off by)
         noise = 1e-13 * (abs(value) + self.look.units)
+        wide = 3.0
         for _ in range(_INNER):
             g, h = float(slope[1]), float(second[1, 1])
             size = 1.0 / np.sqrt(abs(h)) if h else 1.0
             step = -g / h if h < 0 else np.sign(g) * size
-            most = 0.5 * x if held.by_b else 3.0
+            most = 0.5 * x if held.by_b else wide
             step = float(np.clip(step, -most, most))
             if h < 0 and abs(g * step) < 1e-20 * max(1.0, abs(value)):
                 return _Place(x, value, float(slope[0]), second)
@@ -256,7 +261,9 @@ class _Region:
                 step *= 0.3
             else:
                 raise _Left("a line has no best place")
-            still = h < 0 and abs(step) <= 1e-9 * size
+            wide = min(2.0 * wide, 50.0) if abs(step) == wide else 3.0
+            near = min(size, x if held.by_b else 1.0)
+            still = h < 0 and abs(step) <= 1e-9 * near
             x, value, (slope, second) = x + step, there, more
             if still:
                 return _Place(x, value, float(slope[0]), second)

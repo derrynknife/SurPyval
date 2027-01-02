@@ -132,6 +132,29 @@ The limits are laws of their own, and no members of the family: in (a) a power l
 
 in which :math:`\sum C_x = 0` was used, as every row has both an entry and an age a, and :math:`M \log b + \sum_x Z_x \varphi = M \nu`, as no pair begins at 0.
 
+The whole region
+----------------
+
+This section is for a region with any cut c, and for the furthest values over all of its pieces. No bound that a user asks for comes from it. Write :math:`f_\varphi` for the slope of (1) in :math:`\varphi` with b held. Every unit that says nothing (one whose range is its window) is left out. By Theorem 2 of :doc:`/proofs/counting_peaks`, with the age to the power b as its T, (1) is a concave function of :math:`k = e^\varphi` at each b. So the members with a given b are one interval of :math:`\varphi`.
+
+**Theorem 6.** *Let* :math:`P(b) = \sup_\varphi \ell(b, \varphi)`.
+
+(a) *Let* :math:`\varphi_1 < \varphi_2`, *and at b let* :math:`f_\varphi \ge 0` *at the first and* :math:`\le 0` *at the second. Then P(b) is at most* :math:`\ell(b, \varphi_2) + |f_\varphi(b, \varphi_2)| (e^{\varphi_2 - \varphi_1} - 1)`, *and at most* :math:`\ell(b, \varphi_1) + f_\varphi(b, \varphi_1) (e^{\varphi_2 - \varphi_1} - 1)`. *With the second alone it is at most* :math:`\ell(b, \varphi_2) + |f_\varphi(b, \varphi_2)|`.
+
+(b) *Let* :math:`y^*` *be the log of the greatest* :math:`a_i` *among the rows with* :math:`a_i > l_i`, *let* :math:`\varphi = v - b y^*`, *and let m be the sum of* :math:`n_i (1 - H(l_i) / H(a_i))` *at B over the rows with that* :math:`a_i`. *If* :math:`e^v m > \sum n_i`, *then* :math:`f_\varphi < 0` *there for all* :math:`b \ge B`, *and* :math:`|f_\varphi|` *is at most* :math:`\sum_{r_i < \infty} n_i + \sum_{a_i > l_i} n_i H(a_i)` *taken at B.*
+
+(c) *The rows with* :math:`a_i = l_i = 0` *may be left out: it does not lower* :math:`\ell`.
+
+*Proof.* (a) A concave function of k is below each of its tangents, and its slope in k is :math:`f_\varphi / k`. Its highest place is between :math:`k_1` and :math:`k_2`, so no further than :math:`k_2 - k_1` from either, and :math:`(k_2 - k_1) / k_2 \le (k_2 - k_1) / k_1`. With the second alone it is between 0 and :math:`k_2`. (b) A row adds to :math:`f_\varphi` the sum of :math:`- H(a) + H(l)`; of 1 for a known age, :math:`D / (e^D - 1) \le 1` for a range that ends, 0 for one that does not; and of a number from -1 to 0 for a window that ends, and 0 for one that does not. So :math:`f_\varphi \le \sum n_i - \sum n_i (H(a_i) - H(l_i))`, where no term of the last sum is below 0 and those with the greatest :math:`a_i` are :math:`e^v` times a number that does not fall with b. And :math:`f_\varphi \ge - \sum_{r < \infty} n_i - \sum n_i H(a_i)`, in which :math:`H(a_i) = e^{v + b (\log a_i - y^*)}` does not grow with b. (c) They are found failed, and add the log of a chance. :math:`\blacksquare`
+
+On a cell of shapes (a) is used along two lines beside the best places, with the ceiling of Theorem 1 on each and the range of :math:`f_\varphi` over the cell. From B on it is (b), the second part of (a) and Theorem 2 (b). Next to 0 it is the second part of (a) on :math:`\varphi` held, where a unit was seen from the start and not found failed; and else, without the rows of (c), both parts on :math:`\varphi = \nu - \log b`, along which nothing is singular (Theorem 5); the cells of small shapes are asked along two such lines first. Shapes at which nothing was shown are taken to have members.
+
+**Theorem 7.** *Let G be a set of shapes outside which there are no members. Let* :math:`\varphi = h(b)` *be a line, and at every b of G let* :math:`\ell(b, h(b)) < \lambda` *and* :math:`f_\varphi(b, h(b)) < 0`. *Then every member has* :math:`\varphi < h(b)`. *With* :math:`f_\varphi > 0` *every member has* :math:`\varphi > h(b)`.
+
+*Proof.* At a b of G, :math:`\ell` is concave in k with a slope below 0 on the line, so it falls from there on, and is below :math:`\lambda` at every greater :math:`\varphi`. :math:`\blacksquare`
+
+So with :math:`h(b) = v - b \log t` no member has :math:`\log H(t) \ge v`, and with :math:`h(b) = q - b \tau` and a slope above 0 none has the share by :math:`\tau` or later. The other two ends are the same with the sign turned. G is the pieces, and the ends of :math:`\beta` are its own. No path is asked for: a member anywhere shows how far the region goes at least.
+
 What the code does
 ------------------
 
