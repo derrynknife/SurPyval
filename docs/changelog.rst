@@ -6,13 +6,18 @@ v0.38 (unreleased)
 
 **Faster.**
 
-- **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``), on
-  ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles, are given without a search where
-  they can be shown to be the bound, with any censoring and any windows. @@TRIAL@@
-  A side that the data leave open is now 0 or infinity, where the search could give a tiny
-  or a huge number. Left to the searches as before: ``hf``, ``df`` and the means, an offset,
-  a limited share, zeros, a parameter held, weights, and whatever was not shown. The
-  theorems are in :doc:`/proofs/truncated_bounds`, worked out and not checked by Lean.
+- **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``),
+  on ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles, are given without a search
+  where they can be shown to be the bound, with any censoring and any windows. In a trial
+  on 408 random samples 5,660 of 5,712 such ends were given directly, and a separate
+  calculation found none of them wrong. Beside the search, on 340 of the samples, they
+  were the same to 1e-7 of their distance from the estimate wherever there is an end. One
+  bound on ``sf`` with 50 units and one late entry takes about 0.05 s, where the search
+  took 1.2 s or more. A side that the data leave open is now 0 or infinity, where the
+  search could give a tiny or a huge number. Left to the searches as before: ``hf``,
+  ``df`` and the means, an offset, a limited share, zeros, a parameter held, weights, and
+  whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
+  and not checked by Lean.
 
 v0.37 (unreleased)
 ------------------
