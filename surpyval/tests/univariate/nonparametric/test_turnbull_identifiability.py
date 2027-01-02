@@ -18,14 +18,25 @@ import pytest
 import surpyval as sp
 from surpyval import Turnbull
 from surpyval.univariate.nonparametric import _turnbull_npmle as nm
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _fit(**kwargs):
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter("always")
-        model = Turnbull.fit(
-            turnbull_estimator="Kaplan-Meier", max_iter=5000, **kwargs
-        )
+        # (data without a best curve are refused, #2554: this is the curve
+        # that the search stops at)
+        with fit_anyway():
+            model = Turnbull.fit(
+                turnbull_estimator="Kaplan-Meier", max_iter=5000, **kwargs
+            )
+    if model.npmle == nm.DOES_NOT_EXIST:
+        with pytest.raises(NoFiniteMaximumError, match="has no maximum"):
+            Turnbull.fit(**kwargs)
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            Turnbull.fit(**kwargs)
     return model, [str(w.message) for w in record]
 
 
@@ -151,12 +162,11 @@ def test_verdict_does_not_depend_on_the_estimator():
     for est in ("Kaplan-Meier", "Nelson-Aalen", "Fleming-Harrington"):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            model = Turnbull.fit(
-                x=SIX_X,
-                c=SIX_C,
-                tl=np.linspace(0.1, 1.0, 6),
-                turnbull_estimator=est,
-            )
+            data = dict(x=SIX_X, c=SIX_C, tl=np.linspace(0.1, 1.0, 6))
+            with fit_anyway():
+                model = Turnbull.fit(**data, turnbull_estimator=est)
+            with pytest.raises(NoFiniteMaximumError, match="at t = 0.28"):
+                Turnbull.fit(**data, turnbull_estimator=est)
         assert model.npmle == "does not exist"
 
 
@@ -279,13 +289,13 @@ def test_criterion_is_cheap_on_a_large_sample():
 
 
 def test_turnbull_non_identifiable_warning_wording():
+    data = dict(x=SIX_X, c=SIX_C, tl=np.linspace(0.1, 1.0, 6))
     with pytest.warns(UserWarning, match="not identifiable") as record:
-        sp.Turnbull.fit(
-            x=[2.0, 3.0, 4.0, 5.0, 6.0, 7.0],
-            c=[-1, 0, 0, -1, 0, 0],
-            tl=np.linspace(0.1, 1.0, 6),
-            turnbull_estimator="Kaplan-Meier",
-        )
-    message = str(record[0].message)
-    assert "needs left-censored" not in message
-    assert "left- or interval-censored" in message
+        with fit_anyway():
+            sp.Turnbull.fit(**data)
+    with pytest.raises(NoFiniteMaximumError) as refused:
+        sp.Turnbull.fit(**data)
+    for message in (str(record[0].message), str(refused.value)):
+        assert "needs left-censored" not in message
+        assert "left- or interval-censored" in message
+    assert "how='MLE'" in str(refused.value)

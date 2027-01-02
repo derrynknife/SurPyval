@@ -225,6 +225,10 @@ def chance_by_place(
     with onp.errstate(divide="ignore"):
         place, spread = _place_and_spread(family, params)
     begun, ended = onp.isfinite(start), onp.isfinite(end)
+    # (from the ages themselves: two that are next to each other lose how far
+    # they are apart once the offset is taken from each)
+    after = onp.where(begun, x - onp.where(begun, start, x), 1.0)
+    left = onp.where(ended, onp.where(ended, end, x) - x, 1.0)
     at = x - gamma
     from_, to = np.where(begun, start, x) - gamma, np.where(ended, end, x)
     to = to - gamma
@@ -234,13 +238,12 @@ def chance_by_place(
         seen = _plain(at) > 0
         at = np.where(seen, at, 1.0)
         from_, to = np.where(begun, from_, at), np.where(seen, to, at)
-        since = np.where(begun, np.log1p((at - from_) / from_), 1.0)
-        until = np.where(ended, np.log1p((to - at) / at), 1.0)
+        since = np.where(begun, np.log1p(after / from_), 1.0)
+        until = np.where(ended & seen, np.log1p(left / at), 1.0)
         at, from_, to = np.log(at), np.log(from_), np.log(to)
     else:
         seen = onp.ones(onp.shape(_plain(at)), dtype=bool)
-        since = np.where(begun, at - from_, 1.0)
-        until = np.where(ended, to - at, 1.0)
+        since, until = after, left
     u, v, w = (
         np.clip((each - place) / spread, -_FAR, _FAR)
         for each in (at, from_, to)

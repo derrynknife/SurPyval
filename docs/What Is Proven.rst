@@ -187,6 +187,13 @@ Checked by Lean, for any data of the kind named:
        that it does not know where a law that jumps is as near as any Weibull, as with intervals
        that all overlap, and where the work allowed runs out, as it can with ages that
        span many powers of ten
+   * - Weibull with an offset, by least squares
+     - Units seen through windows, one for all or one for each, where they settle the
+       non-parametric curve, with any censoring
+     - How much nearer the points than the fit any other offset, scale and shape can be; or
+       that there is no best one, and what the Weibulls come nearer to. The check says that it
+       does not know where a simpler law is as near as any Weibull, where the work allowed runs
+       out, and where the sum of squares worked out a second time is another
    * - Weibull, Gumbel, GumbelLEV, Exponential and Rayleigh, by least squares
      - Units seen through windows, one for all or one for each, where they settle the
        non-parametric curve, with any censoring
@@ -224,6 +231,12 @@ Checked by Lean, for any data of the kind named:
      - Which plots have a best offset, the one with the highest correlation; the rule for how
        much higher that of any other offset can be than the fit's; and the rule by which a
        plot is known to have no best offset
+   * - Bounds of a ``Weibull`` with ``method="guaranteed"``
+     - Any censoring
+     - That the region whose ends they are holds the true shape and scale in at least as many
+       tests as the level says, 95% say, with any number of units. It asks that the life is
+       that of a Weibull, and that until when a unit is watched has nothing to do with when
+       any of them fails. (:ref:`guaranteed-bounds`)
 
 *Any censoring* is any mix of failures at known ages, units still running, units found
 failed, and failures between two ages. *Any truncation* is any late entry and any end of
@@ -255,8 +268,14 @@ These do not say it:
 - fits by moments, ``how="MOM"``, for a LogLogistic (a Weibull's are proven);
 - most likelihood-ratio bounds of a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic
   and LogLogistic and of the regressions above, on data without truncation and with a unit
-  known to have failed at an age or between two (:doc:`/proofs/direct_lr_bounds`). Other
-  bounds are searched for, and :doc:`Trusting a Bound` says how to check one.
+  known to have failed at an age or between two (:doc:`/proofs/direct_lr_bounds`);
+- most likelihood-ratio bounds of a Weibull without an offset on truncated data, with any
+  censoring: on ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles
+  (:doc:`/proofs/truncated_bounds`; worked out there, and not checked by Lean). Where
+  the values that the test keeps are in several ranges, ``model.solution.bounds`` lists
+  them all (:doc:`/proofs/every_range`, not checked by Lean either). Other
+  bounds are searched for, and :doc:`Trusting a Bound` says how to check one. How often a
+  bound holds the truth has been checked by Lean for ``method="guaranteed"`` alone.
 
 All other fits are searched for. Many of them are looked at afterwards in the same way,
 and say ``"verified"`` where nothing can be better. For some of these the argument is not
@@ -271,7 +290,8 @@ What this does not say
   *Weibull*. Whether a Weibull describes them is another question: see
   :doc:`Model Diagnostics`.
 - **The best answer is not the true one.** With few failures the best parameters can be far
-  from those of the units still to come. The bounds show how far, at the level you ask for.
+  from those of the units still to come. The bounds show how far, at about the level you ask
+  for, and with ``method="guaranteed"`` at that level or more.
 - **Some data are refused that may have a best answer**, by a rule of thumb.
   :doc:`When a Fit Has a Solution` says where.
 - **Lean has checked the mathematics, and not the program.** That SurPyval works out the

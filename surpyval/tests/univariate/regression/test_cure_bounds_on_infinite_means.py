@@ -16,6 +16,9 @@ from scipy.optimize import minimize
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval._likelihood_ratio import precision
+from surpyval._likelihood_ratio.search import _LRPath
+from surpyval.univariate.regression._likelihood_ratio import lr_search
 
 X = [1.0, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9]
 Z = [[0], [1]] * 6
@@ -109,11 +112,78 @@ def test_the_shape_is_bounded_where_its_profile_crosses(fitted, alpha):
         warnings.simplefilter("always")
         ends = fitted.param_cb("beta", alpha_ci=alpha, method="lr")
     crit = chi2.ppf(1 - alpha, 1)
-    assert ends[0] < fitted.params[1] < ends[1]
-    # (at 99% the log-logistic's lower end is left open, which it says)
-    assert (ends[0] == 0) == bool(said)
-    for end in ends[ends > 0]:
+    assert 0 < ends[0] < fitted.params[1] < ends[1]
+    assert not said
+    for end in ends:
         np.testing.assert_allclose(_profile(fitted, end), crit, rtol=1e-4)
+
+
+def test_a_crossing_far_along_the_level_is_seen_from_nearer(fitted):
+    """The walk to an end goes along the level in ``theta``, how far is of
+    rounding: past 1e8 times the fit's, the end was left open (0) on one
+    version of Python and given on another."""
+    searches = lr_search(fitted, False)
+    names = list(fitted.parameter_names)
+    idx, k = names.index("theta_coef_0"), names.index("theta")
+    far = np.array(fitted.params, dtype=float)
+    far[k] *= 1e10
+    if "alpha" in names:
+        far[0] *= 1e10 ** (1 / far[1])
+    else:
+        far[0] /= 1e10
+    far[idx] += 0.5
+    near = searches._lr_problem().nearer()(searches, far, idx)
+    assert near[idx] == far[idx]
+    assert near[k] < 1e9
+    crit = 2 * (searches._lr_neg_ll(near) - searches._lr_reference_nll())
+    assert crit > 0.1
+    assert searches._lr_same_nearer(far, idx, crit)
+    assert not searches._lr_same_nearer(far, idx, crit + 0.01)
+    # (one that is not far is for the doubles, and theta has none nearer)
+    assert not searches._lr_same_nearer(near, idx, crit)
+    assert not searches._lr_same_nearer(far, k, crit)
+
+
+def test_a_walk_goes_on_past_a_point_far_along_the_level(fitted):
+    """Where the walk to an end is at a step, far along that level, it
+    stopped, and left the side open, as often as rounding had taken it there:
+    a lower bound of 0 on the release run's Python 3.11, and for one in five
+    of data that differ in their twelfth digit."""
+    searches = lr_search(fitted, False)
+    names = list(fitted.parameter_names)
+    idx, k = names.index("theta_coef_0"), names.index("theta")
+    theta = np.array(fitted.params, dtype=float)
+    theta[k] *= 1e10
+    if "alpha" in names:
+        theta[0] *= 1e10 ** (1 / theta[1])
+    else:
+        theta[0] /= 1e10
+    theta[idx] += 0.5
+    coords, _ = searches._lr_coords()
+    path = _LRPath()
+    free = [j for j in range(len(theta)) if j != idx]
+
+    def stops(at):
+        u = np.array([coords[j].to_u(at[j]) for j in free])
+        path.w, path.u, path.f = [], [], []
+        w = coords[idx].to_u(at[idx])
+        path.add(w, u, searches._lr_neg_ll(at))
+        return searches._lr_far_test(idx, coords[idx], path)(w)
+
+    assert precision.is_far(theta, np.asarray(fitted.params, dtype=float))
+    # (the best there, as the walk's own points are)
+    near = searches._lr_problem().nearer()(searches, theta, idx)
+    unit = near[k] / theta[k]
+    theta[0] = near[0] * (
+        unit if "alpha" not in names else unit ** (-1 / near[1])
+    )
+    for j in set(free) - {0, k}:
+        theta[j] = near[j]
+    assert precision.is_far(theta, np.asarray(fitted.params, dtype=float))
+    assert not stops(theta)
+    # One that is far for the coefficient's sake has none nearer
+    theta[idx] = 1e10
+    assert stops(theta)
 
 
 def test_the_short_bound_of_twelve_rows():

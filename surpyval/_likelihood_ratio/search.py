@@ -2391,10 +2391,11 @@ def signed_side(alpha_ci: float, bound: str) -> tuple[float, str]:
 
 def critical_value(alpha_ci: float, bound: str) -> float:
     """The chi-squared (one degree of freedom) critical value of a
-    likelihood-ratio bound at ``alpha_ci``: ``z(1 - tail) ** 2``, where
-    one side of a two-sided bound takes ``tail = alpha_ci / 2``."""
+    likelihood-ratio bound at ``alpha_ci``: ``z(tail) ** 2``, where one
+    side of a two-sided bound takes ``tail = alpha_ci / 2``. (``z(1 -
+    tail)`` loses the digits of a small ``tail``.)"""
     tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
-    return float(z(1.0 - tail) ** 2)
+    return float(z(tail) ** 2)
 
 
 @dataclass(frozen=True)
@@ -2483,6 +2484,13 @@ class LikelihoodProblem:
         ``f(searches, theta, idx) -> [theta, ...]``
         (``family._lr_profile_starts``), or ``None``."""
         return getattr(self.family, "_lr_profile_starts", None)
+
+    def nearer(self) -> Callable[..., Any] | None:
+        """The family's own point with as good as the same likelihood as a
+        far one, nearer, ``f(searches, theta, idx) -> theta | None``, the
+        parameter ``idx`` at its value (``family._lr_nearer``), or
+        ``None``."""
+        return getattr(self.family, "_lr_nearer", None)
 
     def search_sd(self) -> Callable[..., Any] | None:
         """The family's adjustment of the searches' scale,

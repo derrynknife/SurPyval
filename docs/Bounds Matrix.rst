@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``0f6747ae4ead``, ``0f6747ae4ead`` with uncommitted changes, ``16f3af39fff9``, ``21bc761763d5``, ``253f29ee5fa3`` with uncommitted changes, ``2ac57eafaef0``, ``480f537f014f``, ``56a11f1bca0e``, ``666ddd9bcaac`` with uncommitted changes, ``860b46b9538f``, ``8e3fa80ffc53``, ``aecb347a8eb0`` with uncommitted changes, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``c4adc448793d``, ``dc4307403a49`` with uncommitted changes, ``f169d7146b57``.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``0f6747ae4ead``, ``0f6747ae4ead`` with uncommitted changes, ``16f3af39fff9``, ``21bc761763d5``, ``253f29ee5fa3`` with uncommitted changes, ``2ac57eafaef0``, ``33e69d2f8207``, ``480f537f014f``, ``56a11f1bca0e``, ``666ddd9bcaac`` with uncommitted changes, ``860b46b9538f``, ``8e3fa80ffc53``, ``aecb347a8eb0`` with uncommitted changes, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``c4adc448793d``, ``dc4307403a49`` with uncommitted changes, ``f169d7146b57``.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -47,7 +47,7 @@ Legend
    * - ·
      - not a kind this function takes
 
-The kinds are grouped as the six of the bounds work: **Wald** (``wald``; the non-parametric estimates' transforms, ``bound_type=`` and ``variance=``, are Wald bounds and are listed with each row), **likelihood ratio** (``lr``; an empirical likelihood for a non-parametric estimate), **exact** (``exact``, and ``pivotal``, a pivot's exact distribution), **bootstrap** (``bootstrap``, the case bootstrap, and ``parametric_bootstrap``), **BCa** (``bca``) and **Bayesian credible** (a Bayesian fit's ``*_cri``, and the Jeffreys interval, the equal-tailed interval of the posterior under the Jeffreys prior). The simultaneous bands' ``hall-wellner`` and ``nair`` are columns of their own, as the survey's band column.
+The kinds are grouped as the six of the bounds work: **Wald** (``wald``; the non-parametric estimates' transforms, ``bound_type=`` and ``variance=``, are Wald bounds and are listed with each row), **likelihood ratio** (``lr``; an empirical likelihood for a non-parametric estimate), **exact** (``exact``, and ``pivotal``, a pivot's exact distribution), **guaranteed** (``guaranteed``, at least its level), **bootstrap** (``bootstrap``, the case bootstrap, and ``parametric_bootstrap``), **BCa** (``bca``) and **Bayesian credible** (a Bayesian fit's ``*_cri``, and the Jeffreys interval, the equal-tailed interval of the posterior under the Jeffreys prior). The simultaneous bands' ``hall-wellner`` and ``nair`` are columns of their own, as the survey's band column.
 
 Totals
 ------
@@ -95,8 +95,8 @@ Cells, one per case, bound function and target, and kind:
      - 27
      - 112
      - 2
-     - 8
-     - 1171
+     - 14
+     - 1177
    * - offered (no reference recorded)
      - 1441
      - 1433
@@ -105,8 +105,8 @@ Cells, one per case, bound function and target, and kind:
      - 1933
      - 61
      - 16
-     - 118
-     - 7193
+     - 122
+     - 7197
    * - offered (reference recorded)
      - 25
      - 20
@@ -148,7 +148,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 60
 
-Gaps: 107 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 77 (by case, function, kind and alternative, of 740 distinct alternatives checked); offered with no reference recorded: 1138 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 45 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 60 cells; disagreements with the registry: 47 cells; bound methods the registry does not declare: 318; not called: 1633 (case and method); for the maintainer's ruling: 6.
+Gaps: 107 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 77 (by case, function, kind and alternative, of 740 distinct alternatives checked); offered with no reference recorded: 1140 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 45 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 60 cells; disagreements with the registry: 47 cells; bound methods the registry does not declare: 318; not called: 1633 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -167,6 +167,7 @@ Parametric univariate
      - LR
      - exact
      - pivotal
+     - guaranteed
      - boot
      - p-boot
      - BCa
@@ -178,6 +179,7 @@ Parametric univariate
      - ●
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -191,6 +193,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -203,6 +206,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -215,6 +219,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -226,6 +231,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -239,6 +245,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -250,6 +257,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -263,6 +271,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -274,6 +283,7 @@ Parametric univariate
      - ●c
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -292,12 +302,14 @@ Parametric univariate
      - ·
      - ·
      - ·
+     - ·
      - InstantlyOccurs
    * - MixtureModel
      - cb (sf, ff, Hf, hf, df)
      - ●
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -311,6 +323,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -322,6 +335,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -335,6 +349,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -346,6 +361,7 @@ Parametric univariate
      - ●
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -364,12 +380,14 @@ Parametric univariate
      - ·
      - ·
      - ·
+     - ·
      - NeverOccurs
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -383,6 +401,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -395,6 +414,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -406,6 +426,7 @@ Parametric univariate
      - ●c
      - ●c
      - ○
+     - ·
      - ·
      - ●c
      - ◌
@@ -419,6 +440,7 @@ Parametric univariate
      - ●c
      - ◐r
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -430,6 +452,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -443,6 +466,7 @@ Parametric univariate
      - ∅
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -454,6 +478,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◐c
+     - ·
      - ·
      - ●
      - ◌
@@ -467,18 +492,20 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●c
      - ·
      - ·
-     - LogNormal, Weibull
+     - LogNormal
    * - Parametric
      - cb (sf, ff, Hf)
      - ○
      - ○
      - ○
      - ●
+     - ·
      - ●
      - ○
      - ●
@@ -490,6 +517,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◐c
+     - ·
      - ·
      - ●c
      - ◌
@@ -503,6 +531,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●c
@@ -514,6 +543,7 @@ Parametric univariate
      - ●c
      - ●c
      - ○
+     - ·
      - ·
      - ●
      - ◌
@@ -527,6 +557,7 @@ Parametric univariate
      - ●c
      - ◐c
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -534,11 +565,25 @@ Parametric univariate
      - ·
      - Uniform
    * - Parametric
+     - cb (sf, ff, Hf, hf, df)
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●c
+     - ●c
+     - ◌
+     - ●c
+     - ·
+     - ·
+     - Weibull
+   * - Parametric
      - cb (sf, ff, Hf)
      - ○
      - ○
      - ○
      - ●c
+     - ·
      - ●
      - ○
      - ●
@@ -552,6 +597,7 @@ Parametric univariate
      - ◐c
      - ·
      - ●c
+     - ●c
      - ◌
      - ●c
      - ·
@@ -562,6 +608,7 @@ Parametric univariate
      - ●
      - ●c
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -575,6 +622,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -586,6 +634,7 @@ Parametric univariate
      - ○
      - ○
      - ○
+     - ·
      - ·
      - ○
      - ○
@@ -599,6 +648,7 @@ Parametric univariate
      - ⊘
      - ○
      - ·
+     - ·
      - ⊘
      - ○
      - ⊘
@@ -610,6 +660,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -623,6 +674,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -635,6 +687,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -646,6 +699,7 @@ Parametric univariate
      - ●c
      - ●c
      - ○
+     - ·
      - ·
      - ●
      - ◌
@@ -659,6 +713,7 @@ Parametric univariate
      - ●c
      - ●r
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -670,6 +725,7 @@ Parametric univariate
      - ●
      - ∅
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -683,6 +739,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -694,6 +751,7 @@ Parametric univariate
      - ○
      - ○
      - ○
+     - ·
      - ·
      - ○
      - ○
@@ -707,6 +765,7 @@ Parametric univariate
      - ⊘
      - ○
      - ·
+     - ·
      - ⊘
      - ○
      - ⊘
@@ -719,6 +778,7 @@ Parametric univariate
      - ○
      - ○
      - ·
+     - ·
      - ●
      - ○
      - ●
@@ -730,6 +790,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -743,6 +804,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -755,6 +817,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -766,6 +829,7 @@ Parametric univariate
      - ●c
      - ●c
      - ○
+     - ·
      - ·
      - ●
      - ◌
@@ -779,6 +843,7 @@ Parametric univariate
      - ●c
      - ●r
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -790,6 +855,7 @@ Parametric univariate
      - ●
      - ∅
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -803,6 +869,7 @@ Parametric univariate
      - ●c
      - ●
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -814,6 +881,7 @@ Parametric univariate
      - ○
      - ○
      - ○
+     - ·
      - ·
      - ○
      - ○
@@ -827,6 +895,7 @@ Parametric univariate
      - ⊘
      - ○
      - ·
+     - ·
      - ⊘
      - ○
      - ⊘
@@ -839,6 +908,7 @@ Parametric univariate
      - ○
      - ○
      - ·
+     - ·
      - ●
      - ○
      - ●
@@ -850,6 +920,7 @@ Parametric univariate
      - ●c
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -863,6 +934,7 @@ Parametric univariate
      - ⧗
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -874,6 +946,7 @@ Parametric univariate
      - ●
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -887,6 +960,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -898,6 +972,7 @@ Parametric univariate
      - ●c
      - ●c
      - ○
+     - ·
      - ·
      - ●c
      - ◌
@@ -911,6 +986,7 @@ Parametric univariate
      - ●c
      - ●r
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -922,6 +998,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -935,6 +1012,7 @@ Parametric univariate
      - ∅
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -946,6 +1024,7 @@ Parametric univariate
      - ●c
      - ⧗
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -959,6 +1038,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -970,6 +1050,7 @@ Parametric univariate
      - ●c
      - ●c
      - ○
+     - ·
      - ·
      - ●
      - ◌
@@ -983,6 +1064,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -994,6 +1076,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -1007,6 +1090,7 @@ Parametric univariate
      - ○
      - ○
      - ·
+     - ·
      - ○
      - ○
      - ○
@@ -1019,6 +1103,7 @@ Parametric univariate
      - ⊘
      - ○
      - ·
+     - ·
      - ⊘
      - ○
      - ⊘
@@ -1030,6 +1115,7 @@ Parametric univariate
      - ○
      - ○
      - ○
+     - ·
      - ·
      - ●
      - ○
@@ -1043,6 +1129,7 @@ Parametric univariate
      - ●r
      - ●r
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1054,6 +1141,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1067,6 +1155,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1078,6 +1167,7 @@ Parametric univariate
      - ●c
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1091,6 +1181,7 @@ Parametric univariate
      - ●r
      - ○
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1103,6 +1194,7 @@ Parametric univariate
      - ●r
      - ●r
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1114,6 +1206,7 @@ Parametric univariate
      - ●
      - ●r
      - ●r
+     - ·
      - ·
      - ●
      - ◌
@@ -1127,6 +1220,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1138,6 +1232,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ⧗
      - ◌
@@ -1151,6 +1246,7 @@ Parametric univariate
      - ●c
      - ○
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1162,6 +1258,7 @@ Parametric univariate
      - ●c
      - ●c
      - ●c
+     - ·
      - ·
      - ●
      - ◌
@@ -1175,18 +1272,20 @@ Parametric univariate
      - ●c
      - ○
      - ·
+     - ·
      - ●c
      - ◌
      - ●c
      - ·
      - ·
-     - LogNormal, Weibull
+     - LogNormal
    * - Parametric
      - param_cb
      - ○
      - ○
      - ○
      - ●
+     - ·
      - ●
      - ◌
      - ●
@@ -1199,6 +1298,7 @@ Parametric univariate
      - ●c
      - ●c
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1210,6 +1310,7 @@ Parametric univariate
      - ●
      - ●
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -1223,6 +1324,7 @@ Parametric univariate
      - ●c
      - ○
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1235,6 +1337,7 @@ Parametric univariate
      - ●c
      - ●r
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1243,10 +1346,24 @@ Parametric univariate
      - Uniform
    * - Parametric
      - param_cb
+     - ●c
+     - ●c
+     - ○
+     - ·
+     - ●c
+     - ●c
+     - ◌
+     - ●c
+     - ·
+     - ·
+     - Weibull
+   * - Parametric
+     - param_cb
      - ○
      - ○
      - ○
      - ●c
+     - ·
      - ●
      - ◌
      - ●
@@ -1260,6 +1377,7 @@ Parametric univariate
      - ●c
      - ·
      - ●c
+     - ●c
      - ◌
      - ●c
      - ·
@@ -1270,6 +1388,7 @@ Parametric univariate
      - ●
      - ●c
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -1283,6 +1402,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1294,6 +1414,7 @@ Parametric univariate
      - ●
      - ●
      - ○
+     - ·
      - ·
      - ●
      - ◌
@@ -1307,6 +1428,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1319,6 +1441,7 @@ Parametric univariate
      - ⊘
      - ○
      - ·
+     - ·
      - ⊘
      - ○
      - ⊘
@@ -1330,6 +1453,7 @@ Parametric univariate
      - ○
      - ○
      - ○
+     - ·
      - ·
      - ○
      - ○
@@ -1343,6 +1467,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1354,6 +1479,7 @@ Parametric univariate
      - ●
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1367,6 +1493,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1378,6 +1505,7 @@ Parametric univariate
      - ●c
      - ●c
      - ○
+     - ·
      - ·
      - ●c
      - ◌
@@ -1391,6 +1519,7 @@ Parametric univariate
      - ●c
      - ●r
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1402,6 +1531,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -1415,6 +1545,7 @@ Parametric univariate
      - ∅
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1426,6 +1557,7 @@ Parametric univariate
      - ●c
      - ●c
      - ○
+     - ·
      - ·
      - ●
      - ◌
@@ -1439,6 +1571,7 @@ Parametric univariate
      - ●c
      - ●c
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1451,18 +1584,20 @@ Parametric univariate
      - ●c
      - ○
      - ·
+     - ·
      - ●c
      - ◌
      - ●c
      - ·
      - ·
-     - LogNormal, Weibull
+     - LogNormal
    * - Parametric
      - quantile_cb
      - ○
      - ○
      - ○
      - ●
+     - ·
      - ●
      - ○
      - ●
@@ -1474,6 +1609,7 @@ Parametric univariate
      - ●c
      - ●c
      - ●c
+     - ·
      - ·
      - ●c
      - ◌
@@ -1487,6 +1623,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●c
@@ -1499,6 +1636,7 @@ Parametric univariate
      - ●c
      - ●c
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1507,10 +1645,24 @@ Parametric univariate
      - Uniform
    * - Parametric
      - quantile_cb
+     - ●c
+     - ●c
+     - ○
+     - ·
+     - ●c
+     - ●c
+     - ◌
+     - ●c
+     - ·
+     - ·
+     - Weibull
+   * - Parametric
+     - quantile_cb
      - ○
      - ○
      - ○
      - ●c
+     - ·
      - ●
      - ○
      - ●
@@ -1524,6 +1676,7 @@ Parametric univariate
      - ●c
      - ·
      - ●c
+     - ●c
      - ◌
      - ●c
      - ·
@@ -1534,6 +1687,7 @@ Parametric univariate
      - ●
      - ●
      - ○
+     - ·
      - ·
      - ●
      - ◌
@@ -1547,6 +1701,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1558,6 +1713,7 @@ Parametric univariate
      - ○
      - ○
      - ○
+     - ·
      - ·
      - ○
      - ○
@@ -1571,6 +1727,7 @@ Parametric univariate
      - ⊘
      - ○
      - ·
+     - ·
      - ⊘
      - ○
      - ⊘
@@ -1579,6 +1736,7 @@ Parametric univariate
      - Beta4, Uniform[censored]
    * - Parametric
      - rmst (undeclared)
+     - ·
      - ·
      - ·
      - ·
@@ -1599,6 +1757,7 @@ Parametric univariate
      - ·
      - ·
      - ·
+     - ·
      - ●
      - Beta, Beta4[interior], BirnbaumSaunders, ConformanceGompertz, ExpoWeibull (+34 more)
    * - Parametric
@@ -1606,6 +1765,7 @@ Parametric univariate
      - ●c
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1619,6 +1779,7 @@ Parametric univariate
      - ⧗
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1630,6 +1791,7 @@ Parametric univariate
      - ●
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1643,6 +1805,7 @@ Parametric univariate
      - ●c
      - ○
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1654,6 +1817,7 @@ Parametric univariate
      - ●c
      - ●c
      - ●r
+     - ·
      - ·
      - ●c
      - ◌
@@ -1667,6 +1831,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1678,6 +1843,7 @@ Parametric univariate
      - ●
      - ∅
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1691,6 +1857,7 @@ Parametric univariate
      - ⧗
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1702,6 +1869,7 @@ Parametric univariate
      - ●r
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1715,6 +1883,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1726,6 +1895,7 @@ Parametric univariate
      - ●c
      - ●
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -1739,6 +1909,7 @@ Parametric univariate
      - ●c
      - ○
      - ·
+     - ·
      - ●c
      - ◌
      - ●
@@ -1750,6 +1921,7 @@ Parametric univariate
      - ○
      - ●
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -1763,6 +1935,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●c
      - ◌
      - ●c
@@ -1774,6 +1947,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●c
      - ◌
@@ -1787,6 +1961,7 @@ Parametric univariate
      - ○
      - ○
      - ·
+     - ·
      - ○
      - ○
      - ○
@@ -1798,6 +1973,7 @@ Parametric univariate
      - ⊘
      - ⊘
      - ○
+     - ·
      - ·
      - ⊘
      - ○
@@ -1811,6 +1987,7 @@ Parametric univariate
      - ○
      - ○
      - ·
+     - ·
      - ●
      - ○
      - ●
@@ -1823,6 +2000,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1834,6 +2012,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1847,6 +2026,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1859,6 +2039,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1871,6 +2052,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1883,6 +2065,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1894,6 +2077,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1907,6 +2091,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1919,6 +2104,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1930,6 +2116,7 @@ Parametric univariate
      - ●
      - ●
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -1943,6 +2130,7 @@ Parametric univariate
      - ●c
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1955,6 +2143,7 @@ Parametric univariate
      - ●
      - ◌
      - ·
+     - ·
      - ●
      - ◌
      - ●
@@ -1966,6 +2155,7 @@ Parametric univariate
      - ●c
      - ●c
      - ◌
+     - ·
      - ·
      - ●
      - ◌
@@ -6931,7 +7121,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` that no coverage study decl
 - PanelCountRegression: mcf_cb ``bootstrap`` (1).
 - PanelMultiState: cb(on='occupancy') ``bca`` (2); cb(on='occupancy') ``bootstrap`` (2); cb(on='occupancy') ``lr`` (1); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); sojourn_cb ``bca`` (2); sojourn_cb ``bootstrap`` (2); sojourn_cb ``lr`` (1).
 - PanelMultiStateRegression: cb(on='occupancy') ``bca`` (3); cb(on='occupancy') ``bootstrap`` (3); cb(on='occupancy') ``lr`` (3); cb(on='occupancy') ``wald`` (3); param_cb ``bca`` (1); param_cb ``bootstrap`` (3); param_cb ``lr`` (1); param_cb ``wald`` (3); sojourn_cb ``bca`` (3); sojourn_cb ``bootstrap`` (3); sojourn_cb ``lr`` (3); sojourn_cb ``wald`` (3).
-- Parametric: cb(on='Hf') ``bca`` (46); cb(on='Hf') ``bootstrap`` (38); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``lr`` (22); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (20); cb(on='df') ``bca`` (44); cb(on='df') ``bootstrap`` (36); cb(on='df') ``lr`` (22); cb(on='df') ``wald`` (20); cb(on='ff') ``bca`` (46); cb(on='ff') ``bootstrap`` (38); cb(on='ff') ``exact`` (4); cb(on='ff') ``lr`` (22); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (20); cb(on='hf') ``bca`` (44); cb(on='hf') ``bootstrap`` (36); cb(on='hf') ``lr`` (22); cb(on='hf') ``wald`` (20); cb(on='sf') ``bca`` (43); cb(on='sf') ``bootstrap`` (35); cb(on='sf') ``lr`` (20); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (20); cs_cb ``bca`` (48); cs_cb ``bootstrap`` (48); cs_cb ``lr`` (22); cs_cb ``wald`` (21); mean_cb ``bca`` (48); mean_cb ``bootstrap`` (48); mean_cb ``exact`` (1); mean_cb ``lr`` (22); mean_cb ``wald`` (20); mrl_cb ``bca`` (46); mrl_cb ``bootstrap`` (38); mrl_cb ``lr`` (31); mrl_cb ``wald`` (20); param_cb ``bca`` (45); param_cb ``bootstrap`` (37); param_cb ``jeffreys`` (1); param_cb ``lr`` (18); param_cb ``pivotal`` (1); param_cb ``wald`` (19); quantile_cb ``bca`` (43); quantile_cb ``bootstrap`` (35); quantile_cb ``lr`` (22); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (20); rmst ``default`` (39); rmst_cb ``bca`` (40); rmst_cb ``bootstrap`` (32); rmst_cb ``lr`` (27); rmst_cb ``wald`` (19).
+- Parametric: cb(on='Hf') ``bca`` (46); cb(on='Hf') ``bootstrap`` (38); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``guaranteed`` (2); cb(on='Hf') ``lr`` (22); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (20); cb(on='df') ``bca`` (44); cb(on='df') ``bootstrap`` (36); cb(on='df') ``lr`` (22); cb(on='df') ``wald`` (20); cb(on='ff') ``bca`` (46); cb(on='ff') ``bootstrap`` (38); cb(on='ff') ``exact`` (4); cb(on='ff') ``guaranteed`` (2); cb(on='ff') ``lr`` (22); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (20); cb(on='hf') ``bca`` (44); cb(on='hf') ``bootstrap`` (36); cb(on='hf') ``lr`` (22); cb(on='hf') ``wald`` (20); cb(on='sf') ``bca`` (43); cb(on='sf') ``bootstrap`` (35); cb(on='sf') ``lr`` (20); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (20); cs_cb ``bca`` (48); cs_cb ``bootstrap`` (48); cs_cb ``lr`` (22); cs_cb ``wald`` (21); mean_cb ``bca`` (48); mean_cb ``bootstrap`` (48); mean_cb ``exact`` (1); mean_cb ``lr`` (22); mean_cb ``wald`` (20); mrl_cb ``bca`` (46); mrl_cb ``bootstrap`` (38); mrl_cb ``lr`` (31); mrl_cb ``wald`` (20); param_cb ``bca`` (45); param_cb ``bootstrap`` (37); param_cb ``jeffreys`` (1); param_cb ``lr`` (18); param_cb ``pivotal`` (1); param_cb ``wald`` (19); quantile_cb ``bca`` (43); quantile_cb ``bootstrap`` (35); quantile_cb ``lr`` (22); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (20); rmst ``default`` (39); rmst_cb ``bca`` (40); rmst_cb ``bootstrap`` (32); rmst_cb ``lr`` (27); rmst_cb ``wald`` (19).
 - ParametricCompetingRisks: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (1); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mean_cb ``bca`` (2); mean_cb ``bootstrap`` (1); mean_cb ``lr`` (1); mean_cb ``wald`` (1); quantile_cb ``bca`` (2); quantile_cb ``bootstrap`` (1); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1); rmtl ``bca`` (2); rmtl ``bootstrap`` (2); rmtl ``lr`` (2); rmtl ``wald`` (1).
 - ParametricCompetingRisksRegression: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (2); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (2); iif_cb ``bca`` (2); iif_cb ``bootstrap`` (2); iif_cb ``lr`` (1); iif_cb ``wald`` (1); mean_cb ``bca`` (2); mean_cb ``bootstrap`` (2); mean_cb ``lr`` (2); mean_cb ``wald`` (1); quantile_cb ``bca`` (2); quantile_cb ``bootstrap`` (2); quantile_cb ``lr`` (1); quantile_cb ``wald`` (1).
 - ParametricMultiState: cb(on='occupancy') ``bca`` (4); cb(on='occupancy') ``bootstrap`` (4); cb(on='occupancy') ``lr`` (3); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (4); length_of_stay_cb ``bootstrap`` (4); length_of_stay_cb ``lr`` (3); length_of_stay_cb ``wald`` (3); param_cb ``bca`` (4); param_cb ``bootstrap`` (3); param_cb ``lr`` (3); param_cb ``wald`` (3).
@@ -7866,7 +8056,7 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - PanelMultiState has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (PanelMultiState, PanelMultiState[misclassification])
 - PanelMultiStateRegression: 0 of 33 offered cells
   - PanelMultiStateRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (PanelMultiStateRegression, PanelMultiStateRegression[misclassification], PanelMultiStateRegression[misclassification_covariates])
-- Parametric: 966 of 2097 offered cells
+- Parametric: 976 of 2107 offered cells
   - coverage_check does not yet simulate a discrete distribution: its data are not the lifetimes and right-censoring the check reproduces. To check a coverage there, simulate data sets with model.random (or random_data), censor them as your study was, refit each and count the bounds that hold the model's value; or use a bootstrap bound (method='bootstrap'), which resamples the data as they are. (Bernoulli, BetaGeometric, Binomial, DiscreteWeibull (+5 more))
   - coverage_check does not take cs_cb yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, Beta4[interior], BirnbaumSaunders, ExpoWeibull (+27 more))
   - coverage_check does not take mrl_cb on mrl yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, Beta4[interior], BirnbaumSaunders, ExpoWeibull (+25 more))

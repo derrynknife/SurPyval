@@ -1,8 +1,100 @@
 Changelog
 =========
 
-v0.37 (unreleased)
+v0.38 (unreleased)
 ------------------
+
+**New.**
+
+- ``model.solution.bounds(on, at=, alpha_ci=)`` lists **every range of values that a
+  likelihood-ratio test keeps** for a ``Weibull`` on truncated data. The likelihood can
+  have more than one peak there, and the values that the data do not rule out can then
+  be in several ranges, with rejected ones between them. ``cb``, ``quantile_cb`` and
+  ``param_cb`` give the range round the fit and warn that there is another; the warning
+  now names this table. It has a row for each range, with the peaks whose value is in
+  it and whether both ends were checked: ``model.solution.bounds("sf", at=100)``. The
+  peaks are counted (``solve=True`` does that at the fit), and a range that holds no
+  peak is found too. :doc:`/proofs/every_range` has the theorems, worked out and not
+  checked by Lean.
+
+**Faster.**
+
+- **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``),
+  on ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles, are given without a search
+  where they can be shown to be the bound, with any censoring and any windows. In a trial
+  on 408 random samples 5,660 of 5,712 such ends were given directly, and a separate
+  calculation found none of them wrong. Beside the search, on 340 of the samples, they
+  were the same to 1e-7 of their distance from the estimate wherever there is an end. One
+  bound on ``sf`` with 50 units and one late entry takes about 0.05 s, where the search
+  took 1.2 s or more. A side that the data leave open is now 0 or infinity, where the
+  search could give a tiny or a huge number. Left to the searches as before: ``hf``,
+  ``df`` and the means, an offset, a limited share, zeros, a parameter held, weights, and
+  whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
+  and not checked by Lean.
+- **A bound that holds at least its level, for a Weibull**: ``method="guaranteed"`` on ``cb``
+  (``sf``, ``ff`` and ``Hf``), ``quantile_cb`` and ``param_cb``. A 95% bound of this kind holds the
+  true value with a chance of 95% or more with any number of units, where a likelihood-ratio bound
+  holds it with about that chance, and with five failures with about 89%. It is about twice as
+  wide from 20 units on, and wider than that for the quantiles of fewer. Failures at known ages, units still running, found failed or failed between two ages; not
+  with truncated data, an offset or a fixed parameter yet. Not for a test that is stopped at a
+  failure, for which there is ``method="exact"``. The proof is in :doc:`/proofs/guaranteed_bounds`,
+  and how to use it in :doc:`Parametric SurPyval Modelling`.
+- **How far the best Turnbull curves lie apart: Turnbull.fit(..., solve=True).** Truncated
+  data can have many curves that are all the most likely; the fit then warns, and gives one.
+  With ``solve=True`` the model also holds the lowest and the highest survival at each age
+  among all of them: ``model.sf_range(x)``, and ``model.solution.range()`` as a table with what
+  is known of each end. It is saved with the model. Where there is one best curve the range has
+  no width, and the model says so. It is refused, with the reason, where the range is not known:
+  for units with late entry and right truncation together of which some are censored, mostly. The
+  argument is in Theorems 44 to 46 of :doc:`proofs/nonparametric`, which Lean has not checked.
+  Without the option nothing changes.
+- **How far the lines of a probability plot reach: how="MPP", heuristic="Turnbull", solve=True.**
+  Where many curves are the most likely the plot refuses, as before, and the refusal now names
+  this option. With it ``model.solution.range()`` gives the lowest and the highest of each
+  parameter over the lines through all of these curves, for a Weibull, Normal, LogNormal,
+  Logistic, LogLogistic, Gumbel and GumbelLEV. An end can be infinite, and a warning says which
+  age is behind that. The model's own parameters are of one of these lines, chosen by a rule that
+  depends on the data alone. Such a model has no confidence bounds. The argument is in Theorems
+  47 to 49 of :doc:`proofs/nonparametric`, which Lean has not checked. On other data
+  ``solve=True`` gives the same line as before, and a range without width.
+
+v0.37 (2 January 2027)
+----------------------
+
+**Upgrading from 0.36.** Most fits are as they were. These are the changes that can ask
+something of your code; each is described below.
+
+- **More data proven to have no best fit are refused** with a ``NoFiniteMaximumError``, a
+  ``ValueError``, where a fit warned or said nothing: fits with an offset that have no peak,
+  some Gompertz, Logistic and LogLogistic fits of truncated data, ``PromotionTime``, some
+  copulas, repair models and growth models, and a ``GeneralizedGamma`` or ``ExpoWeibull`` with
+  censored rows. ``Turnbull.fit`` refuses truncated data that have no best curve, and a
+  probability plot through its curve refuses those that have many. ``rba()`` refuses inspection
+  data.
+- **A fit that had stopped at the lower of two peaks now gives the higher**, mostly on truncated
+  data or with an offset. Its estimates change, always to a higher likelihood.
+- **These give other numbers by default**: probability plots (``how="MPP"``, ``plot()``) where
+  failures are tied, as they use Fleming-Harrington's plotting positions; and the survival of
+  the non-parametric ``CompetingRisks``, which is Kaplan-Meier's. Each entry says how to have the
+  earlier numbers.
+- **Weighted data** (``w=``): the bounds of non-parametric curves and of a ``CoxPH``'s curves are
+  wider where they were too narrow, and a fit with no more different units than parameters has
+  no standard errors.
+- **A distribution or fitter class of your own** says ``"not proven"`` at most, as SurPyval's
+  proofs are about its own formulas. A good ``Beta4`` fit can say ``"local maximum"``.
+- **Fit again, or compute again, if you used:**
+
+  - a regression with a Gompertz baseline on data truncated on both sides;
+  - a copula on pairs with truncation (``tl``, ``tr``), or far out in the tails of a margin;
+  - a two-clock or service-ageing fit with units found failed that entered late;
+  - a joint model with items still running that have a ``tr``;
+  - a Bayesian fit with a unit that entered late at a steep hazard, or was seen only because it
+    failed early; or PyMC 5 with a ``Gamma`` and censored units;
+  - a proportional odds or proportional hazards model with a covariate far from 0: its standard
+    errors and bounds;
+  - the bounds of a ``Turnbull`` curve where units were withdrawn early, or pivotal bounds after
+    a probability plot that shows the running units;
+  - ``mean()`` of a model whose parameters were changed by hand after the fit.
 
 **Added.**
 
@@ -201,7 +293,10 @@ v0.37 (unreleased)
   failure), and searches only where that ends without a best one. An estimate that had stopped short
   **can change, to a better one**. Where the sum falls without end the fit warns and names
   what it falls towards: a Gumbel, or the offset closing on the first failure, which was not
-  noticed before. Units seen through windows are searched as before.
+  noticed before. Units seen through windows (``tl``, ``tr``) are looked at in the same way,
+  which takes longer, about a second and now and then several. How far a start or an end of a
+  window is from an age is worked out from the two as they were given, so that nothing is
+  lost where they differ only in their last digits.
 - **More fits are proven to be the best** (``"verified"``): a ``Gamma``, ``Beta``,
   ``Gompertz`` or ``InverseGaussian`` with units still running, found failed by an age or
   failed in an interval, and a ``GammaAFT`` with such rows. A ``Beta`` needs exact failures
@@ -217,6 +312,29 @@ v0.37 (unreleased)
 
 **Changed.**
 
+- **Turnbull.fit refuses truncated data that have no best curve, where it used to warn and
+  give one.** It raises a ``NoFiniteMaximumError``, a ``ValueError``, with the time and the
+  reason. That happens with late entry where every unit being watched may have failed
+  before others entered: ``x=[2, 5, 6, 7, 8]`` with ``tl=[1, 4, 4, 4, 4]``, say. The curve
+  that it gave depended on when the search was stopped. Code that reads ``npmle`` for
+  ``"does not exist"`` should catch the error. ``KaplanMeier`` is as before. Resamples without
+  a best curve are left out of ``cb(method="bootstrap")``, and a warning counts them (#2554).
+- **A probability plot fit through Turnbull's curve is refused where the data do not settle
+  that curve.** ``how="MPP", heuristic="Turnbull"`` on truncated data drew its line through
+  whichever curve the search ended at, in some cases without a word. It now refuses where
+  there is no best curve and where there are many, and names ``how="MLE"``. Bootstrap
+  resamples of this kind are left out and counted (#2554).
+- **Turnbull.fit finds more curves that are not the only best one.** With late entry the data
+  can fix only how some parts of the curve compare. ``npmle`` is then ``"not unique"`` where
+  it was ``"exists"``, and a warning names the times at which the survival is free. The
+  curve itself is as before. With truncation on one side every such case is found. With
+  truncation on both sides and censored units it can stay open, in samples of thousands of
+  units above all: ``npmle`` is then ``"undetermined"``, with a warning that says why. The
+  part that is free can be small, such as the place of one step of the curve. ``how="MSE"`` in windows refuses data
+  with many best curves, as it did those it knew of. A fit with units truncated on both
+  sides, some of them censored, can take longer: about 1.5 s more for 5,000 units (#2554).
+- The refusal of ``how="MPP"`` on left or interval censored data names ``how="MLE"`` alone
+  where the units are truncated, and no longer Turnbull's heuristic (#2554).
 - **Probability plots use Fleming-Harrington's plotting positions by default**, in
   ``fit(how="MPP")`` and in ``plot()`` and ``get_plot_data()``, in place of Nelson-Aalen's.
   Without tied failures nothing changes. With ties the fit moves, by a lot where many units
@@ -827,6 +945,23 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **A fit with an offset goes on to a higher peak.** ``fit(..., offset=True)`` of a ``Weibull``
+  or ``LogLogistic`` could stop at the lower of two peaks of the likelihood and say nothing,
+  where the higher was a narrow one next to the first failure. With one early failure and then
+  three batches it gave a ``gamma`` of 5.03 and a log-likelihood of -735.4, where 9.995 gives
+  -729.2. Such a fit, and each refit of its bootstrap, now looks over the offsets for a higher
+  peak. **The estimates of some such fits change, always to a higher
+  likelihood.** It takes some 10 to 20 milliseconds on up to 300 ages, and 0.2 seconds on 5,000.
+  Not covered are units seen only if they failed by some age (``tr``), and late entry (``tl``)
+  with other rows than failures at known ages and units still running. A higher peak can still
+  be missed: ``solve=True`` and ``maximum_check()`` find them all (#2564).
+- **rba() refuses inspection data.** Its factors are for failures at known ages, so data with
+  units found failed (``c=-1``) or failed in an interval (``c=2``) are refused: use the fit as
+  it is, with its bounds. They were adjusted as if the ages were known, which could make the
+  shape too small. Exact failures with units still running are adjusted as before. The
+  documentation now says that the adjustment removes most of the bias, not all, where many
+  units are still running, and that an early life read from the adjusted model, such as the
+  B10, is typically no nearer the truth (#2567).
 - **The Bofors steel data are ranges.** Weibull counted how many specimens had yielded by each
   strength, and the description of ``load_bofors_steel`` said that every value is exact. It and the
   examples now fit the ranges, and the fit with an offset is close to the one in Weibull's paper.
@@ -1508,6 +1643,13 @@ v0.37 (unreleased)
   is. Where the fitted share that never fails was too small to show, it gave finite bounds.
   The likelihood-ratio interval of a parameter of such a fit, where the share runs off to 0
   as the fit warns, could end too early; it ends where the likelihood says (#2526).
+- A likelihood-ratio bound of a ``PromotionTimeCure`` regression without late entry, whose
+  data show no plateau, could be left open (0, with a warning) where it is finite: whether
+  it was could differ between versions of Python. It is now found at a nearer point with
+  the same likelihood.
+- A proportional hazards or odds fit with a covariate far from 0 could say "no finite
+  maximum" and stop a little short of a flat best answer that it had already found. It now
+  gives that answer, where the likelihood falls on either side of it.
 - The likelihood-ratio bounds of a ``PromotionTime`` model, and of a ``PromotionTimeCure``
   regression, on data with late entry could be given as infinite, or 0 for a shape, where
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end

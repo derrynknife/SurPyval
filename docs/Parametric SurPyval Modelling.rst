@@ -2757,6 +2757,56 @@ so the two are not expected to coincide.
     _b = mpp.param_cb('beta', method='pivotal', random_state=2)
     assert np.allclose(_a, _b, rtol=0.015), (_a, _b)
 
+.. _guaranteed-bounds:
+
+Bounds that hold at least their level
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A 95% likelihood-ratio bound holds the true value in *about* 95% of the tests that
+could have been run, and with few units in fewer: with five failures in about 89%.
+For a Weibull ``method="guaranteed"`` gives a bound that holds it in **at
+least** 95% of them, with any number of units. It is on ``cb`` (``sf``, ``ff`` and
+``Hf``), ``quantile_cb`` and ``param_cb``:
+
+.. jupyter-execute::
+
+    x = [43, 61, 79, 92, 107, 120, 120, 120]
+    c = [0, 0, 0, 0, 0, 1, 1, 1]                 # three still running at 120
+    model = Weibull.fit(x, c=c)
+
+    for how in (dict(method='lr'), dict(method='guaranteed', random_state=1)):
+        beta = model.param_cb('beta', **how)
+        sf = model.cb(60, on='sf', **how)
+        print(f"{how['method']:11s} beta {beta.round(2)}   sf(60) {sf.round(2)}")
+
+In plain words: the units are dealt at random into five parts. Each part guesses the
+Weibull from its own units, and the other four judge the guess. The judges
+were not seen by the guess, so it can't be made to fit them. A Weibull that is beaten
+by enough by guesses of that kind is left out, and the chance that the true one is
+beaten by so much is 5% at most. The proof is on :doc:`/proofs/guaranteed_bounds`.
+
+What to know before using them:
+
+- **They are wide**: from 20 units on about twice as wide as the likelihood-ratio bounds, and
+  with five units more than four times for the log of a quantile. In simulated tests they held the truth more than
+  99% of the time where 95% was asked for. That is the price of a promise that needs no
+  large sample.
+- **The bounds hold all together**: the bounds at all ages are a band for the
+  whole curve, and the parameters and the quantiles are within theirs in the same tests (if you
+  ask for them of the same model with the same whole number as ``random_state``, or for all without one). A
+  one-sided bound is the one end of the two-sided bound.
+- **What they ask of the data**: the life is that of a Weibull, the units are independent,
+  and until when a unit is watched has nothing to do with when it, or any other, fails.
+  A test stopped at an age that was set beforehand, units that leave for other reasons, and
+  inspections by the calendar are all of that kind. **A test that is stopped at a failure
+  is not**: use ``method="exact"`` there. SurPyval warns where the data look like one.
+- **The deals are random**, so another ``random_state`` moves the bound a little. Choose it
+  before you see the bound. The same number for every data set is fine: SurPyval mixes it with the
+  data, so that each is dealt in its own way. (Where only few data sets are possible, such as
+  a few units looked at twice, the promise is one on average over the numbers.)
+- **What is refused**, each with what to use instead: other distributions, truncated data,
+  an offset, a fixed parameter, weights, and the hazard rate, the density and the mean.
+
 Reduced bias adjustment
 ^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2765,11 +2815,11 @@ than it is too small, and a LogNormal or Normal ``sigma`` too small.
 ``model.rba()`` gives the fit with Abernethy's **reduced bias adjustment**: the
 shape (or ``sigma``) multiplied by a factor that depends only on the number of
 failures ``r`` and tends to 1 as ``r`` grows; the scale (or ``mu``) is kept.
-For the Weibull the default, ``basis='median'``, makes the shape as often above
-the truth as below it (a median-unbiased estimate); ``basis='mean'`` makes it
-right on average instead. It is opt-in, never the default: it moves the point
-estimate of a small sample, and does nothing about its spread, so it is not a
-substitute for a bound.
+For the Weibull the default, ``basis='median'``, makes the shape of a complete
+sample about as often above the truth as below it (a median-unbiased estimate);
+``basis='mean'`` makes it about right on average instead. It is opt-in, never
+the default: it moves the point estimate of a small sample, and does nothing
+about its spread, so it is not a substitute for a bound.
 
 .. jupyter-execute::
 
@@ -2778,6 +2828,92 @@ substitute for a bound.
     print("RBA shape (median):", adjusted.params[1].round(3))
     print("RBA shape (mean)  :", mle.rba('mean').params[1].round(3))
     print(adjusted.bias_adjustment)
+
+The factors are derived for complete samples: every unit failed, at a known age.
+
+- **Units still running.** Where there are many, the adjustment removes most of
+  the bias, not all.
+- **Units found failed** (``c=-1``) **or failed in an interval** (``c=2``). Their
+  ages are not known, and ``rba()`` refuses data that have any. Use the fit as it
+  is, and its bounds for the uncertainty.
+- **Lives.** It adjusts the shape. An early life read from the adjusted model,
+  such as the B10, is not nearer the truth. Read lives, and their bounds, from
+  the fit itself.
+
+The table shows the bias that is left, and the error of the B10, for 20,000 simulated tests a row from a Weibull with a
+shape of 1, each stopped at its last failure. The first two columns of results
+are the median of the estimated shape over the true one, where 1 is no bias. The
+last two are the typical (root mean square) error of the log of the B10 life.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Units
+     - Failed
+     - Shape, MLE
+     - Shape, ``rba()``
+     - B10, MLE
+     - B10, ``rba()``
+   * - 10
+     - 10
+     - 1.11
+     - 1.00
+     - 0.74
+     - 0.78
+   * - 20
+     - 10
+     - 1.13
+     - 1.03
+     - 0.58
+     - 0.64
+   * - 100
+     - 10
+     - 1.15
+     - 1.04
+     - 0.33
+     - 0.42
+   * - 100
+     - 5
+     - 1.37
+     - 1.10
+     - 0.62
+     - 0.84
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    from surpyval.univariate.parametric._rba import rba_factor as _rba_factor
+
+    def _rba_row(units, failed, reps=20_000):
+        # The Weibull MLE of each sample: the root in the shape, by bisection
+        _rng = np.random.default_rng([20270101, units, failed])
+        _t = np.sort(_rng.weibull(1, (reps, units)), axis=1)[:, :failed]
+        _n = np.ones(failed)
+        _n[-1] += units - failed
+        _d = np.log(_t / _t[:, -1:])
+        _lo, _hi = np.full(reps, 1e-3), np.full(reps, 1e4)
+        for _ in range(60):
+            _k = np.sqrt(_lo * _hi)
+            _e = _n * np.exp(_k[:, None] * _d)
+            _low = (_e * _d).sum(1) / _e.sum(1) - 1 / _k < _d.mean(1)
+            _lo, _hi = np.where(_low, _k, _lo), np.where(_low, _hi, _k)
+        _log_a = np.log(_t[:, -1]) + np.log(_e.sum(1) / failed) / _k
+        _q = np.log(-np.log(0.9))
+        _shapes = [_k, _k * _rba_factor(failed, "Weibull")]
+        return [round(float(np.median(_s)), 2) for _s in _shapes] + [
+            round(float(np.sqrt(np.mean((_log_a + _q / _s - _q) ** 2))), 2)
+            for _s in _shapes
+        ]
+
+    _row = _rba_row(10, 10)
+    assert _row == [1.11, 1.0, 0.74, 0.78], _row
+    _row = _rba_row(20, 10)
+    assert _row == [1.13, 1.03, 0.58, 0.64], _row
+    _row = _rba_row(100, 10)
+    assert _row == [1.15, 1.04, 0.33, 0.42], _row
+    _row = _rba_row(100, 5)
+    assert _row == [1.37, 1.1, 0.62, 0.84], _row
 
 With :math:`C_4(r) = \sqrt{2 / (r - 1)}\,\Gamma(r / 2) / \Gamma((r - 1) / 2)`,
 the Weibull shape is multiplied by :math:`C_4^{3.5}` (median) or

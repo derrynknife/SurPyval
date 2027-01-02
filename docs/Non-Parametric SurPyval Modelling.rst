@@ -1145,10 +1145,10 @@ When the data cannot identify the curve
 
 Be aware, though, that the truncated NPMLE is a delicate object: on some data it does not exist
 (the likelihood only approaches its supremum on the boundary) or is not unique -- the data simply
-do not pin down a unique curve. Which applies is a property of the data, and SurPyval decides it
-before the EM runs and warns rather than silently returning a meaningless curve:
+do not pin down a unique curve. Which applies is a property of the data. Where there is no best
+curve, SurPyval refuses the data and says why. Otherwise the model says what is known:
 
-- ``npmle`` is ``'exists'`` (which does not promise that no other curve is as likely: ``model.maximum_check()`` of a Kaplan-Meier Turnbull says whether that is known), ``'not unique'`` (with a warning: some probability is left free, so many curves fit equally well), ``'does not exist'`` (with a warning that the estimate is not identifiable) or ``'undetermined'`` (windows truncated on both sides together with censoring, where the structure alone does not decide);
+- ``npmle`` is ``'exists'`` (there is a best curve, and none near it is as likely), ``'not unique'`` (many curves fit equally well, and this is one of them: a warning says so, and where the curve is free) or ``'undetermined'`` (one of the two is not settled, and a warning says why: it happens mostly with units truncated on both sides, some of them censored);
 - ``degenerate`` is set, with a warning, if the survival estimate collapses (for example all probability mass escaping below every entry time);
 - ``exploitable_mass`` is the share of the fitted mass in pieces where mass never lowers the likelihood: some item could have failed there, and every item whose truncation window covers the piece could have too. It is a diagnostic; its size depends on how far the EM got, so the warnings follow ``npmle``;
 - ``converged`` is ``False`` if the EM ran out of iterations (with a warning saying so, unless one of the more specific warnings above was raised instead).
@@ -1163,13 +1163,11 @@ six items are left censored and every item has a different entry time:
     x_ni = [2, 3, 4, 5, 6, 7]
     c_ni = [-1, 0, 0, -1, 0, 0]
 
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        bad = TB.fit(x=x_ni, c=c_ni, tl=np.linspace(0.1, 1.0, 6),
-                     turnbull_estimator='Kaplan-Meier')
-    print(caught[0].message.args[0].split(' (')[0] + ' ...')
-    print('npmle:', bad.npmle, ' converged:', bad.converged)
-    print('sf:', bad.sf([2, 4, 6]).round(4))
+    try:
+        TB.fit(x=x_ni, c=c_ni, tl=np.linspace(0.1, 1.0, 6))
+    except ValueError as error:
+        refusal = str(error)
+        print(refusal)
 
     good = TB.fit(x=x_ni, c=c_ni, tl=0.5, turnbull_estimator='Kaplan-Meier')
     print('common entry time, sf:', good.sf([2, 4, 6]).round(4))
@@ -1177,20 +1175,48 @@ six items are left censored and every item has a different entry time:
 The first left censored item could have failed in (0.1, 0.28], before anyone else entered, and
 nobody who had entered by 0.28 is known to have survived it. Pushing the hazard there towards one
 raises that item's likelihood and costs the others nothing (their likelihoods are conditional on
-their own entry), so the likelihood has no maximum: nearly all of the mass has been pushed there and
-the survival curve has collapsed. Raising ``max_iter`` would not help. With a common entry time the
+their own entry), so the likelihood has no maximum: a search would push nearly all of the mass there,
+and the curve would collapse. With a common entry time the
 same data fit without complaint. Treat any Turnbull estimate that came with a warning with suspicion.
 Data that do identify the curve, such as exact failures with right truncation or with staggered
-entry (unless everyone at risk at some time fails before the next item enters), fit without the
-warning; the section *What the data cannot tell you* of :doc:`Non-Parametric Estimation` gives the
+entry (unless everyone at risk at some time fails before the next item enters), are not refused;
+the section *What the data cannot tell you* of :doc:`Non-Parametric Estimation` gives the
 conditions and where they come from.
+
+With late entry the data can also fix only how some parts of the curve compare. Below, 55 items were
+watched from the start, 82 from 4 and 68 from 7.5:
+
+.. jupyter-execute::
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        free = TB.fit(
+            x=[12.5, 12.5, [4, 6.5], 6.5, [7.5, 8.5], 8.5],
+            c=[-1, 1, 2, 1, 2, 1],
+            n=[50, 5, 12, 70, 12, 56],
+            tl=[0, 0, 4, 4, 7.5, 7.5],
+            turnbull_estimator='Kaplan-Meier',
+        )
+    print(free.npmle)
+    print(caught[0].message)
+
+They say that 5 of 55 outlive 12.5, that 70 of 82 of those alive at 4 outlive 6.5, and that 56 of 68 of
+those alive at 7.5 outlive 8.5. Nothing says how many are alive at 4 or at 7.5. So these three shares can
+be read off the curve, and its values at 4, 6.5, 7.5 and 8.5 cannot. A probability plot
+(``how='MPP', heuristic='Turnbull'``) uses every value, so it refuses such data. A maximum likelihood fit
+needs no such curve. With ``solve=True`` both show the range that the best curves allow: ``Turnbull.fit`` the
+lowest and the highest survival at each age (:doc:`Non-Parametric Estimation`), and the plot the lowest and
+the highest of the line's parameters (:doc:`Parametric Estimation`).
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
+    assert free.npmle == 'not unique' and '4, 6.5, 7.5 and 8.5' in str(caught[0].message)
+    _s = free.sf([4, 6.5, 7.5, 8.5, 12.5])
+    assert np.allclose([_s[4], _s[1] / _s[0], _s[3] / _s[2]], [5 / 55, 70 / 82, 56 / 68], atol=1e-3)
     assert np.isclose(np.linspace(0.1, 1.0, 6)[1], 0.28)
-    assert bad.npmle == 'does not exist' and bad.sf(2) < 0.01
+    assert 'has no maximum' in refusal
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         TB.fit(x=x_ni, c=c_ni, tl=0.5, turnbull_estimator='Kaplan-Meier')

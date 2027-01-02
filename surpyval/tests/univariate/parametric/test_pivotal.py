@@ -6,6 +6,7 @@ maximum-likelihood fit. Their reference checks are in
 
 import json
 import pickle
+import re
 
 import numpy as np
 import pytest
@@ -401,6 +402,58 @@ def test_rba_stretches_the_normal_sigma():
 def test_rba_refusals(make, match):
     with pytest.raises(ValueError, match=match):
         make().rba()
+
+
+@pytest.mark.parametrize("dist", [sp.Weibull, sp.LogNormal, sp.Normal])
+@pytest.mark.parametrize("basis", ["median", "mean"])
+@pytest.mark.parametrize(
+    "x, c, n, counts",
+    [
+        (X, [-1, *[0] * 9], [2, *[1] * 9], "2 units found.* and 0 failed"),
+        ([[20, 30], *X[1:]], [2, *[0] * 9], None, "0 units found.* and 1 fa"),
+        (
+            [[0, 50], [50, 90], [90, 150], 150],
+            [2, 2, 2, 1],
+            [2, 5, 2, 1],
+            "and 9 fa",
+        ),
+    ],
+)
+def test_issue_2567_rba_refuses_failures_at_unknown_ages(
+    dist, basis, x, c, n, counts
+):
+    # Its factors are for failures at known ages. A saved model is refused
+    # too. (The (log)normal's one basis is the default.)
+    args = ("mean",) if basis == "mean" and dist is sp.Weibull else ()
+    model = dist.fit(x, c=c, n=n)
+    back = sp.from_dict(json.loads(json.dumps(model.to_dict(with_data=True))))
+    for fitted in (model, back):
+        with pytest.raises(ValueError, match="at known ages") as error:
+            fitted.rba(*args)
+        assert re.search(counts, str(error.value))
+        assert "Use the fit as it is, and its bounds" in str(error.value)
+
+
+def test_issue_2567_rba_of_exact_failures_and_running_units_is_unchanged():
+    # The factors before the refusal: 8 failures, C4(8) = 0.9650304561
+    n = [1, 1, 3, 1, 1, 1, 1, 4, 1, 1]  # seven units running, 8 failures
+    for dist, basis, factor in (
+        (sp.Weibull, "median", 0.9650304561**3.5),
+        (sp.Weibull, "mean", 0.9650304561**6),
+        (sp.LogNormal, "median", np.sqrt(8 / 7) / 0.9650304561),
+        (sp.Normal, "median", np.sqrt(8 / 7) / 0.9650304561),
+    ):
+        model = dist.fit(X, c=C_MIXED, n=n)
+        adjusted = model.rba(basis)
+        np.testing.assert_allclose(
+            adjusted.params, model.params * [1.0, factor], rtol=1e-9
+        )
+        assert adjusted.bias_adjustment == f"rba ({basis}, 8 failures)"
+        # an interval that is one age is a failure at that age
+        pairs = dist.fit(xl=X, xr=np.where(C_MIXED == 1, np.inf, X), n=n)
+        np.testing.assert_allclose(
+            pairs.rba(basis).params, adjusted.params, rtol=1e-9
+        )
 
 
 def test_rba_basis_refusals():

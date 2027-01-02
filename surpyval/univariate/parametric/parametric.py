@@ -113,6 +113,7 @@ if TYPE_CHECKING:
 
     from ._bound_check import BoundCheck
     from ._coverage_check import CoverageCheck
+    from .fitters.line_range import LineRange
 
 # Shared inputs for the confidence-bound computations: the fitted parameter
 # vector ``phi_hat`` (core params plus any LFP/ZI parameters), its covariance
@@ -257,7 +258,8 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
 # once: the bisection's next 10 levels (see ``_first_reaching``).
 _QUANTILE_BLOCK = 2**10 - 1
 #: The bound methods that take ``method="pivotal"`` on a fit that has
-#: it (:meth:`Parametric._offers_pivotal`).
+#: it (:meth:`Parametric._offers_pivotal`), and ``method="guaranteed"``
+#: (``_guaranteed.refusal``).
 _PIVOTAL_BOUNDS = ("param_cb", "cb", "quantile_cb")
 # How a model without its data came to be, in a refusal.
 _WITHOUT_DATA = (
@@ -983,6 +985,11 @@ class Parametric(
     #: Whether ``maximum`` is ``"local maximum"`` because the likelihood has
     #: no upper limit, whatever the data (``fitters.no_ceiling``)
     _no_highest_point: bool = False
+    #: How far the lines of a probability plot reach over all the most likely
+    #: Turnbull curves, of a fit with ``solve=True``
+    _line_range: "LineRange | None" = None
+    # Whether the fit was asked for with ``solve=True``
+    _solve: bool = False
     #: What :attr:`other_peaks` lists
     _other_peaks: tuple[_peaks.OtherPeak, ...] = ()
     gamma: float
@@ -1279,6 +1286,10 @@ class Parametric(
         out.maximum_gap = restored_gap(model_dict)
         out._other_peaks = _peaks.from_entry(model_dict)
         out._restore_optima(model_dict)
+        if model_dict.get("line_range") is not None:
+            from .fitters.line_range import LineRange
+
+            out._line_range = LineRange.from_dict(model_dict["line_range"])
         out._no_highest_point = bool(model_dict.get("no_highest_point"))
         # Whether the fit had no maximum, so that the bounds of a model
         # restored without its data refuse (#1862); a dict written before
@@ -1428,6 +1439,7 @@ class Parametric(
         out["maximum"] = self.maximum
         out.update(gap_entry(self.maximum_gap))
         out.update(self._optima_to_save(with_data and self.data is not None))
+        out.update(self._range_to_save())
         out.update(
             {"no_highest_point": True} if self._no_highest_point else {}
         )
@@ -1682,6 +1694,11 @@ class Parametric(
     #: The simulated fits drawn for ``method="pivotal"``
     #: (``_pivotal.pivots``), by ``(n_sim, random_state)``; not pickled.
     _pivotal_draws: dict | None = None
+
+    #: What the deals of ``method="guaranteed"`` came to
+    #: (``_guaranteed._kept_evidence``), by seed; pickled, so that the bounds
+    #: stay those of one region
+    _guaranteed_draws: "dict | None" = None
 
     #: The small-sample adjustment applied by :meth:`rba` (``None`` for
     #: any other model).
@@ -2092,10 +2109,26 @@ class Parametric(
         in three), and the (log)normal ``sigma`` comes out too small. The
         adjustment shrinks the shape (or stretches ``sigma``) by a factor
         that depends only on the number of failures ``r`` and tends to 1
-        as ``r`` grows, so that the estimate is as often above the truth
-        as below it (``basis="median"``, the RBA), or right on average
+        as ``r`` grows, so that on a complete sample (every unit failed,
+        at a known age) the estimate is about as often above the truth as
+        below it (``basis="median"``, the RBA), or about right on average
         (``basis="mean"``). It moves the point estimate only; it is not a
         bound, and it removes a bias of the estimate, not its spread.
+
+        The factors are derived for complete samples. Where many units
+        are still running the adjustment removes most of the bias, not
+        all. With 10 failures the Weibull shape is, in the median, 1.11
+        times the truth if 10 units were tested and 1.15 times if 100
+        were; after the adjustment it is 1.00 and 1.04 times (simulated,
+        tests stopped at the last of those failures). Units found failed
+        (``c=-1``) or failed in an interval (``c=2``) have no known age,
+        so data with any are refused.
+
+        It adjusts the shape, not the lives. An early life read from the
+        adjusted model, such as the B10, is not nearer the truth: in the
+        same simulation the typical (root mean square) error of its log
+        went from 0.74 to 0.78 with 10 units, and from 0.33 to 0.42 with
+        100. Read lives, and their bounds, from the fit itself.
 
         With :math:`C_4(r) = \sqrt{2 / (r - 1)}\,\Gamma(r / 2) /
         \Gamma((r - 1) / 2)`, the Weibull shape is multiplied by
@@ -2103,7 +2136,7 @@ class Parametric(
         and the (log)normal ``sigma`` by :math:`\sqrt{r / (r - 1)} / C_4`
         (which makes a complete sample's ``sigma`` the mean-unbiased
         :math:`s / C_4`); the other parameter is kept. ``r`` counts the
-        units that were not right censored. These are R ``WeibullR``'s
+        failures. These are R ``WeibullR``'s
         ``rba`` factors and its ``"mle-rba"`` fit, which applies them to
         maximum-likelihood fits only, as here (Abernethy, *The New
         Weibull Handbook*, 5th ed., chapter 5); the factors are exact
@@ -2129,8 +2162,10 @@ class Parametric(
         ValueError
             For a fit that is not a plain two-parameter maximum-likelihood
             fit of the Weibull, LogNormal or Normal (an offset, ``lfp``,
-            ``zi``, weights, truncation, a fixed shape), or with fewer
-            than 3 failures: the message says what to use instead.
+            ``zi``, weights, truncation, a fixed shape), for data with
+            units found failed (``c=-1``) or failed in an interval
+            (``c=2``), or with fewer than 3 failures: the message says
+            what to use instead.
 
         Examples
         --------
@@ -2616,6 +2651,8 @@ class Parametric(
                 out += maximum_line(self)
             if self._no_highest_point and not (self.lfp or self.zi):
                 out += _MPS_HAS_ONE
+            if self._line_range is not None:
+                out += f"\nRange               : {self._range_in_words()}"
             data_line = self._data_repr()
             if data_line:
                 out += f"\nData                : {data_line}"
@@ -2652,6 +2689,20 @@ class Parametric(
             return out
         else:
             return "Unable to fit values"
+
+    def _range_table(self, at: "npt.ArrayLike | None" = None) -> Any:
+        """The table of ``solution.range()``; ``None`` without one."""
+        found = self._line_range
+        return None if found is None else found.table(at)
+
+    def _range_to_save(self) -> dict:
+        """The entry of a saved model (informational)."""
+        found = self._line_range
+        return {} if found is None else {"line_range": found.to_dict()}
+
+    def _range_in_words(self) -> str:
+        found = self._line_range
+        return "" if found is None else found.in_words()
 
     def _lfp_at_bound(self) -> bool:
         """Whether a fitted limited-failure proportion is at its upper
@@ -3011,6 +3062,22 @@ class Parametric(
           at the ends of the parameter's interval. A maximum-likelihood
           fit with no offset, limited failure population, zero inflation
           or hazard ratio only.
+        - ``"guaranteed"`` -- for a ``Weibull``: a bound that holds the
+          true value with a chance of **at least** ``1 - alpha_ci``, with
+          any number of units, where ``"lr"`` holds it with about that
+          chance, and with few units less. About twice as wide as
+          ``"lr"`` with 20 units or more, and wider than that for the
+          quantiles of fewer. Failures at known ages, units still
+          running, found failed or failed between two ages; not with
+          truncation, an offset, a fixed parameter or weights yet. Also
+          on ``cb`` (``sf``, ``ff`` and ``Hf``) and ``quantile_cb``, and the
+          bounds of all of them hold together, with the same whole number as
+          ``random_state`` or with none. The units are dealt into parts at
+          random, once for a model and such a ``random_state``, which moves the
+          bound a little. It is for units that are watched until ages that have
+          nothing to do with when they or others fail: for a test that is
+          stopped at a failure use ``"exact"``. See
+          :doc:`/proofs/guaranteed_bounds`.
 
         The probability ``p`` of a ``Bernoulli``,
         ``FixedEventProbability`` or ``Binomial`` fit is bounded from its
@@ -3058,7 +3125,8 @@ class Parametric(
             ``"two-sided"`` (the default), ``"upper"`` or ``"lower"``.
         method : str, optional
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"``, ``"bca"``,
-            ``"pivotal"`` or ``"exact"``, as above; ``"exact"`` (the
+            ``"pivotal"``, ``"exact"`` or ``"guaranteed"``, as above;
+            ``"exact"`` (the
             default), ``"wald"``, ``"lr"``, ``"jeffreys"``, ``"bootstrap"``
             or ``"bca"`` for the probability models (the bootstrap
             resamples their trials).
@@ -3066,8 +3134,8 @@ class Parametric(
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
-            The seed of the bootstrap's resamples or the pivotal bound's
-            simulations.
+            The seed of the bootstrap's resamples, the pivotal bound's
+            simulations or the guaranteed bound's deals.
         n_sim : int, optional
             The number of simulated fits, with ``method="pivotal"``.
             Defaults to 9999, for which ``(n_sim + 1) a`` is a whole number
@@ -3121,6 +3189,13 @@ class Parametric(
 
             return _pivotal.param_cb_pivotal(
                 self, name, alpha_ci, bound, n_sim, random_state
+            )
+        if self._is_guaranteed(method):
+            check_option("bound", bound, BOUNDS)
+            from . import _guaranteed
+
+            return _guaranteed.param_cb(
+                self, name, alpha_ci, bound, random_state
             )
         if self._is_exact("param_cb", method, bootstrap=True):
             check_option("bound", bound, BOUNDS)
@@ -5171,13 +5246,18 @@ class Parametric(
             :meth:`param_cb`'s ``"exact"``: the function at the ends of
             the parameter's exact interval, on ``sf``, ``ff``, ``Hf`` and
             ``hf``, which are monotone in it; not on ``df``, which is not.
+            ``"guaranteed"``, for a ``Weibull``: the truth is held with a
+            chance of at least ``1 - alpha_ci``, with any number of units
+            (see :meth:`param_cb`); on ``sf``, ``ff`` and ``Hf``. The bounds
+            at all ``x`` hold together, so they are a band for the curve.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
-            The seed of the bootstrap's resamples or the pivotal bound's
-            simulations; the pivotal fits are kept on the model for an
-            integer seed, as the refits are.
+            The seed of the bootstrap's resamples, the pivotal bound's
+            simulations or the guaranteed bound's deals; the pivotal fits
+            are kept on the model for an integer seed, as the refits are, and
+            what the deals gave also without a seed.
         n_sim : int, optional
             The number of simulated fits, with ``method="pivotal"``.
             Defaults to 9999, for which ``(n_sim + 1) a`` is a whole number
@@ -5220,6 +5300,11 @@ class Parametric(
             )
         self._refuse_unbounded_fit(method)
         self._refuse_probability_model("cb")
+        if self._is_guaranteed(method):
+            check_option("bound", bound, BOUNDS)
+            from . import _guaranteed
+
+            return _guaranteed.cb(self, t, on, alpha_ci, bound, random_state)
         if self._is_exact("cb", method, bootstrap=True):
             check_option("bound", bound, BOUNDS)
             return self._cb_exact(t, on, alpha_ci, bound)
@@ -5372,12 +5457,15 @@ class Parametric(
             ``"exact"``, for the families and data of
             :meth:`param_cb`'s ``"exact"``: the quantile at the ends of
             the parameter's exact interval.
+            ``"guaranteed"``, for a ``Weibull``: the truth is held with a
+            chance of at least ``1 - alpha_ci``, with any number of units
+            (see :meth:`param_cb`).
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
-            The seed of the bootstrap's resamples or the pivotal bound's
-            simulations.
+            The seed of the bootstrap's resamples, the pivotal bound's
+            simulations or the guaranteed bound's deals.
         n_sim : int, optional
             The number of simulated fits, with ``method="pivotal"``.
             Defaults to 9999, for which ``(n_sim + 1) a`` is a whole number
@@ -5461,6 +5549,12 @@ class Parametric(
 
             return _pivotal.quantile_cb_pivotal(
                 self, probs, alpha_ci, bound, n_sim, random_state
+            )
+        if self._is_guaranteed(method):
+            from . import _guaranteed
+
+            return _guaranteed.quantile_cb(
+                self, probs, alpha_ci, bound, random_state
             )
         kind = self._boot_kind(method)
         if self.dist.discrete and not kind:
@@ -6562,6 +6656,12 @@ class Parametric(
         probability-plotting fit (``_pivotal``)."""
         return isinstance(method, str) and method.lower() == "pivotal"
 
+    @staticmethod
+    def _is_guaranteed(method: Any) -> bool:
+        """Whether ``method`` asks for the bound that holds at least its
+        level (``_guaranteed``)."""
+        return isinstance(method, str) and method.lower() == "guaranteed"
+
     def _offers_pivotal(self) -> bool:
         """Whether this fit has the pivotal bound (``_pivotal``): a plain
         probability-plotting fit of a location-scale family, with every
@@ -6592,7 +6692,9 @@ class Parametric(
     def _mpp_offered(self, name: str) -> tuple[str, ...]:
         """The bounds ``name`` gives a probability-plotting fit: the
         bootstrap's, and the pivotal bound where :meth:`_offers_pivotal`
-        (#1657)."""
+        (#1657). Refused for a line that the data do not settle."""
+        if self._line_range is not None and self._line_range.many:
+            raise self._unsettled_line_error(name)
         offered: tuple[str, ...] = ("bootstrap", "bca")
         if name in _PIVOTAL_BOUNDS and self._offers_pivotal():
             offered += ("pivotal",)
@@ -6618,8 +6720,11 @@ class Parametric(
     ) -> str:
         """``method`` as :func:`check_bound_method` reads it, for the
         bound method ``name``."""
-        from . import _exact
+        from . import _exact, _guaranteed
 
+        if self._is_guaranteed(method):
+            # (the three that have it hand over before they ask)
+            raise _guaranteed.refused(self, name)
         if self.data is None and self._weibayes_alpha_ci is None:
             # (a weibayes model's refusals say what it is, below)
             return self._bound_kind_without_data(name, method, bootstrap)
@@ -6668,6 +6773,8 @@ class Parametric(
             and (asked in offered or _exact.data_allow(self))
         ):
             offered += ("exact",)
+        if name in _PIVOTAL_BOUNDS and _guaranteed.refusal(self) is None:
+            offered += ("guaranteed",)
         # (the alternative an 'exact' refusal names is one this fit has)
         why = _exact.refusal(self)
         exact: Any = why
@@ -6805,6 +6912,13 @@ class Parametric(
             return
         raise self._no_bounds_error()
 
+    def _unsettled_line_error(self, name: str) -> ValueError:
+        return ValueError(
+            f"{self.dist.name}.{name} has no bound here: "
+            f"{self._bootstrap_refusal}. model.solution.range() says how far "
+            "the line is open. For bounds fit with how='MLE'."
+        )
+
     def _no_bounds_error(self) -> ValueError:
         """The refusal of a bound on a model that was not fitted by MLE.
 
@@ -6813,6 +6927,8 @@ class Parametric(
         bare "Only MLE" message does not clear up."""
         from ._bootstrap import REFIT_METHODS
 
+        if self._line_range is not None and self._line_range.many:
+            return self._unsettled_line_error("cb")
         message = "Only MLE has confidence bounds"
         if self.data is None and self._weibayes_alpha_ci is None:
             # (every bound it could have needs the data: say so, #1693)

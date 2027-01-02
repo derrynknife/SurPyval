@@ -132,6 +132,55 @@ end points) or when an MLE fit struggles. Use **MPP** when you want a quick,
 visual, assumption-light fit, or a starting point. **MSE** and **MOM** are
 useful cross-checks and fall-backs.
 
+**Data that do not settle the line.** With ``heuristic="Turnbull"`` the plot goes through Turnbull's
+estimate, and truncated data can have many such curves that are all the most likely (:doc:`Non-Parametric
+Estimation`). Each has a line of its own, so the fit is refused. With ``solve=True`` SurPyval works out how
+far these lines reach. Here 50 of 55 units watched from 0 had failed by 12.5, 12 of 82 watched from 4 had
+failed by 6.5, and 12 of 68 watched from 7.5 had failed by 8.5:
+
+.. code-block:: python
+
+    model = surv.Weibull.fit(
+        x=[12.5, 12.5, [4, 6.5], 6.5, [7.5, 8.5], 8.5],
+        c=[-1, 1, 2, 1, 2, 1],
+        n=[50, 5, 12, 70, 12, 56],
+        tl=[0, 0, 4, 4, 7.5, 7.5],
+        how="MPP", heuristic="Turnbull", solve=True,
+    )
+    print(model.solution.range()[["lower", "upper"]])
+
+.. code-block:: text
+
+                 lower      upper
+    parameter
+    alpha      0.03286  10.608201
+    beta       0.14973        inf
+
+These data say next to nothing about the line, and a single fit would have hidden it. The shape has no
+upper limit: some of the best curves have next to no failures by 4, the log of their cumulative hazard there
+falls without end, and the line gets steeper and steeper. The fit's warning says so, with the age. On other
+data the range can be narrow, and the line is then as good as settled. How to read it:
+
+- ``lower`` and ``upper`` are the ends that were found, and ``at_least`` and ``at_most`` what no line is beyond.
+  They agree to about six digits unless the search ran out of its allowance of work; the true end is then
+  between the two. ``lower_reached`` and ``upper_reached`` say whether some curve's line is at the end, or they
+  only come near to it.
+- The points are at the ages at which some best curve has failures. A curve without any at one of them counts
+  as the limit of curves with fewer and fewer there.
+- The line is drawn through the most likely curve itself, as with ``turnbull_estimator="Kaplan-Meier"``. The
+  default, Fleming-Harrington, works another curve out from one of them. Where the data settle the curve the
+  fit is the same as without ``solve=True``, and the range has no width.
+- ``model.params`` are of one of the lines. It goes through the curve that would also be the most likely one if,
+  at each of these ages, two more units had been watched, one that failed then and one that outlived it. (With
+  right truncation: one that failed then and one that had failed before.) That rule names exactly one curve for
+  any data, and the curve does not depend on where a search stopped. But it is a convention, and not something
+  that the data say.
+- It is for late entry or for right truncation, with ``rr="y"``, and for the families with a place and a spread, or a
+  scale and a shape, on this paper. Anything else is refused with the reason. So are confidence bounds.
+
+:doc:`Theorems 47 to 49 <proofs/nonparametric>` have the argument, which Lean has not checked. ``how="MLE"`` needs no
+such curve, and is the better choice for data like these.
+
 Method of Moments (MOM)
 -----------------------
 
@@ -551,7 +600,10 @@ unit's probability over the times where it could have failed. Truncation
 changes the risk set rather than the ranks, so left-truncated data needs one of
 the estimators (``'Nelson-Aalen'``, ``'Kaplan-Meier'``,
 ``'Fleming-Harrington'`` or ``'Turnbull'``) and right-truncated data needs
-``'Turnbull'``. The Turnbull estimator is expensive, so when
+``'Turnbull'``. With truncation the data can leave
+Turnbull's curve open: there is no best one, or many are equally good. The line would
+then depend on where a search stopped, so the fit is refused, and ``how='MLE'``, which needs
+no such curve, is the one to use. The Turnbull estimator is expensive, so when
 ``heuristic='Turnbull'`` is asked for data with no left or interval censoring
 and no right truncation, SurPyval uses the estimator named by
 ``turnbull_estimator`` (Fleming-Harrington by default) directly, which is
@@ -741,6 +793,17 @@ cases ``model.maximum_check()`` says "not known", and the answer is the best of 
 where a law that jumps at one age or two is as near the points as any Weibull, as it can be
 where every failure is known by an interval and all of them overlap, and where the work allowed runs out, as it can with ages that
 span many powers of ten.
+
+Units seen through windows (``tl``, ``tr``) are looked at in the same way (Theorem 48 of the same
+page). The chance is then that of failing by an age given the window, and it changes its form as
+the offset passes each start of a window, so there is more to look over: a fit takes
+about a second, and some take several. The best offset can be the start of a window. There can be other laws that
+the Weibulls come ever nearer to, and the warning names the one: a hazard that falls as one over
+the age from the offset, say, where the shape falls to 0. ``maximum_check()`` says "not known" in
+the two cases above, where a limit is as near the points as the best Weibull, and where the sum of squares of the
+answer, worked out a second time in more digits, does not agree with the first. Two ages that are all but the same, as an entry just before a
+failure, are told apart as far as their numbers are. The work runs out most often where
+the windows have ends (``tr``); ``maximum_check()`` has ten times as much of it as the fit had.
 
 Maximum Likelihood Estimation (MLE)
 -----------------------------------
@@ -1226,6 +1289,28 @@ worth knowing what they are, because they explain the warnings you may see.
    46% live to 100 and not 8%. It is not the probability that an optimum is
    the right one.
 
+   *Confidence bounds with several peaks.* A likelihood-ratio bound keeps
+   the values that some parameters give which are nearly as likely as the
+   fit's. Here those are in two ranges, one round each of two peaks.
+   ``model.cb(100, method="lr")`` gives the one round the fit and warns that
+   there is another. ``solution.bounds`` lists all of them, for a Weibull on
+   truncated data:
+
+   .. jupyter-execute::
+
+    model.solution.bounds("sf", at=100)
+
+   So with 95% confidence the share that lives to 100 is between 1% and 18%,
+   or between 29% and 65%. The values between the two are ruled out, and the
+   data cannot say which of the two ranges is right. ``optima`` names the
+   peaks whose value is in a range, and ``checked`` says that both ends were
+   shown to be ends. Take ``"qf"`` for the age by which a share has failed,
+   ``"ff"`` or ``"Hf"``, or ``"alpha"`` or ``"beta"``. A range can hold no peak
+   at all: its parameters get more likely all the way to a simpler law that no
+   Weibull is. The peaks and those laws are all that there is to start from, so
+   no range is missed (:doc:`/proofs/every_range`), and where that could not be
+   shown a warning says so.
+
    *The best of several peaks, without a search.* For a Weibull, a Gumbel, a
    GumbelLEV and a Gompertz, ``fit(..., solve=True)`` works the answer out,
    whatever the number of peaks and in any windows. It cuts the shapes into pieces, and for
@@ -1338,6 +1423,16 @@ worth knowing what they are, because they explain the warnings you may see.
    different ages, where a search takes 0.3, and 3 seconds on 1,000. After a
    search ``model.maximum_check()`` and ``solution.count_optima()`` say the
    same on request.
+
+   A fit without ``solve=True`` looks for a higher peak as well. It reads the
+   slope of the likelihood at some 50 offsets, from far below the data to
+   close to the first failure, each with its best scale and shape, and goes to
+   the highest peak that it sees. The highest can be a narrow one next to the
+   first failure, which a search from farther out passes by: of 17 data sets
+   with two peaks or more, made for the purpose, the search alone stopped
+   short on 11, and with the look on none. It takes some 10 to 20 milliseconds on up to 300
+   ages. Two peaks between the same two offsets are not seen, so nothing is
+   claimed of it.
 
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is

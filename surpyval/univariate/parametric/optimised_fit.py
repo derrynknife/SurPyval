@@ -52,7 +52,12 @@ from ._fit_inputs import FitInputsMixin, normalise_how
 from ._maximum_exists import read_data
 from ._optima import count_at_once
 from ._other_peaks import keep_peaks, warn_of_a_near_one
-from ._solve import refuse_a_search, solved_fit, tell_besides
+from ._solve import (
+    refuse_a_search,
+    solved_fit,
+    tell_besides,
+    tell_the_range,
+)
 from ._start_stop import joined_rows
 from ._weighted import searched_neg_ll
 from .fitters import bounds_convert, direct_uniform
@@ -842,7 +847,18 @@ class OptimisedFitMixin(FitInputsMixin):
             not always.) It is never worse than a search: where no member is
             above the best law that the family only comes near to, the fit is
             that of the search, with what it says, and one sentence more. A
-            bootstrap refits by a search. Without it (the default) nothing
+            bootstrap refits by a search. With ``how="MPP",
+            heuristic="Turnbull"`` it is for truncated data that have many
+            curves which are all the most likely, where the fit without it is
+            refused. Each of these curves has a line of its own, and
+            ``model.solution.range()`` gives the lowest and the highest of
+            each parameter over all of them, for a ``Weibull``, ``Normal``,
+            ``LogNormal``, ``Logistic``, ``LogLogistic``, ``Gumbel`` and
+            ``GumbelLEV`` with ``rr="y"``. An end can be infinite, and a
+            warning says why. The model's own parameters are then of the line
+            through one of the curves, chosen by a rule that depends on the
+            data alone (:doc:`/Parametric Estimation`), and it has no
+            confidence bounds. Without it (the default) nothing
             changes.
 
         Returns
@@ -1217,6 +1233,9 @@ turnbull_estimator, hr, solve
         tl, tr = self._clamp_truncation_to_support(t, offset)
 
         # Validate inputs
+        from ..nonparametric._heuristics import canonical_heuristic
+
+        asked = canonical_heuristic(heuristic)
         heuristic = self._validate_fit_inputs(
             surv_data,
             how,
@@ -1237,8 +1256,9 @@ turnbull_estimator, hr, solve
         model = Parametric(self, how, data, offset, lfp, zi)
         model.hr = hr
         model.surv_data = surv_data
+        model._solve = solve
         self._check_fixed_and_init(model, fixed, init, how)
-        fitting_info: dict = {}
+        fitting_info: dict = {"heuristic_asked": asked} if how == "MPP" else {}
 
         # An exact analytic MLE, where one exists for this distribution and
         # this data, is attempted *before* the initial guess and bounds
@@ -1685,6 +1705,7 @@ turnbull_estimator, hr, solve
             make_robust(model)
 
         tell_besides(model, shown)
+        tell_the_range(model, asked)
         return model
 
     def _starts_by_data(self, surv_data: SurpyvalData) -> list[npt.NDArray]:

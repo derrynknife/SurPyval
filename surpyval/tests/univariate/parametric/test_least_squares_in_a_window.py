@@ -225,6 +225,43 @@ def test_the_chance_keeps_its_digits_wherever_the_law_lies(name):
             assert got == pytest.approx(np.array(wanted), abs=1e-13)
 
 
+@pytest.mark.parametrize("name", ["Weibull", *OF_THE_LOG])
+def test_an_offset_keeps_how_far_a_window_is_from_an_age(name):
+    """A start just before an age, or an end just after one: what is between
+    them is not to be lost as the offset is taken from each."""
+    mp = pytest.importorskip("mpmath")
+    x, gamma = np.array([8.0, 8.0, 8.0, 30.0]), -2.086
+    near = np.nextafter(8, 0)
+    seen = Seen(
+        *(x, x, np.array([near, near, 2.0, near])),
+        np.array([INF, np.nextafter(8, 9), np.nextafter(8, 9), INF]),
+    )
+    place, spread = (4.4915, 40.273) if name == "Weibull" else (1.5, 0.025)
+    if name == "LogLogistic":
+        place, spread = np.exp(place), 1 / spread
+
+    with mp.workdps(60):
+        a, b, g = (mp.mpf(float(v)) for v in (place, spread, gamma))
+
+        def after(age):
+            """The chance to live longer."""
+            y = mp.mpf(float(age)) - g
+            if name == "Weibull":
+                return mp.exp(-((y / a) ** b))
+            if name == "LogLogistic":
+                return 1 / (1 + (y / a) ** b)
+            return mp.erfc((mp.log(y) - a) / b / mp.sqrt(2)) / 2
+
+        wanted = []
+        for age, _, start, end in zip(*seen):
+            to = after(end) if np.isfinite(end) else mp.mpf(0)
+            wanted.append((after(start) - after(age)) / (after(start) - to))
+        wanted = np.array([float(each) for each in wanted])
+    got = chance(getattr(sp, name), seen, (place, spread), gamma)
+    assert np.sum((wanted > 0.01) & (wanted < 0.99)) >= 1
+    assert got == pytest.approx(wanted, rel=1e-9)
+
+
 @pytest.mark.parametrize(
     "name, x, options",
     [
@@ -554,7 +591,7 @@ def test_it_goes_to_the_truth_where_the_plain_fit_does_not():
     "name, options",
     [
         ("Weibull", {"fixed": {"beta": 2}}),
-        ("Weibull", {"offset": True}),
+        ("LogNormal", {"offset": True}),
         ("Gamma", {}),
         ("Poisson", {}),
         ("DiscreteWeibull", {}),

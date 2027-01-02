@@ -1,6 +1,6 @@
 # other_measures.rst: a fit by moments with an offset, without windows
 
-Read: READY at bd67fc5d7562bf6c6f2a5cb96d7ea91595e9f40d
+Read: READY at 253e5b5603d20171fd63522332e8040edb40dae5
 
 Families: Weibull, Exponential, Rayleigh, Gamma, LogNormal
 

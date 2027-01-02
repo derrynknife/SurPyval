@@ -142,7 +142,9 @@ UNKNOWN = "no-such-method"
 #: or ``credible`` for a Bayesian fit's ``*_cri``) it gathers. Kinds a
 #: bound function offers besides the six are put in the group they are
 #: a version of: ``pivotal`` (a pivot's exact distribution, simulated:
-#: exact for complete location-scale data), the Jeffreys interval (the
+#: exact for complete location-scale data), ``guaranteed`` (at least its
+#: level, by a likelihood-ratio region with a wider cut-off: a column of
+#: its own), the Jeffreys interval (the
 #: equal-tailed interval of the posterior under the Jeffreys prior) and
 #: the simultaneous bands' ``hall-wellner`` and ``nair`` (the Wald band's
 #: critical values, its own column ``band`` as in the survey).
@@ -3838,7 +3840,8 @@ def survey_view(data):
     feasible elsewhere), ``none`` (offered by none, and not built, or
     unexplained), ``refused`` (refused by design everywhere) or ``n/a``.
     ``bca`` and ``parametric_bootstrap`` are columns the survey does not
-    have; ``pivotal`` and ``jeffreys`` are a row's ``also_offers``, as the
+    have; ``pivotal``, ``guaranteed`` and ``jeffreys`` are a row's
+    ``also_offers``, as the
     survey shows them. The ``band`` column reads a band row's cells, every
     kind of band, as the other columns read theirs: offered if one is,
     refused by design if every one is. A cell still running at the time
@@ -3929,7 +3932,8 @@ def survey_view(data):
                 for case in cases
                 for row in case["rows"]
                 for kind, c in row["cells"].items()
-                if kind in ("pivotal", "jeffreys") and c["state"] == OFFERED
+                if kind in ("pivotal", "guaranteed", "jeffreys")
+                and c["state"] == OFFERED
             }
         )
         survey_row = {
@@ -3985,6 +3989,7 @@ COLUMN_ORDER = (
     "lr",
     "exact",
     "pivotal",
+    "guaranteed",
     "bootstrap",
     "parametric_bootstrap",
     "bca",
@@ -3999,6 +4004,7 @@ HEADER = {
     "lr": "LR",
     "exact": "exact",
     "pivotal": "pivotal",
+    "guaranteed": "guaranteed",
     "bootstrap": "boot",
     "parametric_bootstrap": "p-boot",
     "bca": "BCa",
@@ -4279,7 +4285,8 @@ def render(data):
         "``bound_type=`` and ``variance=``, are Wald bounds and are listed "
         "with each row), **likelihood ratio** (``lr``; an empirical "
         "likelihood for a non-parametric estimate), **exact** (``exact``, "
-        "and ``pivotal``, a pivot's exact distribution), **bootstrap** "
+        "and ``pivotal``, a pivot's exact distribution), **guaranteed** "
+        "(``guaranteed``, at least its level), **bootstrap** "
         "(``bootstrap``, the case bootstrap, and ``parametric_bootstrap``), "
         "**BCa** (``bca``) and **Bayesian credible** (a Bayesian fit's "
         "``*_cri``, and the Jeffreys interval, the equal-tailed interval "

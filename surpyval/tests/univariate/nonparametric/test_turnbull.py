@@ -17,6 +17,7 @@ from surpyval.tests._helpers import (
 )
 from surpyval.univariate import nonparametric as nonp
 from surpyval.univariate.nonparametric import plotting_positions
+from surpyval.utils.no_maximum import fit_anyway
 
 
 def _left_truncated_sample(n=800, seed=5):
@@ -1008,10 +1009,12 @@ def test_620_the_default_is_the_emicm_without_truncation_and_the_em_with():
     np.testing.assert_array_equal(default.R, emicm.R)
     # with truncation the default is the EM (the EM-ICM does not fit it)
     tl = np.minimum(left, 0.5)
-    truncated = quietly(Turnbull.fit, xl=left, xr=right, tl=tl)
-    em = quietly(
-        Turnbull.fit, xl=left, xr=right, tl=tl, turnbull_algorithm="EM"
-    )
+    # (data with no best curve, which are refused otherwise)
+    with fit_anyway():
+        truncated = quietly(Turnbull.fit, xl=left, xr=right, tl=tl)
+        em = quietly(
+            Turnbull.fit, xl=left, xr=right, tl=tl, turnbull_algorithm="EM"
+        )
     assert truncated.turnbull_algorithm == "EM"
     np.testing.assert_array_equal(truncated.R, em.R)
     with pytest.raises(ValueError, match="untruncated data only"):

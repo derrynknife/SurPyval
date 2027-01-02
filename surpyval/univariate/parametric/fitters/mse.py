@@ -26,12 +26,20 @@ from . import (
     Gradient,
     fallback_minimize,
     nothing_to_search,
+    offset_squares_windows,
     results_of,
     search_floor,
 )
 from ._far_offset import FALLS, far_offset
 from ._least_squares_starts import deeper_start, limit_family
-from .offset_squares import FAR, IN_A_FIT, Look, best_offset, towards
+from .offset_squares import (
+    FAR,
+    IN_A_FIT,
+    NEAR,
+    Look,
+    best_offset,
+    towards,
+)
 from .squares_in_a_window import Seen, curve, seen_points, windowed_fun
 from .squares_proof import best_exists, is_the_least, least_squares_ceiling
 from .windowed_edges import nearest_edge
@@ -205,21 +213,26 @@ def _prove(
     return res, None
 
 
-def _over_every_offset(
-    model: "Parametric", x: npt.NDArray, ff: npt.NDArray
-) -> "Look | None":
+def _over_every_offset(model: "Parametric", seen: Seen) -> "Look | None":
     """What a look over every Weibull with an offset found of these points
-    (``offset_squares``); ``None`` of another family, or with a parameter
-    held. In the fits that others make on their way it is only the lowest
-    answer that is met."""
+    (``offset_squares``, and ``offset_squares_windows`` of units seen through
+    windows); ``None`` of another family, or with a parameter held. In the
+    fits that others make on their way it is only the lowest answer that is
+    met."""
     from .mle import asked_by_a_user
 
     held = len(model.fitting_info["fixed_idx"])
-    if not model.offset or held or x.size > _MOST_PROVEN:
+    if not model.offset or held or seen.x.size > _MOST_PROVEN:
         return None
     alone = asked_by_a_user() and not estimates_only_active()
     first = model.bounds[0][1]
-    return best_offset(model.dist, x, ff, first, most=IN_A_FIT if alone else 0)
+    if seen.windowed:
+        most = offset_squares_windows.IN_A_FIT if alone else 0
+        return offset_squares_windows.best_offset(
+            model.dist, seen, first, most=most
+        )
+    most = IN_A_FIT if alone else 0
+    return best_offset(model.dist, seen.x, seen.p, first, most=most)
 
 
 def _by_a_look(
@@ -249,13 +262,18 @@ def _by_a_look(
     return results
 
 
-def _limit_of_offsets(model: "Parametric", found: Look) -> _Limit:
+def _limit_of_offsets(
+    model: "Parametric", found: Look, windowed: bool = False
+) -> _Limit:
     """The law that the best Weibulls with an offset tend to, where there is
     no best."""
     name = model.dist.name
-    what = towards(found.side, model.bounds[0][1])
+    to = offset_squares_windows.towards if windowed else towards
+    what = to(found.side, model.bounds[0][1])
     if found.side == FAR:
         return found.squares, what, "fit surpyval.Gumbel"
+    if found.side != NEAR:
+        return found.squares, what, _ADVICE.format(name=name)
     advice = (
         f"fit the {name} without an offset, or hold the offset just before "
         "that age with fixed={'gamma': ...}"
@@ -325,8 +343,10 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
     A Weibull, an Exponential, a Rayleigh, a Gumbel and a GumbelLEV, with every
     parameter free and no offset, are not searched for: a look over every
     member and every limit of them (``windowed_squares_proof``) says which has
-    the least sum of squares. The other fits are searched for from the usual
-    start, from the lowest valley of a look over the family and from the
+    the least sum of squares. So does one of a Weibull with an offset
+    (``offset_squares_windows``), which is searched for where it has no best
+    answer or that is not settled. The other fits are searched for from the
+    usual start, from the lowest valley of a look over the family and from the
     maximum-likelihood fit, and the lowest is held against the limits that are
     known."""
     info, dist, offset = model.fitting_info, model.dist, model.offset
@@ -358,6 +378,10 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
     if found is not None and found.exists:
         by = _theorems(dist, True, found.by_limits)
         return _by_a_look(model, found, by)
+    look = _over_every_offset(model, seen)
+    if look is not None and look.exists:
+        by = _theorems(dist, True, offset=True)
+        return _by_a_look(model, look, by)
 
     jac, hess = Gradient(windowed_fun), hessian(windowed_fun)
     free = np.delete(np.arange(len(model.bounds)), fixed)
@@ -403,7 +427,24 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
             there = float(windowed_fun(at, *args))
             if there < res.fun:
                 res.x, res.fun, params = at, there, near
-    limit = _limit_in_windows(model, seen, found, float(res.fun))
+    if look is not None and look.params is not None:
+        # (the lowest that was met, where no more is known)
+        at = np.asarray(info["transform"](look.params), dtype=float)
+        if np.all(np.isfinite(at)) and not res.fun <= look.squares:
+            res.x, res.fun, res.success = at, look.squares, True
+            params = look.params
+    if look is not None and look.exists is False:
+        least = look.squares - (look.short_by or 0.0)
+        if windowed_fun(np.asarray(res.x), *args) < least:
+            # (the limit is not below them all: nothing is said of it)
+            look = look._replace(exists=None, unsure=True)
+    limit: "_Limit | None"
+    law = ""
+    if look is not None and look.exists is False:
+        limit = _limit_of_offsets(model, look, True)
+        law = limit[1]
+    else:
+        limit = _limit_in_windows(model, seen, found, float(res.fun))
     if limit is not None:
         _warn_of_limit(model, params, limit, float(res.fun))
     elif offset:
@@ -414,6 +455,10 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
             f"the squares keep falling towards a law with {found.why}"
         )
         none_by = _theorems(dist, True, found.by_limits)[0]
+        results["_proof"] = replace(proof, theorem=none_by)
+    elif law:
+        proof = MaximumCheck.none(f"the squares keep falling as {law}")
+        none_by = _theorems(dist, True, offset=True)[0]
         results["_proof"] = replace(proof, theorem=none_by)
     return results
 
@@ -473,7 +518,7 @@ def mse(model: "Parametric") -> Any:
     free = np.delete(
         np.arange(len(model.bounds)), model.fitting_info["fixed_idx"]
     )
-    look = _over_every_offset(model, np.asarray(x), np.asarray(F))
+    look = _over_every_offset(model, seen)
     if look is not None and look.exists:
         by = _theorems(dist, offset=True)
         return _by_a_look(model, look, by)

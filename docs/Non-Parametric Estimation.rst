@@ -289,7 +289,7 @@ The NPMLE is a delicate object, and it is worth being clear about what it does *
 
 **Mass outside the observation windows.** With truncation the estimate is conditional: with left truncation it describes survival *given survival to the earliest entry time*; with right truncation it describes the distribution *given failure before the latest truncation time*. There is no information below the smallest left truncation time or above the largest right truncation time, and in effect the estimate assumes that the first value, if left truncated, had a 100% chance of observation, and likewise for the last value if right truncated. Only a parametric model, by assuming a shape, can extrapolate into those regions.
 
-**A likelihood with no maximum.** Under truncation each observation's likelihood is a ratio, the mass of the pieces it could have failed in (its *support*) over the mass of its truncation *window*. The supremum of such a product can lie where some windows carry no mass at all, a limit the parameter space does not contain: the NPMLE then *does not exist*, the EM climbs towards the boundary without settling, and raising ``max_iter`` does not help. Or the likelihood can be flat in some direction, so the maximum exists but is *not unique*. Which applies is a property of the data, not of the fit, and SurPyval decides it before the EM runs; the answer is ``model.npmle``, one of ``"exists"``, ``"not unique"``, ``"does not exist"`` or ``"undetermined"``.
+**A likelihood with no maximum.** Under truncation each observation's likelihood is a ratio, the mass of the pieces it could have failed in (its *support*) over the mass of its truncation *window*. The supremum of such a product can lie where some windows carry no mass at all, a limit the parameter space does not contain: the NPMLE then *does not exist*, the EM climbs towards the boundary without settling, and raising ``max_iter`` does not help. ``Turnbull.fit`` refuses such data before the EM runs. Or the likelihood can be flat in some direction, so the maximum exists but is *not unique*. Which applies is a property of the data, not of the fit; the answer is ``model.npmle``, one of ``"exists"``, ``"not unique"`` or ``"undetermined"``.
 
 The criterion (derived in full in ``surpyval/univariate/nonparametric/_turnbull_npmle.py``) comes from three results:
 
@@ -299,11 +299,46 @@ The criterion (derived in full in ``surpyval/univariate/nonparametric/_turnbull_
 
 The first case of the last result is the collapse seen with left censoring and staggered entry: a left censored observation whose support reaches below the other observations' entry times, where their conditional likelihoods cannot see it. It also covers the delayed-entry Kaplan-Meier that falls to zero when every item at risk fails before the next item enters. The second needs a censored observation whose support runs across the gap: a left or interval censored one, or an item right censored before the next item enters (one item entering at 0 and censored at 1, another entering at 5 and failing at 6: nothing in the data says how much probability lies in :math:`(1, 5]`). With exact and right censored observations only, SurPyval returns the delayed-entry Kaplan-Meier, the maximiser that puts none there. Entering every unit at a common time removes both.
 
-With windows truncated on both sides *and* censored observations none of these arguments applies in full, and existence can depend on the counts, not just on which observation could have failed where. SurPyval reports ``"exists"`` when the first condition holds, ``"does not exist"`` when it finds a piece whose mass always raises the likelihood, looks again without the observations and pieces that decide nothing, and otherwise says ``"undetermined"``; then the EM's convergence is the guide. For interval censored data with left truncation, Hudgens [Hudgens2005np]_ gives a necessary and sufficient condition for existence; the one-sided result above was derived and checked numerically on its own, not transcribed from that paper.
+With windows truncated on both sides *and* censored observations none of these arguments applies in full, and existence can depend on the counts, not just on which observation could have failed where. SurPyval reports ``"exists"`` when the first condition holds, ``"does not exist"`` when it finds a piece whose mass always raises the likelihood, looks again without the observations and pieces that decide nothing, and otherwise says ``"undetermined"``, with a warning. For interval censored data with left truncation, Hudgens [Hudgens2005np]_ gives a necessary and sufficient condition for existence; the one-sided result above was derived and checked numerically on its own, not transcribed from that paper.
 
-SurPyval warns when the verdict is ``"does not exist"`` (the estimate is not identifiable) or ``"not unique"``. On 240 simulated samples of 30 left truncated observations with every kind of censoring, the verdict agreed with what the EM does every time: all 63 with ``"does not exist"`` drifted to the boundary (the smallest window mass shrinking tenfold or more between 1,000 and 10,000 iterations), the one ``"not unique"`` sample settled in different places from different starts with the same likelihood, and the 176 with ``"exists"`` did not drift. The share of the fitted mass on pieces that some observation gains from and none pays for, still reported as ``exploitable_mass``, ranged from 0.11 to 0.99 on the samples whose NPMLE does not exist, which is why it no longer decides the warning.
+SurPyval refuses the data when the verdict is ``"does not exist"``, and warns when it is ``"not unique"`` or ``"undetermined"``. On 240 simulated samples of 30 left truncated observations with every kind of censoring, the verdict agreed with what the EM does every time: all 63 with ``"does not exist"`` drifted to the boundary (the smallest window mass shrinking tenfold or more between 1,000 and 10,000 iterations), the one ``"not unique"`` sample settled in different places from different starts with the same likelihood, and the 176 with ``"exists"`` did not drift. The share of the fitted mass on pieces that some observation gains from and none pays for, still reported as ``exploitable_mass``, ranged from 0.11 to 0.99 on the samples whose NPMLE does not exist, which is why it no longer decides the warning.
 
-"Exists" rules out the free directions above, not every ambiguity. Besides the placement of mass inside a piece, truncated data can have a ridge of maxima with the same likelihood; two of those 176 samples did. Three units are enough for one: one found failed at 2, one last seen running at 1, and one first watched at 1 and still running at 2. They say that half the units outlive 2, and nothing of the survival at 1 but that it is a half or more. (:doc:`Theorem 26 <proofs/nonparametric>` is the exact condition for a single best answer with late entry.) Without truncation there is none: the masses of the innermost intervals are the same at every maximum (on uniqueness see also [GentlemanGeyer1994np]_).
+**A curve that is fixed only in part.** The conditions above do not see every free direction. Truncated data can have a ridge of maxima with the same likelihood; two of those 176 samples did. Three units are enough for one: one found failed at 2, one last seen running at 1, and one first watched at 1 and still running at 2. They say that half the units outlive 2, and nothing of the survival at 1 but that it is a half or more. (:doc:`Theorem 26 <proofs/nonparametric>` is the exact condition for a single best answer with late entry.) The likelihood depends on the curve only through a few products of its steps, and where other steps give the same products the curve is free. SurPyval looks for such steps at the maximum and then says ``"not unique"``, with the times at which the survival is free (Theorem 43 on that page, which Lean has not checked). With windows truncated on both sides and censored units it can stay open, and ``npmle`` is ``"undetermined"``. Without truncation there is none: the masses of the innermost intervals are the same at every maximum (on uniqueness see also [GentlemanGeyer1994np]_).
+
+**How much is left open?** ``Turnbull.fit(..., solve=True)`` works out, at each age, the lowest and the highest survival among all the curves that are the most likely. In this example 55 units were watched from 0, and 50 of them had failed by 12.5. Of 82 watched from 4 on, 12 had failed by 6.5; and of 68 watched from 7.5 on, 12 had failed by 8.5:
+
+.. code-block:: python
+
+    import surpyval as surv
+
+    model = surv.Turnbull.fit(
+        x=[12.5, 12.5, [4, 6.5], 6.5, [7.5, 8.5], 8.5],
+        c=[-1, 1, 2, 1, 2, 1],
+        n=[50, 5, 12, 70, 12, 56],
+        tl=[0, 0, 4, 4, 7.5, 7.5],
+        solve=True,
+    )
+    print(model.solution.range()[["lower", "upper"]].round(4))
+
+.. code-block:: text
+
+           lower   upper
+    age
+    4.0   0.1293  1.0000
+    6.5   0.1104  0.8537
+    7.5   0.1104  0.8537
+    8.5   0.0909  0.7030
+    12.5  0.0909  0.0909
+
+The survival at 12.5 is settled: 5 of 55. At 4 it can be anything from 0.13 to 1, because nobody looked at the first 55 units between 0 and 12.5. ``model.sf_range(x)`` gives the two ends at any ages. Some points to read it by:
+
+- It is not a confidence interval. It says what *this* sample leaves open, and a confidence interval how far the estimate could be from the truth by the luck of the sample.
+- It is the range of the curves that maximise the likelihood, those of ``turnbull_estimator="Kaplan-Meier"``. The default, Fleming-Harrington, is worked out from one of these and lies a little above it, so the model's own curve can be a little outside.
+- Failures in an interval are counted at its end, as everywhere in the package.
+- Where nobody was watched across some age, as between two groups of units with nothing in common, nothing says how many fail before it, and the range can be 0 to 1. An end that the best curves come near to and none reaches is marked in ``lower_reached`` and ``upper_reached``.
+- For units truncated on both sides, some of them censored, only some of the best curves are known, and the option is refused.
+
+:doc:`Theorems 44 to 46 <proofs/nonparametric>` have the argument, which Lean has not checked.
 
 **Is the estimate the maximum?** ``model.maximum`` says what is known of the estimate among *all* distributions. ``"verified"`` is proven: no distribution has a log-likelihood more than ``model.maximum_gap`` (at most :math:`10^{-6}`) above the estimate's.
 

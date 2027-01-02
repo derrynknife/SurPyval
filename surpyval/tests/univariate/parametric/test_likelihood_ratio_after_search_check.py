@@ -35,7 +35,11 @@ from surpyval.tests._helpers import (
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
     FarFitSearch,
 )
-from surpyval.univariate.parametric.fitters import _offset_bounds, mle
+from surpyval.univariate.parametric.fitters import (
+    _offset_bounds,
+    _truncated_bounds,
+    mle,
+)
 from surpyval.univariate.parametric.parametric import Parametric
 
 _UNCONFIRMED = "is not confirmed as the region's extreme"
@@ -1001,7 +1005,8 @@ def test_a_cause_fitted_alone_is_told_what_its_model_offers():
 
 def test_coverage_check_is_named_only_where_it_can_simulate_the_fit():
     # coverage_check refuses truncated data, so a truncated fit's warning
-    # names the bootstrap alone.
+    # names the bootstrap alone. (Most of its bounds are not searched for:
+    # the direct way is switched off.)
     from surpyval.univariate.parametric._coverage_check import refusal
 
     x = np.array([3.0, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 18])
@@ -1009,6 +1014,7 @@ def test_coverage_check_is_named_only_where_it_can_simulate_the_fit():
     assert refusal(model) is not None
     assert model._lr_instead() == "Use method='bootstrap'"
     with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_truncated_bounds, "truncated_bounds", lambda *_: None)
         mp.setattr(check, "side_reason", lambda *a: "witness")
         _, messages = _call(
             lambda: model.cb([10.0], on="sf", alpha_ci=0.05, method="lr")

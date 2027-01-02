@@ -35,6 +35,7 @@ model.qf(0.5)       # quantile (median here); nan for p outside [0, 1]
 model.mean(); model.var(); model.moment(1)
 model.cb(10, alpha_ci=0.05)               # Wald bounds on sf at x=10
 model.cb(10, alpha_ci=0.05, method="lr")  # likelihood-ratio: better for small n
+model.cb(10, method="guaranteed", random_state=1)  # Weibull only: holds AT LEAST its level, at any n; twice as wide or more
 model.bound_check(10, on="sf", alpha_ci=0.05)  # confirms that bound by a refit
 model.aic(); model.bic(); model.neg_ll()  # fit diagnostics
 model.plot()        # probability plot with the empirical overlay
@@ -150,7 +151,9 @@ MPP fit's bounds are `method="pivotal"` on `cb`/`quantile_cb`/`param_cb`
 (exact for complete or type II samples; Weibull, LogNormal, LogLogistic,
 Normal, Logistic, Gumbel, GumbelLEV, Exponential). `model.rba()` gives an
 MLE fit's small-sample (reduced bias) adjusted Weibull shape or (log)normal
-`sigma`, opt-in.
+`sigma`, opt-in; exact failures and running units only (**0.37** refuses
+`c=-1` and `c=2`), and an early life (B10) read from it is typically no nearer
+the truth.
 **Note:** `offset`/`zi`/`lfp` are univariate-distribution features only — the
 **regression** fitters do not accept them (they raise `TypeError`).
 

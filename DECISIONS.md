@@ -6919,6 +6919,20 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The gap that is stated is that of the parameters given back, and a check calls them beaten only by other parameters whose own sum is lower. | delegated (the reader's find) | The best offset can be nearer the first failure than a number can tell, and the sum at the nearest one that can be told was above the best by more than the gap said. | done |
 | Each round of cuts counts as 3,000 of the work, and whether there is a best one is asked with the allowance of a fit. | delegated (the reader's find) | Ages that span many powers of ten took thousands of rounds of a few cells: 24 s as a fit and over six minutes on request, now 1 s and 12 s. The settled sets took 120 rounds at most. | done |
 
+### An offset Weibull by least squares in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `how="MSE"` with an offset looks over every Weibull for units seen through windows too, and searches only where that ends without a best one. | delegated | The search can stop at a fit that is not the best, or run after a limit in silence. Of 987 awkward random sets, half of them with ages all but next to each other, the look settled 935 as the fit was made (Theorem 48 of `docs/proofs/other_measures.rst`, checked by Lean). | done |
+| The model names Theorem 48 only once 43 to 48 are in `READ`. Until then the check says "argued". | principle | What a model says of its fit names only what somebody else has read, and only what Lean has checked joins that list (31 Dec 2026). | done (43 to 48 are in Lean, and read, 1 Jan 2027) |
+| At the end of a piece where the offset comes to the start of a window the hazard before that start is a number of its own, beside the other three. | proposed | The best offset can be exactly a start. The sum has a corner there, and so no bounded second derivative to settle the cells beside it by. | done |
+| Half of the work goes to a second point to measure the hazard at, where the first does not settle the data. | proposed | Of eight samples of two groups, as the look then was, each point settled one that the other did not, and one took up to 5.6 times as long as the other. | done |
+| The allowance is 3,000,000 (cells times points) in a fit and ten times as much on request, and a round of cuts counts as 9,000. | proposed | That is how long a round takes, as it was timed. Of 987 random sets half took under 1.1 s of processor time and 99 in 100 under 8 s; the slowest 16 s, over the 5 s that was aimed at. | done |
+| Where a law that the Weibulls tend to is as near the points as the best of them the check says "not known", without a cover, once the best has been looked for from 24 more laws. | proposed | No cover tells the two apart, and it used the whole allowance before. From the first few laws alone a poor start was taken for such a tie, and so it was where the best law is steep: so ten steep ones are tried besides. | done |
+| No place of an age is worked out. A law is kept by how far its offset is before the next start or age, and what is between two ages is taken from the two as they were given. | delegated | An independent reader found a "proven" and a "none" that were false by a factor of 4, with an entry 1e-15 before an age: the difference of two rounded places had lost its digits. The theorems were right. | done |
+| Before "proven" or "none" is said the sum of squares of the answer is worked out again from the ages, in 50 digits and by other formulas. Where the two differ by more than the gap, or the fit in hand is below the limit that is named, the check says "not known", and why. | delegated | The bounds are in double precision and their rounding is not bounded, so what is said is not to rest on that arithmetic alone. It takes a few thousandths of a second. | done |
+| A best offset that is the start of a window is given back as that number, and the gap that is stated is that of the numbers given back. | delegated | The number after the start had a sum up to 190 gaps higher where the shape is small. | done |
+
 ### An offset Weibull by spacings in windows (1 Jan 2027)
 
 | Decision | By | Reason | Status |
@@ -6960,3 +6974,80 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Data whose every failure is at the end of its window are refused. | delegated | All units of a window have failed by its end whatever the law, so every law is as near, and the start of the search was returned. | done |
 | Least squares without truncation is as it was. | proposed | | done |
 
+### Every range of a likelihood-ratio bound (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| For a Weibull on truncated data every range of values that the likelihood-ratio test keeps is shown, not only the one round the fit. | maintainer (2 Jan 2027) | With more than one peak the values can be in several ranges, and the bound names one. | done |
+| It is a table, `model.solution.bounds(on, at=, alpha_ci=)`, a row for each range. `cb`, `quantile_cb` and `param_cb` stay as they are, one range and a warning, which now names the table. | proposed | An interval has two ends, and code that reads it would break on more. The peaks are in `model.solution` already. | done |
+| The starts are the counted peaks and one member next to each of the four limits of the family that is above the level; nothing else is searched. | proposed | Every piece holds one of these (`docs/proofs/every_range.rst`, Theorem 3). A range can hold no peak: the page has an example. | done |
+| It works without `solve=True` and counts the peaks then. | proposed | The list is not known to be whole without the count. | done |
+| What was not shown is said: `checked` is False for a range, and a warning says where a range may be missing. | principle 22 | | done |
+| Other families on truncated data, an offset, a limited share, zeros and held parameters are refused, with what to use instead. Laws of one location and one scale without truncation have one range, which is given. | proposed | There is no count, or no list of limits, for the first. | open |
+| The page is not in `READ`, and nothing that rests on it is called proven. | principle (31 Dec 2026) | Lean has not checked it. | done |
+
+### Likelihood-ratio bounds of a Weibull on truncated data (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Bounds on `alpha`, `beta`, `sf`, `ff`, `Hf` and quantiles of a Weibull without an offset are worked out directly on truncated data, with any censoring, and each is shown to be the bound before it is given. | wanted by the maintainer (1 Jan 2027) | One took over a second by the searches. With the quantity held one number is left, and the line it lives on can be covered (`docs/proofs/truncated_bounds.rst`). | done |
+| The bound is the first value, on the way out from the estimate, that no allowed Weibull has. Two pieces of the region whose values overlap are one range; a piece past rejected values is left out. | principle (`docs/Trusting a Bound.rst`) | It is what the searches mean. The warning that names the likelihood's other peak comes with both. | done |
+| A side is open (0 or infinity) only where members were followed to a power law, to ages spread evenly in their log, or to a Pareto law. | proposed | Only then is there an argument for it (Theorem 5). The searches gave a tiny number in place of 0 on 105 of 4,744 ends in a trial, mostly with no warning. | done |
+| What is not shown within 4,000 cells, and data with more than 50,000 different ages, are left to the searches. | proposed | With 20,000 different ages a bound takes about a second. | done |
+| A side that was shown is given, also where the other is searched for (`cb`, `quantile_cb`); for a parameter both are searched for then. | proposed | It is how the other direct bounds are filled in. | done |
+| The page is not in `READ`, and nothing that rests on it is called proven. Its paragraph on Lean is written by `scripts/proof_record.py`, which now takes every page that has one. | principle (31 Dec 2026) | Lean has not checked it. | done |
+| A parameter that is held, an offset, a limited share, zeros, weights, `hf`, `df` and the means stay with the searches. | the maintainer's session (1 Jan 2027) | Out of scope. | open |
+| Tests of the searches that used a truncated Weibull switch the direct way off. | proposed | They are of the searches, as for the offset's (`_offset_bounds`). | done |
+
+### Turnbull with no best curve, or many (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `Turnbull.fit` refuses truncated data with no best curve. With many it warns and gives one. Where it is not settled it warns. | maintainer (#2554) | A likelihood with no finite maximum is refused where the data show it (principle 13). A curve that is one of many still has sound parts. | done |
+| `how="MPP"` with the Turnbull heuristic refuses data with no best curve and with many, and names `how="MLE"`. Where it is not settled it warns. | maintainer (#2554) | Its line goes through every point, so it would depend on where a search stopped. | done |
+| The many best curves are found at the maximum, by the products of the curve's steps that the likelihood depends on (Theorem 43 of `docs/proofs/nonparametric.rst`). It is called worked out, not proven. | delegated | The counts can decide it (Theorem 26 (iii)), so the data's structure alone cannot. Lean has not checked the theorem. | done |
+| With windows closed on both sides and censored rows, a curve with others as likely is called "undetermined" where it is not known to be the best. | delegated | Another peak can be higher, and have no others. | done |
+| A Turnbull curve that stands between the data and something else (the leaf of a tree, the points beside a model's residuals, a plot of a fitted model) is still drawn where there is no best one. | proposed | A forest must not stop at one leaf, and the fitted model is not made from the curve. | done |
+| The rule for many best curves has no least size. In samples of some hundreds of units with late entry and inspections about one in five has a free part, and mostly it is the place of one step at one time: the survival there is free by 0.001 to 0.02. `how="MPP"` refuses these too. `solve=True` is to show the range that the best curves allow instead, in the release after 0.37. | maintainer (1 Jan 2027) | No cut-off has to be chosen: the range itself says whether the free part matters. | done; `solve=True` to follow |
+| The default heuristic of `how="MPP"` is not checked, though on failures and running units with late entry it goes through the same curve. | open to the maintainer | The issue is about the Turnbull heuristic. | open |
+| The bootstrap leaves out the look for other curves. | delegated | Only the curve is used, and the look takes time. | done |
+### A higher peak of a fit with an offset (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A likelihood fit of a Weibull or LogLogistic with an offset looks over the offsets, all at once, and goes to a higher peak that it sees (`fitters/offset_higher_peak.py`). | wanted by the maintainer (1 Jan 2027: #2564) | The search stopped at the lower of two in silence. The full count (`highest_peak`) takes 0.3 s and more, so it stays on request; the look takes 10 to 20 ms. Of 17 data sets with two peaks or more, made for the purpose, the fit was short on 11, and after the look on none. | done |
+| The look is made in a bootstrap's refits too. | proposed | They are to do what the fit does. | done |
+| Nothing is claimed of it: the fit is a "local maximum" as before. | proposed | Two peaks between the same two offsets are not seen. | done |
+
+### Bounds that hold at least their level (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `method="guaranteed"` gives a Weibull a bound that holds the truth with at least its level, with any number of units. For the release after 0.37. | maintainer (1 Jan 2027) | No bound can hold exactly 95% for arbitrary data; one that holds at least 95% is possible, and a promise of some kind is wanted. | done |
+| It is the split likelihood ratio of Wasserman, Ramdas and Balakrishnan (2020), with five parts that take turns at judging and up to 20 deals, and the guesses of a part weighted over 49 points. | delegated | It asks nothing of the model or the number of units. With turns and a geometric mean the region is a likelihood-ratio region with a cut-off of its own, so its ends are found directly. Of 3, 5, 8 and 10 parts 5 gave the narrowest bounds, by a few per cent. | done |
+| It is never the default. | delegated | It is about twice as wide, and with few units more. | done |
+| What `random_state` gives is mixed with the data before the deals are drawn. What the deals gave is kept on the model, also without a seed. | delegated | The rows are kept by age, so one seed for every data set would deal by age, which the proof does not cover (found by the independent reader). Kept, so that all bounds of a model are ends of one region and hold together. | done |
+| The critical value of a likelihood-ratio bound is `z(tail) ** 2`, not `z(1 - tail) ** 2`. | delegated | The second loses the digits of a small tail: the cut-off of a guaranteed bound can be 50 and more. At ordinary levels the two agree to rounding. | done |
+| A test that looks as if it was stopped at its last failure gets the bound with a warning. | delegated | The promise is not worked out there, and the data can't tell it from one stopped at that age. `"exact"` holds its level on such a test. | done |
+| Refused for now: truncation, an offset, a fixed parameter, weights, and the hazard rate, the density and the mean. | delegated | With truncation the region can be in several pieces, and the bound has to hold them all. Theorem 2 of `docs/proofs/guaranteed_bounds.rst` has truncated rows already. | open |
+### The range of the best Turnbull curves (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `Turnbull.fit(..., solve=True)` gives the lowest and the highest survival at each age among all the most likely curves: `model.sf_range(x)` and `model.solution.range()`. Without it nothing changes, the warning included. | maintainer (1 Jan 2027) | "Can we not prove when there's more than one thing and just provide both?" | done |
+| The range is that of the curves that maximise the likelihood, whatever `turnbull_estimator` is, and the model's own curve stays the one asked for. | proposed | The Fleming-Harrington curve is worked out from the expected counts of one best curve. It depends on how many are at risk as well as on the steps, so "all the best Fleming-Harrington curves" is no set that the likelihood defines. To change the default curve because of an option would hide a second change in it. | done |
+| An end is given with how far beyond it the true one can be (`within`), from the multipliers of a linear program and a bound on what the fit in hand is off by; and with whether a best curve is there. | proposed | The end found is a curve's, so it is attained; the other number is what nothing is beyond. Theorems 44 to 46 of `docs/proofs/nonparametric.rst`, worked out and not checked by Lean. | done |
+| Groups that no window joins have a free share each: the range is then 0 to 1, but for the ends of the first and the last group. | proposed | Theorem 46 (c). | done |
+| Units truncated on both sides, some of them censored, are refused unless what says nothing can be left out. | proposed | Only some of the best curves are known there (Theorem 43 (d)), and an inner range beside the others would be taken for the range. | done |
+| Where the fit is "undetermined" the option is refused, also where the range could be worked out. | wanted by the maintainer's brief | The model would say two things at once. | done |
+| With one best curve `within` is nan. | proposed | No program is solved then. | done |
+| `how="MPP", heuristic="Turnbull", solve=True` gives the range of the line's parameters where many curves are the best; without it the plot refuses, and names the option. | maintainer (1 Jan 2027) | "Or have the solve provide both, but the regular path refuses?" | done |
+| Where many curves are the best the line goes through the best curve itself, also when `turnbull_estimator` is the default, Fleming-Harrington; the fit records `"Kaplan-Meier"`, and `"Nelson-Aalen"` is refused. Where one is the best the line is as without the option. | proposed | The range is only known for the curves themselves, and a line beside its own range would mislead. The default cannot be told from the same name given on purpose, so the docs say it. | done |
+| The range is over the curves with failures at every age at which some best curve has any, and their limits. | maintainer's brief | The plot leaves out an age without failures, so the line jumps where a step becomes 0. | done |
+| `params` are of the best curve that would also be the most likely one if, at each of these ages, two more units had been watched, one failing there and one outliving it. | proposed | It exists for all such data, is one curve, has failures at every age, does not depend on the scale of time or on a search, and can be said in words. The middle of the range would be no curve's line, and is infinite on many data. | done |
+| No fixed limit on a parameter and no grid: boxes of the cumulative hazards, each bounded by a linear program, until no line is beyond an end by more than a millionth. After 3,000 programs the two sides are given as they are. | maintainer's brief; the numbers proposed | An end that is not there is seen from the data (Theorem 48) and given as infinite, with the age in the warning. | done |
+| Weibull, Normal, LogNormal, Logistic, LogLogistic, Gumbel and GumbelLEV have it. Exponential and Rayleigh do not. | proposed | One argument covers every family whose standard law has a hazard that does not fall. The other two draw a line through the origin, by another formula. | done |
+| `rr="x"`, `on_d_is_0`, an offset and zero inflation are refused. | proposed | With `rr="x"` the slope is a ratio with squares in it, which the boxes do not bound. | open |
+| Groups of units that no window joins are refused for the line (not for the curve). | proposed | The share of a group is free, and the cumulative hazards are then no sums of steps of one convex set. | open |
+| Such a model has no confidence bounds: the bootstrap's are refused. | proposed | Each resample is refused as the data are, and a bound beside an open range would say that the line is settled. | done |
+| The warning of `Turnbull.fit` does not name `solve=True`. | delegated | The brief: without the option nothing changes. The guide names it. | open to the maintainer |
